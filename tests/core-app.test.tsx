@@ -1,0 +1,533 @@
+import 'fake-indexeddb/auto';
+import { Component, act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Annotation, AIConfig, ExportData, ReadingProgress, ReadingSession, TranslationEntry } from '../src/types';
+import { AppProvider, useApp, type AppContextValue } from '../src/store/AppContext';
+import {
+  DB_NAME,
+  closeDB,
+  getAllBooks,
+  getAllSessions,
+  getAnnotationsByBook,
+  getProgress,
+  getSettings,
+  getTranslations,
+} from '../src/lib/db';
+import { SAMPLE_BOOK_IDS } from '../src/lib/samples';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let current: AppContextValue | null = null;
+function Probe() {
+  current = useApp();
+  return null;
+}
+function snapshot(): AppContextValue | null {
+  return current;
+}
+
+interface Mounted {
+  root: Root;
+  container: HTMLDivElement;
+}
+
+async function flush(ms = 0): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+async function mountApp(): Promise<Mounted> {
+  current = null;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <AppProvider>
+        <Probe />
+      </AppProvider>,
+    );
+  });
+  for (let i = 0; i < 200 && !snapshot()?.ready; i += 1) {
+    await flush(5);
+  }
+  if (!snapshot()?.ready) throw new Error('AppProvider 未在预期时间内 ready');
+  return { root, container };
+}
+
+async function unmountApp(mounted: Mounted | null): Promise<void> {
+  if (!mounted) return;
+  await act(async () => {
+    mounted.root.unmount();
+  });
+  mounted.container.remove();
+  current = null;
+}
+
+function app(): AppContextValue {
+  const value = snapshot();
+  if (!value) throw new Error('AppProvider 未挂载');
+  return value;
+}
+
+async function resetDatabase(): Promise<void> {
+  await closeDB();
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => resolve();
+  });
+}
+
+function demoProgress(bookId: string, totalWords: number): ReadingProgress {
+  return {
+    bookId,
+    chapterIndex: 0,
+    anchorBlockId: 1,
+    scrollRatio: 0.4,
+    chapterWords: { 0: 100 },
+    totalWordsRead: 100,
+    percent: Math.min(100, (100 / Math.max(1, totalWords)) * 100),
+    lastReadAt: Date.now(),
+  };
+}
+
+function demoSession(id: string, bookId: string, bookTitle: string, overrides: Partial<ReadingSession> = {}): ReadingSession {
+  const startedAt = Date.now() - 3_600_000;
+  return {
+    id,
+    bookId,
+    bookTitle,
+    startedAt,
+    endedAt: startedAt + 60_000,
+    activeMs: 60_000,
+    wordsRead: 300,
+    language: 'zh',
+    ...overrides,
+  };
+}
+
+function demoAnnotation(id: string, bookId: string, overrides: Partial<Annotation> = {}): Annotation {
+  return {
+    id,
+    bookId,
+    chapterIndex: 0,
+    blockId: 0,
+    type: 'highlight',
+    text: '摘录',
+    createdAt: Date.now(),
+    ...overrides,
+  };
+}
+
+function demoTranslation(bookId: string, chapterIndex: number, blockId: number, text: string): TranslationEntry {
+  return {
+    key: `${bookId}:${chapterIndex}:简体中文:${blockId}`,
+    bookId,
+    chapterIndex,
+    targetLanguage: '简体中文',
+    blockId,
+    text,
+    model: 'mock-model',
+    createdAt: Date.now() + blockId,
+  };
+}
+
+function readBlob(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('读取 Blob 失败'));
+    reader.readAsText(blob);
+  });
+}
+
+let mounted: Mounted | null = null;
+const originalConsoleError = console.error;
+
+beforeEach(async () => {
+  // 仅过滤 React 在测试环境下的 act(...) 提示（异步 IndexedDB 状态更新时序导致），不影响真实错误输出
+  console.error = (...args: unknown[]) => {
+    const first = args[0];
+    if (typeof first === 'string' && (first.includes('not wrapped in act') || first.includes('wrapped into act'))) {
+      return;
+    }
+    originalConsoleError(...args);
+  };
+  await resetDatabase();
+});
+
+afterEach(async () => {
+  await unmountApp(mounted);
+  mounted = null;
+  console.error = originalConsoleError;
+});
+
+describe('AppContext · 启动与首次 seed', () => {
+  it('首次运行写入 3 本示例书并设置 seeded，刷新后不重复写入', async () => {
+    mounted = await mountApp();
+    const ctx = app();
+    expect(ctx.ready).toBe(true);
+    expect(ctx.error).toBeUndefined();
+    expect(ctx.books.map((b) => b.id)).toEqual([...SAMPLE_BOOK_IDS]);
+    expect(ctx.books.every((b) => b.builtin && b.format === 'sample')).toBe(true);
+    expect(ctx.progress).toEqual({});
+    expect(ctx.sessions).toEqual([]);
+    expect(ctx.annotations).toEqual([]);
+    expect(ctx.settings.seeded).toBe(true);
+    expect(ctx.settings.reader.fontSize).toBe(19);
+
+    // 已持久化
+    expect((await getSettings()).seeded).toBe(true);
+    expect(await getAllBooks()).toHaveLength(3);
+
+    // 删除一本示例书后重新挂载（模拟刷新）：不会自动补回
+    await ctx.deleteBook('sample-lantern-library');
+    await flush();
+    expect(app().books.map((b) => b.id)).toEqual(['sample-slow-reading', 'sample-paper-stars']);
+
+    await unmountApp(mounted);
+    mounted = await mountApp();
+    expect(app().books.map((b) => b.id)).toEqual(['sample-slow-reading', 'sample-paper-stars']);
+    expect(app().settings.seeded).toBe(true);
+    expect(await getAllBooks()).toHaveLength(2);
+  });
+
+  it('restoreSamples 恢复三本示例书并按 addedAt 排序', async () => {
+    mounted = await mountApp();
+    const ctx = app();
+    await ctx.deleteBook('sample-slow-reading');
+    await ctx.deleteBook('sample-paper-stars');
+    await flush();
+    expect(app().books.map((b) => b.id)).toEqual(['sample-lantern-library']);
+
+    await act(async () => {
+      await app().restoreSamples();
+    });
+    await flush();
+    const books = app().books;
+    expect(books).toHaveLength(3);
+    expect(books.map((b) => b.id)).toEqual([...SAMPLE_BOOK_IDS]);
+    expect(books[0].addedAt).toBeGreaterThan(books[1].addedAt);
+    expect(books[1].addedAt).toBeGreaterThan(books[2].addedAt);
+    expect(await getAllBooks()).toHaveLength(3);
+    // 恢复示例书不重置 seeded
+    expect(app().settings.seeded).toBe(true);
+  });
+});
+
+describe('AppContext · 导入、touchBook、删除', () => {
+  it('importBook 解析并入库 TXT；失败时抛出可读错误且不改动书库', async () => {
+    mounted = await mountApp();
+    const file = new File(['第一章 清晨\n这是第一段。\n\n这是第二段。\n'], '我的随笔.txt', { type: 'text/plain' });
+    let imported: Awaited<ReturnType<AppContextValue['importBook']>> | null = null;
+    await act(async () => {
+      imported = await app().importBook(file);
+    });
+    expect(imported).not.toBeNull();
+    const book = imported!;
+    expect(book.title).toBe('我的随笔');
+    expect(book.format).toBe('txt');
+    expect(book.chapters[0].title).toBe('第一章 清晨');
+    expect(book.chapters[0].blocks.map((b) => b.text)).toEqual(['这是第一段。', '这是第二段。']);
+    expect(app().books).toHaveLength(4);
+    expect(app().books[0].id).toBe(book.id); // 最新添加排在最前
+    expect((await getAllBooks()).some((b) => b.id === book.id)).toBe(true);
+
+    let caught: unknown;
+    try {
+      await app().importBook(new File(['x'], 'bad.pdf', { type: 'application/pdf' }));
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toContain('不支持的文件格式');
+    expect(app().books).toHaveLength(4);
+  });
+
+  it('touchBook 更新 lastOpenedAt 并置顶；deleteBook 清理进度/标注/译文但保留 sessions', async () => {
+    mounted = await mountApp();
+    const ctx = app();
+    const lantern = ctx.books.find((b) => b.id === 'sample-lantern-library')!;
+
+    await act(async () => {
+      await app().touchBook('sample-lantern-library');
+    });
+    await flush();
+    expect(app().books[0].id).toBe('sample-lantern-library');
+    expect(app().books[0].lastOpenedAt).toBeGreaterThan(0);
+    const persisted = (await getAllBooks()).find((b) => b.id === 'sample-lantern-library');
+    expect(persisted?.lastOpenedAt).toBe(app().books[0].lastOpenedAt);
+
+    await act(async () => {
+      await app().touchBook('not-exist');
+    });
+
+    // 准备关联数据
+    await act(async () => {
+      await app().saveProgress(demoProgress(lantern.id, lantern.totalWords));
+      await app().saveSession(demoSession('s-lantern', lantern.id, lantern.title));
+      await app().addAnnotation(demoAnnotation('an-1', lantern.id));
+      await app().addAnnotation(demoAnnotation('an-2', 'sample-slow-reading', { type: 'note', note: '笔记' }));
+      await app().saveChapterTranslation(demoTranslation(lantern.id, 0, 0, '译文零'));
+      await app().saveChapterTranslation(demoTranslation(lantern.id, 0, 1, '译文一'));
+    });
+    await flush();
+    expect(Object.keys(app().progress)).toEqual([lantern.id]);
+    expect(app().sessions).toHaveLength(1);
+    expect(app().annotations).toHaveLength(2);
+
+    await act(async () => {
+      await app().deleteBook(lantern.id);
+    });
+    await flush();
+    expect(app().books.map((b) => b.id)).toEqual(['sample-slow-reading', 'sample-paper-stars']);
+    expect(app().progress[lantern.id]).toBeUndefined();
+    expect(app().annotations.map((a) => a.id)).toEqual(['an-2']);
+    expect(await getProgress(lantern.id)).toBeUndefined();
+    expect(await getAnnotationsByBook(lantern.id)).toEqual([]);
+    expect(await getTranslations(lantern.id, 0, '简体中文')).toEqual([]);
+    // sessions 保留（状态与数据库）
+    expect(app().sessions.map((s) => s.id)).toEqual(['s-lantern']);
+    expect((await getAllSessions()).map((s) => s.id)).toEqual(['s-lantern']);
+  });
+});
+
+describe('AppContext · 设置、进度、会话、标注、译文', () => {
+  it('updateSettings / saveAIConfig / saveReaderPrefs 深合并并持久化', async () => {
+    mounted = await mountApp();
+    await act(async () => {
+      await app().updateSettings({ dailyGoalMinutes: 45 });
+    });
+    await flush();
+    expect(app().settings.dailyGoalMinutes).toBe(45);
+    expect(app().settings.reader.fontSize).toBe(19); // 其它字段保持
+    expect((await getSettings()).dailyGoalMinutes).toBe(45);
+
+    const ai: AIConfig = {
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-super-secret-key',
+      model: 'gpt-4o-mini',
+      targetLanguage: 'English',
+      customPrompt: '语气克制',
+      temperature: 0.4,
+      stream: false,
+      enabled: true,
+    };
+    await act(async () => {
+      await app().saveAIConfig(ai);
+    });
+    await flush();
+    expect(app().settings.ai).toEqual(ai);
+    expect(app().settings.dailyGoalMinutes).toBe(45);
+    expect((await getSettings()).ai.apiKey).toBe('sk-super-secret-key');
+
+    await act(async () => {
+      await app().saveReaderPrefs({ theme: 'dark', fontSize: 24 });
+    });
+    await flush();
+    expect(app().settings.reader).toMatchObject({ theme: 'dark', fontSize: 24, fontFamily: 'serif', lineHeight: 1.9 });
+    expect((await getSettings()).reader.theme).toBe('dark');
+
+    // 越界值会被钳制
+    await act(async () => {
+      await app().saveReaderPrefs({ fontSize: 99, lineHeight: 0.2 });
+      await app().updateSettings((s) => ({ ...s, idleTimeoutSeconds: 5 }));
+    });
+    await flush();
+    expect(app().settings.reader.fontSize).toBe(30);
+    expect(app().settings.reader.lineHeight).toBe(1.4);
+    expect(app().settings.idleTimeoutSeconds).toBe(30);
+  });
+
+  it('saveProgress / saveSession（按 id 新增或覆盖）/ addAnnotation / removeAnnotation', async () => {
+    mounted = await mountApp();
+    const book = app().books[0];
+    const progress = demoProgress(book.id, book.totalWords);
+    await act(async () => {
+      await app().saveProgress(progress);
+    });
+    await flush();
+    expect(app().progress[book.id]).toEqual(progress);
+
+    const s1 = demoSession('s1', book.id, book.title, { startedAt: 2000 });
+    const s2 = demoSession('s2', book.id, book.title, { startedAt: 3000 });
+    const s1Updated = { ...s1, activeMs: 120_000, wordsRead: 600 };
+    await act(async () => {
+      await app().saveSession(s1);
+      await app().saveSession(s2);
+      await app().saveSession(s1Updated);
+    });
+    await flush();
+    expect(app().sessions).toHaveLength(2);
+    expect(app().sessions.map((s) => s.id)).toEqual(['s2', 's1']); // 按 startedAt 倒序
+    expect(app().sessions.find((s) => s.id === 's1')?.activeMs).toBe(120_000);
+    expect((await getAllSessions()).find((s) => s.id === 's1')?.activeMs).toBe(120_000);
+
+    const a1 = demoAnnotation('a1', book.id, { type: 'highlight', text: '原文一' });
+    const a2 = demoAnnotation('a2', book.id, { type: 'note', text: '原文二', note: '想法' });
+    await act(async () => {
+      await app().addAnnotation(a1);
+      await app().addAnnotation(a2);
+    });
+    await flush();
+    expect(app().annotations.map((a) => a.id)).toEqual(['a1', 'a2']);
+
+    await act(async () => {
+      await app().removeAnnotation('a1');
+    });
+    await flush();
+    expect(app().annotations.map((a) => a.id)).toEqual(['a2']);
+    expect((await getAnnotationsByBook(book.id)).map((a) => a.id)).toEqual(['a2']);
+  });
+
+  it('译文缓存：保存、按章节加载、按章节清除', async () => {
+    mounted = await mountApp();
+    const bookId = app().books[1].id;
+    await act(async () => {
+      await app().saveChapterTranslation(demoTranslation(bookId, 0, 0, '第零段译文'));
+      await app().saveChapterTranslation(demoTranslation(bookId, 0, 2, '第二段译文'));
+      await app().saveChapterTranslation(demoTranslation(bookId, 1, 0, '另一章译文'));
+    });
+    let map: Record<number, string> = {};
+    await act(async () => {
+      map = await app().loadChapterTranslations(bookId, 0, '简体中文');
+    });
+    expect(map).toEqual({ 0: '第零段译文', 2: '第二段译文' });
+
+    await act(async () => {
+      await app().clearChapterTranslations(bookId, 0, '简体中文');
+    });
+    await act(async () => {
+      map = await app().loadChapterTranslations(bookId, 0, '简体中文');
+    });
+    expect(map).toEqual({});
+    let other: Record<number, string> = {};
+    await act(async () => {
+      other = await app().loadChapterTranslations(bookId, 1, '简体中文');
+    });
+    expect(other).toEqual({ 0: '另一章译文' });
+  });
+});
+
+describe('AppContext · 重置统计与导出', () => {
+  it('resetStats 仅清空 sessions，保留书库与进度', async () => {
+    mounted = await mountApp();
+    const book = app().books[0];
+    await act(async () => {
+      await app().saveProgress(demoProgress(book.id, book.totalWords));
+      await app().saveSession(demoSession('s1', book.id, book.title));
+      await app().saveSession(demoSession('s2', book.id, book.title, { startedAt: Date.now() - 1000 }));
+    });
+    await flush();
+    expect(app().sessions).toHaveLength(2);
+
+    await act(async () => {
+      await app().resetStats();
+    });
+    await flush();
+    expect(app().sessions).toEqual([]);
+    expect(await getAllSessions()).toEqual([]);
+    expect(app().books).toHaveLength(3);
+    expect(app().progress[book.id]).toBeDefined();
+    expect(await getProgress(book.id)).toBeDefined();
+  });
+
+  it('exportData 导出脱敏 JSON：不含 apiKey、不含书籍正文，包含 books/progress/sessions/annotations/settings/stats', async () => {
+    mounted = await mountApp();
+    const lantern = app().books.find((b) => b.id === 'sample-lantern-library')!;
+    const ai: AIConfig = {
+      ...app().settings.ai,
+      provider: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-super-secret-key',
+      model: 'gpt-4o-mini',
+      enabled: true,
+    };
+    await act(async () => {
+      await app().saveAIConfig(ai);
+      await app().saveProgress(demoProgress(lantern.id, lantern.totalWords));
+      await app().saveSession(demoSession('s-export', lantern.id, lantern.title, { activeMs: 60_000, wordsRead: 300 }));
+      await app().addAnnotation(demoAnnotation('an-export', lantern.id, { type: 'note', text: '原文', note: '我的笔记' }));
+      await app().saveChapterTranslation(demoTranslation(lantern.id, 0, 0, '不应出现在导出中的译文'));
+    });
+    await flush();
+
+    let blob: Blob | null = null;
+    await act(async () => {
+      blob = await app().exportData();
+    });
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob!.type).toContain('application/json');
+    const text = await readBlob(blob!);
+    const data = JSON.parse(text) as ExportData & { settings: { ai: Record<string, unknown> } };
+
+    expect(text).not.toContain('sk-super-secret-key');
+    expect(text).not.toContain('"apiKey"');
+    expect('apiKey' in data.settings.ai).toBe(false);
+    expect(data.settings.ai.baseUrl).toBe('https://api.openai.com/v1');
+    expect(data.settings.ai.model).toBe('gpt-4o-mini');
+    expect(data.settings.seeded).toBe(true);
+
+    expect(data.app).toBe('Read I.N.G');
+    expect(text).not.toContain('"app": "Readest"');
+    expect(data.version).toBe(1);
+    expect(typeof data.exportedAt).toBe('string');
+    expect(data.books).toHaveLength(3);
+    const lanternMeta = data.books.find((b) => b.id === lantern.id)!;
+    expect(lanternMeta.title).toBe('The Lantern Library');
+    expect(lanternMeta.chapterCount).toBe(5);
+    expect(lanternMeta.totalWords).toBe(lantern.totalWords);
+    expect('chapters' in lanternMeta).toBe(false);
+    expect(text).not.toContain('The lantern in the upper window'); // 不导出正文
+    expect(text).not.toContain('不应出现在导出中的译文'); // 不导出译文缓存
+
+    expect(data.progress).toHaveLength(1);
+    expect(data.progress[0].bookId).toBe(lantern.id);
+    expect(data.sessions).toHaveLength(1);
+    expect(data.sessions[0].id).toBe('s-export');
+    expect(data.annotations).toHaveLength(1);
+    expect(data.annotations[0].note).toBe('我的笔记');
+    expect(data.stats.allTime.sessions).toBe(1);
+    expect(data.stats.allTime.wordsRead).toBe(300);
+    expect(data.stats.byBook[0].bookTitle).toBe(lantern.title);
+  });
+});
+
+describe('useApp 守卫', () => {
+  it('在 AppProvider 外调用 useApp 会抛出明确错误', async () => {
+    // 直接渲染一个调用 useApp 的组件并捕获错误边界
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    class Boundary extends Component<{ children: ReactNode }, { message: string }> {
+      state = { message: '' };
+      static getDerivedStateFromError(err: unknown) {
+        return { message: err instanceof Error ? err.message : String(err) };
+      }
+      render() {
+        return this.state.message ? <div role="alert">{this.state.message}</div> : this.props.children;
+      }
+    }
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      await act(async () => {
+        root.render(
+          <Boundary>
+            <Probe />
+          </Boundary>,
+        );
+      });
+      expect(container.textContent).toContain('useApp 必须在 <AppProvider> 内使用');
+    } finally {
+      console.error = originalError;
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+});

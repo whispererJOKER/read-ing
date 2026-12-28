@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Read I.N.G · 读懂每一页</title>
+    <meta
+      name="description"
+      content="Read I.N.G · 本地优先的 AI 双语精读与阅读科学工作台。读得深，也读得明白。"
+    />
+    <meta name="theme-color" content="#C35A3A" />
+    <meta name="color-scheme" content="light" />
+    <meta name="application-name" content="Read I.N.G" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Read I.N.G" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script type="module">
+      // PWA service worker: production web builds only, never inside the Capacitor native shell.
+      const isNative = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      const isPreviewOrProd = import.meta.env.PROD;
+      if (isPreviewOrProd && !isNative && 'serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch((error) => {
+            console.warn('[Read I.N.G] Service worker registration failed:', error);
+          });
+        });
+      }
+    </script>
+  </body>
+</html>

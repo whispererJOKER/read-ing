@@ -1,0 +1,646 @@
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ChangeEvent,
+} from 'react';
+import clsx from 'clsx';
+import {
+  Check,
+  Download,
+  FileText,
+  Gauge,
+  Keyboard,
+  Loader2,
+  Lock,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Timer,
+} from 'lucide-react';
+import { useApp } from '../store/AppContext';
+import { isAIConfigured } from '../lib/ai';
+import { READER_LIMITS } from '../lib/defaults';
+import AISettingsPanel from '../components/AISettingsPanel';
+import BrandMark from '../components/BrandMark';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { useToast } from '../components/ToastProvider';
+import { downloadBlob, errorMessage, formatDateStamp } from '../components/ui-utils';
+
+const GOAL_MIN = READER_LIMITS.dailyGoalMinutes.min;
+const GOAL_MAX = READER_LIMITS.dailyGoalMinutes.max;
+const GOAL_DEFAULT = READER_LIMITS.dailyGoalMinutes.default;
+const IDLE_MIN = READER_LIMITS.idleTimeoutSeconds.min;
+const IDLE_MAX = READER_LIMITS.idleTimeoutSeconds.max;
+const IDLE_DEFAULT = READER_LIMITS.idleTimeoutSeconds.default;
+
+interface ParsedNumber {
+  value: number;
+  invalid: boolean;
+}
+
+function parseClamped(raw: string, min: number, max: number, fallback: number): ParsedNumber {
+  const trimmed = raw.trim();
+  if (trimmed === '') return { value: fallback, invalid: true };
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return { value: fallback, invalid: true };
+  return { value: Math.min(max, Math.max(min, Math.round(n))), invalid: false };
+}
+
+function rangePct(value: number, min: number, max: number): string {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function SettingsSkeleton() {
+  return (
+    <div className="ui-page settings-page" aria-busy="true" aria-live="polite">
+      <span className="sr-only">正在加载设置…</span>
+      <div className="page-head">
+        <div className="page-head-text">
+          <span className="sk" style={{ width: 130, height: 12 }} />
+          <span className="sk" style={{ width: 150, height: 42, marginTop: 14, borderRadius: 12 }} />
+          <span className="sk" style={{ width: 'min(420px, 80%)', height: 14, marginTop: 14 }} />
+        </div>
+      </div>
+      <div className="settings-stack">
+        <span className="sk" style={{ height: 280, borderRadius: 24 }} />
+        <span className="sk" style={{ height: 380, borderRadius: 24 }} />
+        <span className="sk" style={{ height: 320, borderRadius: 24 }} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 设置页：AI 翻译（嵌入 AISettingsPanel）、阅读与统计偏好（每日目标 / 空闲暂停 / 数据管理）、关于 Read I.N.G。
+ */
+export default function SettingsPage() {
+  const {
+    ready,
+    settings,
+    sessions,
+    updateSettings,
+    resetStats,
+    exportData,
+  } = useApp();
+  const toast = useToast();
+
+  // 偏好草稿（null 表示跟随已保存设置）
+  const [goalDraft, setGoalDraft] = useState<string | null>(null);
+  const [idleDraft, setIdleDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const aiReady = useMemo(() => {
+    try {
+      return isAIConfigured(settings.ai);
+    } catch {
+      return false;
+    }
+  }, [settings.ai]);
+
+  const hasStats = sessions.length > 0;
+
+  const goalStr = goalDraft ?? String(settings.dailyGoalMinutes);
+  const idleStr = idleDraft ?? String(settings.idleTimeoutSeconds);
+  const goalParsed = parseClamped(goalStr, GOAL_MIN, GOAL_MAX, settings.dailyGoalMinutes);
+  const idleParsed = parseClamped(idleStr, IDLE_MIN, IDLE_MAX, settings.idleTimeoutSeconds);
+
+  const dirty =
+    goalParsed.value !== settings.dailyGoalMinutes || idleParsed.value !== settings.idleTimeoutSeconds;
+  const atDefaults =
+    goalParsed.value === GOAL_DEFAULT && idleParsed.value === IDLE_DEFAULT && goalDraft === null && idleDraft === null;
+
+  const monthlyHours = (goalParsed.value * 30) / 60;
+  const monthlyText = Number.isInteger(monthlyHours) ? String(monthlyHours) : monthlyHours.toFixed(1);
+  const idleMinutes = Math.floor(idleParsed.value / 60);
+  const idleRemainder = idleParsed.value % 60;
+  const idlePretty = idleRemainder === 0 ? `${idleMinutes} 分钟` : `${idleMinutes} 分 ${idleRemainder} 秒`;
+
+  const handleGoalText = (event: ChangeEvent<HTMLInputElement>) => {
+    const next = event.target.value.replace(/[^\d]/g, '').slice(0, 3);
+    setGoalDraft(next);
+  };
+
+  const handleIdleText = (event: ChangeEvent<HTMLInputElement>) => {
+    const next = event.target.value.replace(/[^\d]/g, '').slice(0, 3);
+    setIdleDraft(next);
+  };
+
+  const handleGoalSlider = (event: ChangeEvent<HTMLInputElement>) => {
+    setGoalDraft(event.target.value);
+  };
+
+  const handleIdleSlider = (event: ChangeEvent<HTMLInputElement>) => {
+    setIdleDraft(event.target.value);
+  };
+
+  const normalizeGoal = () => {
+    setGoalDraft(String(goalParsed.value));
+  };
+
+  const normalizeIdle = () => {
+    setIdleDraft(String(idleParsed.value));
+  };
+
+  const resetDraftsToDefaults = () => {
+    setGoalDraft(String(GOAL_DEFAULT));
+    setIdleDraft(String(IDLE_DEFAULT));
+  };
+
+  const discardDrafts = () => {
+    setGoalDraft(null);
+    setIdleDraft(null);
+  };
+
+  const handleSave = useCallback(async () => {
+    if (saving) return;
+    const nextGoal = goalParsed.value;
+    const nextIdle = idleParsed.value;
+    if (nextGoal === settings.dailyGoalMinutes && nextIdle === settings.idleTimeoutSeconds) {
+      setGoalDraft(String(nextGoal));
+      setIdleDraft(String(nextIdle));
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateSettings({ dailyGoalMinutes: nextGoal, idleTimeoutSeconds: nextIdle });
+      setGoalDraft(String(nextGoal));
+      setIdleDraft(String(nextIdle));
+      setSavedAt(Date.now());
+      toast.success(`每日目标 ${nextGoal} 分钟 · 空闲暂停 ${nextIdle} 秒`, { title: '偏好已保存' });
+    } catch (err) {
+      toast.error(errorMessage(err), { title: '保存失败' });
+    } finally {
+      setSaving(false);
+    }
+  }, [goalParsed.value, idleParsed.value, saving, settings.dailyGoalMinutes, settings.idleTimeoutSeconds, toast, updateSettings]);
+
+  const handleExport = useCallback(async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const blob = await exportData();
+      const filename = `read-ing-data-${formatDateStamp(new Date())}.json`;
+      const result = await downloadBlob(blob, filename);
+      if (result === 'shared') {
+        toast.success(`已打开系统分享面板，可保存或分享导出文件（${filename}）。`, { title: '数据已导出' });
+      } else if (result === 'cancelled') {
+        toast.info(`已取消导出，未生成 ${filename}。`, { title: '已取消导出' });
+      } else {
+        toast.success(`已开始下载 ${filename}，不含 API Key、书籍正文与译文。`, { title: '数据已导出' });
+      }
+    } catch (err) {
+      toast.error(errorMessage(err), { title: '导出失败' });
+    } finally {
+      setExporting(false);
+    }
+  }, [exportData, exporting, toast]);
+
+  const handleReset = useCallback(async () => {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await resetStats();
+      setResetOpen(false);
+      toast.success('阅读会话与速度统计已清空；书库、阅读进度、笔记与译文均已保留。', {
+        title: '统计已重置',
+      });
+    } catch (err) {
+      toast.error(errorMessage(err), { title: '重置失败' });
+    } finally {
+      setResetting(false);
+    }
+  }, [resetStats, resetting, toast]);
+
+  if (!ready) return <SettingsSkeleton />;
+
+  let statusText: string;
+  if (saving) statusText = '正在保存偏好…';
+  else if (dirty) statusText = '有未保存的更改';
+  else if (savedAt) statusText = '已保存，偏好已同步到本机';
+  else statusText = '当前偏好已保存';
+
+  return (
+    <div className="ui-page settings-page">
+      <header className="page-head">
+        <div className="page-head-text">
+          <p className="eyebrow">PREFERENCES</p>
+          <h1 className="page-title">设置</h1>
+          <p className="page-sub">调整 AI 翻译、阅读目标与统计偏好。所有设置只保存在这台设备上。</p>
+        </div>
+        <div className="page-head-actions">
+          <span className="set-local-pill">
+            <ShieldCheck aria-hidden="true" />
+            本地保存 · 无需账号
+          </span>
+        </div>
+      </header>
+
+      <div className="settings-stack">
+        {/* AI 翻译 */}
+        <section className="panel set-card set-ai" aria-labelledby="set-ai-title">
+          <header className="set-card-head">
+            <span className="set-card-icon set-card-icon--accent" aria-hidden="true">
+              <Sparkles />
+            </span>
+            <div className="set-card-head-text">
+              <div className="set-card-title-row">
+                <h2 id="set-ai-title" className="set-card-title">
+                  AI 翻译
+                </h2>
+                <span className={clsx('badge', aiReady ? 'badge-sage' : 'badge-neutral')}>
+                  <span className="dot" aria-hidden="true" />
+                  {aiReady ? '已配置' : '未配置'}
+                </span>
+              </div>
+              <p className="set-card-sub">
+                配置任意 OpenAI 兼容接口，在阅读器里逐段或整章翻译，译文内联显示在原文下方，形成双语对照。
+              </p>
+            </div>
+          </header>
+
+          <div className="set-ai-slot">
+            <AISettingsPanel />
+          </div>
+
+          <footer className="set-ai-foot">
+            <p className="set-ai-privacy">
+              <ShieldCheck aria-hidden="true" />
+              API Key 仅保存在此浏览器的 IndexedDB 中；翻译时只会把原文发送到你配置的接口，Read I.N.G 不经过任何中转服务器，也不会上传你的书。
+            </p>
+            <p className="set-ai-providers">
+              <strong>支持的接口</strong>
+              DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama（本地）以及任意 OpenAI 兼容 Chat Completions 接口。
+            </p>
+          </footer>
+        </section>
+
+        {/* 阅读与统计 */}
+        <section className="panel set-card set-reading" aria-labelledby="set-reading-title">
+          <header className="set-card-head">
+            <span className="set-card-icon set-card-icon--sage" aria-hidden="true">
+              <Timer />
+            </span>
+            <div className="set-card-head-text">
+              <h2 id="set-reading-title" className="set-card-title">
+                阅读与统计
+              </h2>
+              <p className="set-card-sub">
+                设定每日目标与空闲暂停阈值。Read I.N.G 据此计算目标完成度，并保证统计里的每一分钟都来自真实阅读。
+              </p>
+            </div>
+          </header>
+
+          <div className="set-fields">
+            {/* 每日目标 */}
+            <div className="set-field">
+              <div className="set-field-head">
+                <div className="set-field-text">
+                  <label htmlFor="set-goal" className="set-field-label">
+                    每日阅读目标
+                  </label>
+                  <p className="set-field-desc" id="set-goal-desc">
+                    用于书库「今日脉搏」与阅读报告的今日目标环。范围 {GOAL_MIN}–{GOAL_MAX} 分钟。
+                  </p>
+                </div>
+                <div className="set-number">
+                  <input
+                    id="set-goal"
+                    type="number"
+                    inputMode="numeric"
+                    className="input set-number-input"
+                    min={GOAL_MIN}
+                    max={GOAL_MAX}
+                    step={5}
+                    value={goalStr}
+                    onChange={handleGoalText}
+                    onBlur={normalizeGoal}
+                    aria-describedby="set-goal-desc"
+                  />
+                  <span className="set-number-unit">分钟</span>
+                </div>
+              </div>
+              <div className="set-slider-row">
+                <span className="set-slider-bound" aria-hidden="true">
+                  {GOAL_MIN}
+                </span>
+                <input
+                  type="range"
+                  className="range"
+                  min={GOAL_MIN}
+                  max={GOAL_MAX}
+                  step={5}
+                  value={goalParsed.value}
+                  onChange={handleGoalSlider}
+                  aria-label={`每日阅读目标滑杆，当前 ${goalParsed.value} 分钟`}
+                  style={{ '--range-pct': rangePct(goalParsed.value, GOAL_MIN, GOAL_MAX) } as CSSProperties}
+                />
+                <span className="set-slider-bound" aria-hidden="true">
+                  {GOAL_MAX}
+                </span>
+              </div>
+              <p className="set-field-hint">
+                按当前设置：每天 <strong>{goalParsed.value} 分钟</strong>，相当于每月约 {monthlyText} 小时。
+              </p>
+            </div>
+
+            <hr className="divider" />
+
+            {/* 空闲自动暂停 */}
+            <div className="set-field">
+              <div className="set-field-head">
+                <div className="set-field-text">
+                  <label htmlFor="set-idle" className="set-field-label">
+                    空闲自动暂停阈值
+                  </label>
+                  <p className="set-field-desc" id="set-idle-desc">
+                    超过这段时间没有滚动、点击或按键时，阅读器会自动暂停计时，避免挂机产生虚假时长。范围 {IDLE_MIN}–{IDLE_MAX} 秒。
+                  </p>
+                </div>
+                <div className="set-number">
+                  <input
+                    id="set-idle"
+                    type="number"
+                    inputMode="numeric"
+                    className="input set-number-input"
+                    min={IDLE_MIN}
+                    max={IDLE_MAX}
+                    step={10}
+                    value={idleStr}
+                    onChange={handleIdleText}
+                    onBlur={normalizeIdle}
+                    aria-describedby="set-idle-desc"
+                  />
+                  <span className="set-number-unit">秒</span>
+                </div>
+              </div>
+              <div className="set-slider-row">
+                <span className="set-slider-bound" aria-hidden="true">
+                  {IDLE_MIN}
+                </span>
+                <input
+                  type="range"
+                  className="range"
+                  min={IDLE_MIN}
+                  max={IDLE_MAX}
+                  step={10}
+                  value={idleParsed.value}
+                  onChange={handleIdleSlider}
+                  aria-label={`空闲自动暂停阈值滑杆，当前 ${idleParsed.value} 秒`}
+                  style={{ '--range-pct': rangePct(idleParsed.value, IDLE_MIN, IDLE_MAX) } as CSSProperties}
+                />
+                <span className="set-slider-bound" aria-hidden="true">
+                  {IDLE_MAX}
+                </span>
+              </div>
+              <p className="set-field-hint">
+                按当前设置：约 <strong>{idlePretty}</strong> 无操作后自动暂停计时；再次滚动或按键即自动恢复。
+              </p>
+            </div>
+          </div>
+
+          <footer className="set-save-bar">
+            <div
+              className={clsx('set-status', dirty ? 'is-dirty' : 'is-saved')}
+              role="status"
+              aria-live="polite"
+            >
+              {saving ? (
+                <Loader2 className="spin" aria-hidden="true" />
+              ) : dirty ? (
+                <span className="set-status-dot" aria-hidden="true" />
+              ) : (
+                <Check aria-hidden="true" />
+              )}
+              <span>{statusText}</span>
+            </div>
+            <div className="set-save-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={resetDraftsToDefaults}
+                disabled={saving || atDefaults}
+              >
+                恢复默认值
+              </button>
+              {dirty ? (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={discardDrafts} disabled={saving}>
+                  放弃更改
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleSave}
+                disabled={!dirty || saving}
+                aria-busy={saving || undefined}
+              >
+                {saving ? <Loader2 className="spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
+                {saving ? '正在保存…' : '保存偏好'}
+              </button>
+            </div>
+          </footer>
+
+          <div className="set-data">
+            <div className="set-data-head">
+              <h3 className="set-data-title">数据管理</h3>
+              <p className="set-data-sub">导出备份，或只清空阅读统计。书库、进度、笔记与译文始终保留，除非你主动删除书籍。</p>
+            </div>
+            <div className="set-data-rows">
+              <div className="set-data-row">
+                <span className="set-data-icon" aria-hidden="true">
+                  <Download />
+                </span>
+                <div className="set-data-text">
+                  <strong>导出全部数据</strong>
+                  <p>下载 JSON 备份（书库元数据、阅读进度、标注、统计与脱敏设置），不含 API Key、书籍正文与译文。</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleExport}
+                  disabled={exporting}
+                  aria-busy={exporting || undefined}
+                >
+                  {exporting ? <Loader2 className="spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+                  {exporting ? '正在导出…' : '导出数据'}
+                </button>
+              </div>
+              <div className="set-data-row">
+                <span className="set-data-icon set-data-icon--danger" aria-hidden="true">
+                  <RotateCcw />
+                </span>
+                <div className="set-data-text">
+                  <strong>重置阅读统计</strong>
+                  <p>只清空阅读会话与速度统计（时长、趋势、时段、连续天数、书籍明细）；书库、进度、笔记与译文都会保留。</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost btn-sm"
+                  onClick={() => setResetOpen(true)}
+                  disabled={!hasStats || resetting}
+                  title={hasStats ? '清空阅读会话与速度统计' : '暂无统计数据可重置'}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  重置统计
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 关于 Read I.N.G */}
+        <section className="panel set-card set-about" aria-labelledby="set-about-title">
+          <p className="eyebrow set-about-eyebrow">关于 Read I.N.G</p>
+          <header className="set-about-head">
+            <BrandMark size={60} title="Read I.N.G" />
+            <div className="set-about-head-text">
+              <div className="set-about-title-row">
+                <h2 id="set-about-title" className="set-card-title set-about-name">
+                  Read I.N.G
+                </h2>
+                <span className="badge badge-accent">v1.0.0</span>
+              </div>
+              <p className="set-about-tag">读懂每一页 · 本地优先的 AI 双语精读与阅读科学工作台</p>
+            </div>
+          </header>
+
+          <div className="set-features">
+            <div className="set-feature">
+              <span className="set-feature-icon set-feature-icon--sage" aria-hidden="true">
+                <ShieldCheck />
+              </span>
+              <div>
+                <h3>本地优先</h3>
+                <p>书籍、阅读进度、笔记、书签与统计只保存在这台设备的 IndexedDB 中。不需要账号，不上传云端，断网也能读。</p>
+              </div>
+            </div>
+            <div className="set-feature">
+              <span className="set-feature-icon set-feature-icon--accent" aria-hidden="true">
+                <Lock />
+              </span>
+              <div>
+                <h3>AI 隐私承诺</h3>
+                <p>API Key 只存本地，导出数据时自动剔除；翻译请求只把你的原文发送到所配置的接口，不经过任何 Read I.N.G 中转服务器。</p>
+              </div>
+            </div>
+            <div className="set-feature">
+              <span className="set-feature-icon set-feature-icon--gold" aria-hidden="true">
+                <FileText />
+              </span>
+              <div>
+                <h3>支持格式</h3>
+                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16）、Markdown（.md / .markdown）。暂不支持 PDF、固定版式漫画与加密电子书。</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="set-about-grid">
+            <div className="set-about-block">
+              <h3 className="set-block-title">
+                <span className="set-block-icon" aria-hidden="true">
+                  <Gauge />
+                </span>
+                阅读速度口径
+              </h3>
+              <p>
+                阅读速度 = 新读完字词 ÷ 活跃阅读分钟；翻回重读不重复计。活跃时间只在阅读器可见、未暂停且持续交互时累计，空闲超过阈值会自动暂停计时。约当页数按 300 字/页估算，适合自我量化，而非神经科学测量。
+              </p>
+            </div>
+
+            <div className="set-about-block">
+              <h3 className="set-block-title">
+                <span className="set-block-icon" aria-hidden="true">
+                  <Keyboard />
+                </span>
+                阅读器快捷键
+              </h3>
+              <ul className="kbd-list">
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>音量下</kbd>
+                    <span className="kbd-or">/</span>
+                    <kbd>音量上</kbd>
+                  </span>
+                  <span className="kbd-desc">下一页 / 上一页（Android App 阅读器内）</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>←</kbd>
+                    <kbd>→</kbd>
+                    <span className="kbd-or">或</span>
+                    <kbd>[</kbd>
+                    <kbd>]</kbd>
+                  </span>
+                  <span className="kbd-desc">上一章 / 下一章</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>Space</kbd>
+                    <kbd>Shift</kbd>
+                    <span className="kbd-plus">+</span>
+                    <kbd>Space</kbd>
+                  </span>
+                  <span className="kbd-desc">向下 / 向上滚动一屏</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>B</kbd>
+                  </span>
+                  <span className="kbd-desc">为当前位置添加书签</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>P</kbd>
+                  </span>
+                  <span className="kbd-desc">暂停 / 继续阅读计时</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>T</kbd>
+                  </span>
+                  <span className="kbd-desc">翻译当前段落 / 打开 AI 翻译</span>
+                </li>
+                <li>
+                  <span className="kbd-keys">
+                    <kbd>Esc</kbd>
+                  </span>
+                  <span className="kbd-desc">关闭抽屉、弹层或取消当前操作</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <footer className="set-about-foot">
+            <span>Read I.N.G v1.0.0</span>
+            <span aria-hidden="true">·</span>
+            <span>离线可用，数据属于你</span>
+            <span aria-hidden="true">·</span>
+            <span>读懂每一页</span>
+          </footer>
+        </section>
+      </div>
+
+      <ConfirmDialog
+        open={resetOpen}
+        title="重置全部阅读统计？"
+        description={'将清空所有阅读会话记录：阅读时长、速度、每日趋势、时段分布、连续天数与书籍明细都会归零。\n书库藏书、阅读进度、笔记、书签与译文缓存都会保留；此操作无法撤销。'}
+        confirmLabel={resetting ? '正在重置…' : '确认重置统计'}
+        cancelLabel="取消"
+        tone="danger"
+        loading={resetting}
+        onConfirm={handleReset}
+        onCancel={() => {
+          if (!resetting) setResetOpen(false);
+        }}
+      />
+    </div>
+  );
+}

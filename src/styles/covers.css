@@ -1,0 +1,1216 @@
+/* ==========================================================================
+   Read I.N.G · 书籍封面（8 套生成封面 + 图片封面）与书架卡片
+   ========================================================================== */
+
+.book-cover {
+  position: relative;
+  display: block;
+  width: 150px;
+  aspect-ratio: 2 / 3;
+  flex: none;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: inline-size;
+  border-radius: 3px 8px 8px 3px;
+  background: #1f3a32;
+  color: #f5efe2;
+  font-family: var(--font-serif);
+  line-height: 1.2;
+  text-align: left;
+  box-shadow: var(--shadow-cover);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow var(--dur-mid) ease;
+}
+
+.book-cover--xs {
+  width: 48px;
+}
+
+.book-cover--sm {
+  width: 96px;
+}
+
+.book-cover--md {
+  width: 150px;
+}
+
+.book-cover--lg {
+  width: 210px;
+}
+
+.book-cover--xl {
+  width: 280px;
+}
+
+.book-cover--fluid {
+  width: 100%;
+}
+
+/* ---- 内部图层 ---- */
+
+.bc-img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bc-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+}
+
+.bc-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bc-art > * {
+  position: absolute;
+  display: block;
+}
+
+.bc-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: block;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.26) 0%,
+      rgba(255, 255, 255, 0.07) 2.2%,
+      rgba(0, 0, 0, 0.16) 4.4%,
+      rgba(255, 255, 255, 0.1) 5.6%,
+      rgba(255, 255, 255, 0) 11%,
+      rgba(0, 0, 0, 0) 90%,
+      rgba(0, 0, 0, 0.12) 100%
+    ),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 16%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.14) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 0 1.6cqw rgba(0, 0, 0, 0.14);
+}
+
+/* ---- 文字层 ---- */
+
+.bc-content {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  padding: 8.5cqw 8cqw 7.5cqw 9cqw;
+  color: var(--bc-fg, #f5efe2);
+}
+
+.bc-kicker {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  flex: none;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: max(4.6px, 3.9cqw);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--bc-kicker, rgba(245, 239, 226, 0.78));
+}
+
+.bc-kicker > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bc-kicker::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  min-width: 4cqw;
+  background: currentColor;
+  opacity: 0.34;
+}
+
+.bc-title-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  margin: 3cqw 0;
+}
+
+.bc-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  max-width: 100%;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 13cqw;
+  line-height: 1.24;
+  letter-spacing: 0.015em;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+
+.bc-title--long {
+  font-size: 10.6cqw;
+  line-height: 1.28;
+}
+
+.bc-title--xlong {
+  font-size: 8.8cqw;
+  line-height: 1.32;
+  -webkit-line-clamp: 4;
+}
+
+.bc-author {
+  display: flex;
+  align-items: center;
+  gap: 2.6cqw;
+  flex: none;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: max(5px, 4.2cqw);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  color: var(--bc-author, rgba(245, 239, 226, 0.86));
+}
+
+.bc-author-line {
+  flex: none;
+  width: 5.5cqw;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.bc-author-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 极小尺寸：只显示首字与纹样 ---- */
+
+.bc-monogram {
+  display: none;
+}
+
+.book-cover--xs .bc-content,
+.book-cover--xs .bc-band {
+  display: none;
+}
+
+.book-cover--xs .bc-monogram {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 44cqw;
+  line-height: 1;
+  color: var(--bc-fg, #f5efe2);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+/* ---- 共享纹样基元 ---- */
+
+.bc-glow {
+  border-radius: 50%;
+}
+
+.bc-ring {
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.bc-disc {
+  border-radius: 50%;
+}
+
+.bc-frame {
+  border: 1px solid currentColor;
+}
+
+.bc-spark {
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  background: currentColor;
+}
+
+.bc-stars {
+  width: 1cqw;
+  height: 1cqw;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bc-dots {
+  background-image: radial-gradient(currentColor 1px, transparent 1.4px);
+}
+
+/* ==========================================================================
+   风格 0 · 墨绿档案（Forest Arc）
+   ========================================================================== */
+
+.book-cover[data-cover-style='0'] {
+  --bc-fg: #f6efe1;
+  --bc-kicker: rgba(240, 228, 204, 0.74);
+  --bc-author: rgba(240, 228, 204, 0.88);
+}
+
+.book-cover[data-cover-style='0'] .bc-bg {
+  background: radial-gradient(120% 90% at 88% 6%, rgba(226, 183, 106, 0.22), transparent 56%),
+    linear-gradient(158deg, #1a342c 0%, #24443a 52%, #2f5445 100%);
+}
+
+.bc0-glow {
+  width: 62cqw;
+  height: 62cqw;
+  right: -20cqw;
+  top: -20cqw;
+  background: radial-gradient(circle, rgba(215, 168, 74, 0.38), transparent 68%);
+}
+
+.bc0-ring1 {
+  width: 94cqw;
+  height: 94cqw;
+  right: -44cqw;
+  bottom: -26cqw;
+  color: rgba(240, 226, 196, 0.22);
+}
+
+.bc0-ring2 {
+  width: 64cqw;
+  height: 64cqw;
+  right: -26cqw;
+  bottom: -8cqw;
+  color: rgba(215, 168, 74, 0.42);
+}
+
+.bc0-ring2::after {
+  content: '';
+  position: absolute;
+  inset: 9cqw;
+  border-radius: 50%;
+  border: 1px dashed rgba(240, 226, 196, 0.24);
+}
+
+.bc0-spark {
+  right: 8.5cqw;
+  top: 12.5cqw;
+  width: 6cqw;
+  height: 6cqw;
+  color: #e5b65c;
+  opacity: 0.95;
+}
+
+/* ==========================================================================
+   风格 1 · 赤陶宣言（Terracotta Sun）
+   ========================================================================== */
+
+.book-cover[data-cover-style='1'] {
+  --bc-fg: #fff4e6;
+  --bc-kicker: rgba(255, 238, 218, 0.82);
+  --bc-author: rgba(255, 240, 222, 0.92);
+}
+
+.book-cover[data-cover-style='1'] .bc-bg {
+  background: radial-gradient(90% 70% at 18% 100%, rgba(255, 214, 170, 0.3), transparent 60%),
+    linear-gradient(155deg, #b0472b 0%, #c65c3a 52%, #d4744f 100%);
+}
+
+.bc1-disc {
+  width: 58cqw;
+  height: 58cqw;
+  left: -16cqw;
+  bottom: 7cqw;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 236, 210, 0.32), rgba(255, 233, 205, 0.07) 70%);
+  border: 1px solid rgba(255, 236, 212, 0.34);
+}
+
+.bc1-ring {
+  width: 80cqw;
+  height: 80cqw;
+  left: -27cqw;
+  bottom: -4cqw;
+  color: rgba(255, 236, 212, 0.22);
+}
+
+.bc1-lines {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 20cqw;
+  color: rgba(255, 240, 220, 0.16);
+  background-image: repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 3cqw);
+}
+
+.bc1-spark {
+  right: 9.5cqw;
+  top: 11.5cqw;
+  width: 5.2cqw;
+  height: 5.2cqw;
+  color: rgba(255, 240, 220, 0.92);
+}
+
+/* ==========================================================================
+   风格 2 · 午夜星图（Midnight Frame · 居中排版）
+   ========================================================================== */
+
+.book-cover[data-cover-style='2'] {
+  --bc-fg: #f4ead6;
+  --bc-kicker: rgba(226, 184, 106, 0.92);
+  --bc-author: rgba(230, 190, 118, 0.94);
+}
+
+.book-cover[data-cover-style='2'] .bc-bg {
+  background: radial-gradient(70% 55% at 50% 36%, rgba(215, 168, 74, 0.24), transparent 62%),
+    linear-gradient(172deg, #0f1826 0%, #1a293f 55%, #24364b 100%);
+}
+
+.book-cover[data-cover-style='2'] .bc-content {
+  align-items: center;
+  text-align: center;
+  padding-left: 12cqw;
+  padding-right: 12cqw;
+}
+
+.book-cover[data-cover-style='2'] .bc-kicker {
+  justify-content: center;
+}
+
+.book-cover[data-cover-style='2'] .bc-kicker::after {
+  display: none;
+}
+
+.book-cover[data-cover-style='2'] .bc-title-wrap {
+  width: 100%;
+  justify-content: center;
+}
+
+.book-cover[data-cover-style='2'] .bc-title {
+  text-align: center;
+}
+
+.book-cover[data-cover-style='2'] .bc-author {
+  justify-content: center;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.book-cover[data-cover-style='2'] .bc-author-line {
+  display: none;
+}
+
+.bc2-frame {
+  inset: 5.5cqw;
+  color: rgba(224, 182, 104, 0.52);
+}
+
+.bc2-frame-inner {
+  inset: 7.4cqw;
+  color: rgba(224, 182, 104, 0.18);
+}
+
+.bc2-lantern {
+  width: 14cqw;
+  height: 14cqw;
+  left: 50%;
+  top: 18.5cqw;
+  margin-left: -7cqw;
+  border-radius: 50%;
+  border: 1px solid rgba(228, 186, 108, 0.78);
+  box-shadow: 0 0 8cqw 1cqw rgba(215, 168, 74, 0.42), inset 0 0 4cqw rgba(215, 168, 74, 0.35);
+}
+
+.bc2-lantern::after {
+  content: '';
+  position: absolute;
+  inset: 3.3cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #f5d692, #cf9a3f);
+}
+
+.bc2-stars {
+  left: 14cqw;
+  top: 34cqw;
+  background: #ecd39a;
+  color: #ecd39a;
+  box-shadow: 8cqw 2cqw 0 -0.1cqw #f2dfae, 62cqw -6cqw 0 -0.2cqw #f2dfae, 46cqw 88cqw 0 0 #e7c983,
+    3cqw 76cqw 0 -0.3cqw #f2dfae, 74cqw 48cqw 0 -0.3cqw #f2dfae, 22cqw 16cqw 0 -0.35cqw #e7c983;
+  opacity: 0.9;
+}
+
+/* ==========================================================================
+   风格 3 · 奶油诗笺（Cream Poetry）
+   ========================================================================== */
+
+.book-cover[data-cover-style='3'] {
+  --bc-fg: #2b2620;
+  --bc-kicker: #a3452a;
+  --bc-author: #5c5145;
+}
+
+.book-cover[data-cover-style='3'] .bc-bg {
+  background: linear-gradient(165deg, #f6eedf 0%, #eee1cb 60%, #e8d7bd 100%);
+}
+
+.book-cover[data-cover-style='3'] .bc-content {
+  padding-left: 12cqw;
+}
+
+.bc3-arch {
+  width: 74cqw;
+  height: 74cqw;
+  right: -22cqw;
+  top: -18cqw;
+  color: rgba(195, 90, 58, 0.55);
+  border-width: 1.5px;
+}
+
+.bc3-arch-inner {
+  width: 52cqw;
+  height: 52cqw;
+  right: -11cqw;
+  top: -7cqw;
+  color: rgba(195, 90, 58, 0.28);
+}
+
+.bc3-disc {
+  width: 11cqw;
+  height: 11cqw;
+  right: 11cqw;
+  bottom: 20cqw;
+  background: linear-gradient(140deg, #d0694a, #c35a3a);
+  opacity: 0.92;
+}
+
+.bc3-lines {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2.6cqw;
+  background: linear-gradient(180deg, #c35a3a 0%, #d7a84a 100%);
+}
+
+/* ==========================================================================
+   风格 4 · 暮蓝星夜（Cobalt Night · 短中文书名竖排）
+   ========================================================================== */
+
+.book-cover[data-cover-style='4'] {
+  --bc-fg: #f4eeda;
+  --bc-kicker: rgba(226, 191, 118, 0.9);
+  --bc-author: rgba(226, 200, 148, 0.92);
+}
+
+.book-cover[data-cover-style='4'] .bc-bg {
+  background: radial-gradient(85% 60% at 74% 10%, rgba(126, 146, 226, 0.42), transparent 62%),
+    linear-gradient(165deg, #17223e 0%, #23345c 55%, #32466f 100%);
+}
+
+.bc4-glow {
+  width: 72cqw;
+  height: 72cqw;
+  left: -24cqw;
+  bottom: -28cqw;
+  background: radial-gradient(circle, rgba(106, 136, 220, 0.42), transparent 68%);
+}
+
+.bc4-orbit {
+  width: 98cqw;
+  height: 40cqw;
+  left: -14cqw;
+  top: 36cqw;
+  border-radius: 50%;
+  border: 1px solid rgba(226, 191, 118, 0.34);
+  transform: rotate(-24deg);
+}
+
+.bc4-stars {
+  left: 20cqw;
+  top: 22cqw;
+  background: #f7efd7;
+  color: #f7efd7;
+  box-shadow: 14cqw 6cqw 0 0.1cqw #f7efd7, 30cqw -10cqw 0 -0.15cqw #e9cf94, 40cqw 14cqw 0 0.2cqw #ffffff,
+    10cqw 42cqw 0 -0.1cqw #e9cf94, 26cqw 62cqw 0 0.1cqw #f7efd7, 36cqw 46cqw 0 -0.2cqw #ffffff,
+    6cqw 84cqw 0 0 #e9cf94, 48cqw 78cqw 0 -0.25cqw #f7efd7;
+}
+
+.bc4-stars-b {
+  left: 72cqw;
+  top: 96cqw;
+  width: 0.8cqw;
+  height: 0.8cqw;
+  opacity: 0.85;
+  box-shadow: -30cqw 18cqw 0 0 #f7efd7, 4cqw -52cqw 0 0 #e9cf94, -50cqw -62cqw 0 -0.1cqw #ffffff,
+    -8cqw 28cqw 0 0 #e9cf94, 6cqw -22cqw 0 -0.1cqw #f7efd7;
+}
+
+.bc4-moon {
+  width: 12.5cqw;
+  height: 12.5cqw;
+  left: 10.5cqw;
+  top: 15.5cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #f7e2ab, #d7a84a 72%);
+  box-shadow: 0 0 9cqw 1cqw rgba(215, 168, 74, 0.45);
+}
+
+/* 竖排书名（由 JS 在短中文书名时启用） */
+.bc-content[data-vertical='true'] {
+  padding-right: 10cqw;
+}
+
+.bc-content[data-vertical='true'] .bc-title-wrap {
+  position: absolute;
+  top: 16.5cqw;
+  bottom: 15cqw;
+  right: 10cqw;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bc-content[data-vertical='true'] .bc-title {
+  display: block;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  -webkit-line-clamp: unset;
+  overflow: hidden;
+  max-height: 100%;
+  white-space: nowrap;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  overflow-wrap: normal;
+}
+
+.bc-content[data-vertical='true'] .bc-title--v-lg {
+  font-size: 15cqw;
+}
+
+.bc-content[data-vertical='true'] .bc-title--v-md {
+  font-size: 11.6cqw;
+}
+
+.bc-content[data-vertical='true'] .bc-title--v-sm {
+  font-size: 9.6cqw;
+}
+
+.bc-content[data-vertical='true'] .bc-author {
+  margin-top: auto;
+  padding-right: 22cqw;
+}
+
+/* ==========================================================================
+   风格 5 · 鼠尾草手册（Sage Field Notes）
+   ========================================================================== */
+
+.book-cover[data-cover-style='5'] {
+  --bc-fg: #1e3229;
+  --bc-kicker: #6b4a1f;
+  --bc-author: #33483e;
+}
+
+.book-cover[data-cover-style='5'] .bc-bg {
+  background: linear-gradient(165deg, #e0e7da 0%, #cedac9 58%, #c3d2c0 100%);
+}
+
+.bc5-dots {
+  inset: 0;
+  color: rgba(30, 50, 41, 0.36);
+  background-size: 6cqw 6cqw;
+  -webkit-mask-image: linear-gradient(205deg, transparent 30%, #000 72%);
+  mask-image: linear-gradient(205deg, transparent 30%, #000 72%);
+  opacity: 0.8;
+}
+
+.bc5-ring {
+  width: 68cqw;
+  height: 68cqw;
+  right: -24cqw;
+  bottom: -14cqw;
+  color: rgba(30, 50, 41, 0.5);
+  border-width: 1.5px;
+}
+
+.bc5-ring::after {
+  content: '';
+  position: absolute;
+  inset: 9cqw;
+  border-radius: 50%;
+  border: 1px solid rgba(30, 50, 41, 0.28);
+}
+
+.bc5-bar {
+  left: 9cqw;
+  top: 0;
+  width: 12cqw;
+  height: 1.8cqw;
+  background: #b4552f;
+}
+
+.bc5-lines {
+  right: 9cqw;
+  top: 8.5cqw;
+  width: 22cqw;
+  height: 6cqw;
+  color: rgba(30, 50, 41, 0.42);
+  background-image: repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 2.8cqw);
+  opacity: 0.7;
+}
+
+/* ==========================================================================
+   风格 6 · 琥珀黄昏（Amber Dusk）
+   ========================================================================== */
+
+.book-cover[data-cover-style='6'] {
+  --bc-fg: #f7ecd9;
+  --bc-kicker: #e2ad55;
+  --bc-author: #2a190d;
+}
+
+.book-cover[data-cover-style='6'] .bc-bg {
+  background: linear-gradient(172deg, #1f1712 0%, #2a1e16 52%, #3a281b 100%);
+}
+
+.bc6-sun {
+  width: 66cqw;
+  height: 66cqw;
+  left: 50%;
+  bottom: -15cqw;
+  margin-left: -33cqw;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #f3cd80 0%, #e2a850 46%, #c68232 100%);
+  box-shadow: 0 0 26cqw 4cqw rgba(224, 160, 70, 0.3);
+}
+
+.bc-sun-lines {
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 4.2cqw,
+    rgba(42, 26, 13, 0.42) 4.2cqw 4.55cqw
+  );
+}
+
+.bc6-stars {
+  left: 19cqw;
+  top: 17cqw;
+  width: 0.9cqw;
+  height: 0.9cqw;
+  border-radius: 50%;
+  background: #f3d9a4;
+  color: #f3d9a4;
+  box-shadow: 12cqw -5cqw 0 -0.1cqw #f3d9a4, 32cqw -4cqw 0 0 #fff6e0, 46cqw 8cqw 0 -0.15cqw #f3d9a4,
+    8cqw 12cqw 0 -0.2cqw #f3d9a4, 58cqw -8cqw 0 0 #f3d9a4;
+  opacity: 0.75;
+}
+
+.book-cover[data-cover-style='6'] .bc-author {
+  justify-content: center;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+}
+
+.book-cover[data-cover-style='6'] .bc-author-line {
+  display: none;
+}
+
+.book-cover[data-cover-style='6'] .bc-title {
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.22);
+}
+
+/* ==========================================================================
+   风格 7 · 朱砂印谱（Vermilion Seal）
+   ========================================================================== */
+
+.book-cover[data-cover-style='7'] {
+  --bc-fg: #241f1a;
+  --bc-kicker: #a3452a;
+  --bc-author: #5c5145;
+}
+
+.book-cover[data-cover-style='7'] .bc-bg {
+  background: linear-gradient(160deg, #f7f0e4 0%, #f0e5d3 100%);
+}
+
+.book-cover[data-cover-style='7'] .bc-content {
+  padding-left: 25.5cqw;
+  padding-right: 7.5cqw;
+  padding-top: 10cqw;
+}
+
+/* 英文眉题 READ I.N.G CLASSIC 较长：略收字号与字距，保证小尺寸封面不出现省略号 */
+.book-cover[data-cover-style='7'] .bc-kicker {
+  font-size: max(4.1px, 3.5cqw);
+  letter-spacing: 0.14em;
+}
+
+.bc-band {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 17cqw;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #b8432a 0%, #c9583a 55%, #a83c25 100%);
+  box-shadow: inset -1px 0 0 rgba(34, 31, 26, 0.18);
+}
+
+.bc-band > span {
+  writing-mode: vertical-rl;
+  font-family: var(--font-ui);
+  font-size: max(4.6px, 3.5cqw);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(252, 241, 226, 0.94);
+}
+
+.bc7-rule {
+  left: 25.5cqw;
+  right: 8cqw;
+  top: 16cqw;
+  height: 1px;
+  background: rgba(34, 31, 26, 0.2);
+}
+
+.bc-seal {
+  right: 8cqw;
+  bottom: 8cqw;
+  width: 12.5cqw;
+  height: 12.5cqw;
+  display: grid;
+  place-items: center;
+  border: 0.55cqw solid #b8432a;
+  border-radius: 1.6cqw;
+  color: #b8432a;
+  font-family: var(--font-serif);
+  font-weight: 800;
+  font-size: 7.4cqw;
+  line-height: 1;
+  opacity: 0.92;
+  transform: rotate(-3deg);
+}
+
+.book-cover[data-cover-style='7'] .bc-author {
+  padding-right: 14cqw;
+}
+
+/* ==========================================================================
+   书架卡片
+   ========================================================================== */
+
+.book-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  animation: card-in 0.5s var(--ease-out) both;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.book-card-cover-wrap {
+  position: relative;
+  border-radius: 4px 9px 9px 4px;
+}
+
+.book-card-cover-link {
+  display: block;
+  border-radius: 4px 9px 9px 4px;
+  outline-offset: 5px;
+  transition: transform 0.3s var(--ease-out);
+  will-change: transform;
+}
+
+.book-card:hover .book-card-cover-link,
+.book-card:focus-within .book-card-cover-link {
+  transform: translateY(-6px) rotate(-1.2deg);
+}
+
+.book-card:hover .book-cover,
+.book-card:focus-within .book-cover {
+  box-shadow: var(--shadow-cover-lg);
+}
+
+.book-format-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  transition: opacity var(--dur-fast) ease;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 21, 17, 0.62);
+  border: 1px solid rgba(255, 253, 249, 0.22);
+  color: #fbf5e9;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.book-format-badge.is-sample {
+  background: rgba(250, 237, 230, 0.94);
+  border-color: rgba(163, 69, 42, 0.18);
+  color: var(--accent-strong);
+}
+
+.book-card-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 10px;
+  border-radius: 4px 9px 9px 4px;
+  background: linear-gradient(
+    to top,
+    rgba(19, 16, 12, 0.82) 0%,
+    rgba(19, 16, 12, 0.34) 44%,
+    rgba(19, 16, 12, 0.06) 68%,
+    rgba(19, 16, 12, 0) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity var(--dur-mid) ease, transform 0.28s var(--ease-out);
+}
+
+.book-card:hover .book-card-overlay,
+.book-card:focus-within .book-card-overlay {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.book-card-read {
+  width: 100%;
+  height: 36px;
+}
+
+.book-card-read svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.book-card-read:hover svg {
+  transform: translateX(3px);
+}
+
+@media (hover: hover) {
+  .book-card:hover .book-format-badge,
+  .book-card:focus-within .book-format-badge {
+    opacity: 0;
+  }
+}
+
+.book-card-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(20, 17, 13, 0.56);
+  border: 1px solid rgba(255, 253, 249, 0.3);
+  color: #fbf5e9;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) ease;
+}
+
+.book-card-del svg {
+  width: 15px;
+  height: 15px;
+}
+
+.book-card-del:hover {
+  background: #b3403a;
+  border-color: rgba(255, 255, 255, 0.5);
+  transform: scale(1.06);
+}
+
+.book-card-del:focus-visible,
+.book-card-read:focus-visible {
+  outline-color: #fffdf9;
+  outline-offset: 2px;
+}
+
+/* 触摸设备：不依赖 hover，删除按钮常显，主按钮由整张封面承担 */
+@media (hover: none) {
+  .book-card-overlay {
+    opacity: 1;
+    pointer-events: none;
+    background: none;
+    transform: none;
+    padding: 8px;
+  }
+
+  .book-card-read {
+    display: none;
+  }
+
+  .book-card-del {
+    top: auto;
+    bottom: 8px;
+    right: 8px;
+    pointer-events: auto;
+    background: rgba(20, 17, 13, 0.55);
+  }
+
+  .book-card:hover .book-card-cover-link,
+  .book-card:focus-within .book-card-cover-link {
+    transform: none;
+  }
+}
+
+.book-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 13px 2px 0;
+}
+
+.book-card-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.005em;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  min-height: calc(1.4em * 1);
+}
+
+.book-card-title a {
+  transition: color var(--dur-fast) ease;
+  border-radius: 4px;
+}
+
+.book-card-title a:hover {
+  color: var(--accent-strong);
+}
+
+.book-card-author {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-card-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.book-card-bar {
+  flex: 1;
+  height: 4px;
+  min-width: 24px;
+  border-radius: 999px;
+  background: rgba(34, 31, 26, 0.09);
+  overflow: hidden;
+}
+
+.book-card-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), #d27a55);
+  transition: width 0.5s var(--ease-out);
+}
+
+.book-card-bar-fill.is-done {
+  background: linear-gradient(90deg, var(--sage), #7e9a87);
+}
+
+.book-card-status {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.book-card-status.is-idle {
+  color: var(--muted-2);
+  font-weight: 600;
+}
+
+.book-card-status.is-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--success-ink);
+}
+
+.book-card-status.is-done svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+
+/* ==========================================================================
+   导入 Tile
+   ========================================================================== */
+
+.import-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(34, 31, 26, 0.24);
+  background: rgba(251, 248, 242, 0.52);
+  color: var(--ink-soft);
+  text-align: center;
+  transition: border-color var(--dur-mid) ease, background-color var(--dur-mid) ease,
+    transform var(--dur-mid) var(--ease-out), box-shadow var(--dur-mid) ease;
+}
+
+.import-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-sm);
+}
+
+.import-tile:active:not(:disabled) {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.import-tile:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.import-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.3s var(--ease-spring), background-color var(--dur-mid) ease,
+    color var(--dur-mid) ease, border-color var(--dur-mid) ease;
+}
+
+.import-tile-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.import-tile:hover:not(:disabled) .import-tile-icon {
+  transform: rotate(90deg) scale(1.06);
+  background: var(--accent-button);
+  border-color: transparent;
+  color: #fffdf9;
+}
+
+.import-tile-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.import-tile-sub {
+  max-width: 150px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.import-tile-formats {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted-2);
+}
+
+@media (max-width: 600px) {
+  .import-tile {
+    padding: 12px;
+    gap: 6px;
+  }
+
+  .import-tile-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .import-tile-sub {
+    font-size: 11px;
+  }
+
+  .book-card-title {
+    font-size: 14.5px;
+  }
+}

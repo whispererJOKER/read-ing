@@ -1,0 +1,18 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/noto-sans-sc';
+import '@fontsource-variable/noto-serif-sc';
+import '@fontsource/instrument-serif';
+import './styles/index.css';
+import App from './App';
+import { initNativeShell } from './lib/nativeShell';
+
+// Android 原生壳：注册物理返回键处理（Web/PWA 环境下为空操作）
+void initNativeShell();
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

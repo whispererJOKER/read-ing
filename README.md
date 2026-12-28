@@ -1,0 +1,198 @@
+﻿# Read I.N.G · 读懂每一页
+
+> 本地优先的 **AI 双语精读与阅读科学工作台** —— 可安装 Android App + PWA / Web。
+
+Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**、**可配置 AI 翻译**、**真实阅读统计**。它不要求账号、不依赖后端，书籍、进度、笔记、统计与 API Key 全部保存在你的设备上。
+
+- GitHub 仓库：<https://github.com/whispererJOKER/read-ing>
+- v1.0.0 Release（APK 下载）：<https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.0>
+
+| 书库 | 阅读器 · 双语翻译 |
+| --- | --- |
+| ![书库](docs/screenshots/library.png) | ![阅读器与双语翻译](docs/screenshots/reader-translation.png) |
+| **阅读报告** | **AI 与阅读设置** |
+| ![阅读报告](docs/screenshots/stats.png) | ![设置](docs/screenshots/settings-ai.png) |
+
+> 截图来自真实运行的验收流程；阅读数据由测试期间真实滚动阅读产生，AI 译文由本地 mock 接口提供（见 `docs/qa-report.md`）。
+
+## 亮点
+
+- **书库与导入**：内置 3 本原创示例书（《慢读的艺术》6,164 字、*The Lantern Library* 3,090 词、《纸上星空》1,382 字），支持拖放/选择导入 **EPUB、TXT、Markdown**，8 套编辑感生成封面，搜索、筛选、排序、继续阅读、导入错误提示与恢复示例书。
+- **沉浸式阅读器**：纸感 / 护眼 / 夜间三主题，衬线/无衬线、字号、行距、版心宽度可调并持久化；目录、章节进度、恢复上次阅读位置、阅读进度条与底部阅读仪表；书签、段落划线、内联笔记；键盘快捷键。
+- **可配置 AI 翻译**：支持 DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama 与任意自定义 **OpenAI 兼容**接口；可测试连接、保存配置；阅读中支持**单段流式翻译**与**整章翻译**（并发 2、进度、取消、失败重试），译文内联显示在原文下方形成双语对照，按「书 + 章 + 目标语言 + 段落」缓存，刷新后仍在；可隐藏/显示或清除本章译文；未配置时优雅引导而非报错。
+- **阅读速度与统计**：基于**真实活跃阅读时间**与**新读完字词数**计算字/分钟；空闲自动暂停（默认 90 秒，可调）、手动暂停、切后台不计时；报告包含今日目标环、平均速度、累计时长、读完字词/约当页数、连续与最长阅读天数、速度趋势、每日时长、24 小时/时段分布、12 周热力图、每本书明细、最近阅读记录；支持导出 JSON（不含 API Key、正文与译文）与重置统计。
+- **Android App + PWA**：Capacitor 7 打包的 Release 签名 APK；**音量键翻页**（阅读器内音量下 = 下一页、音量上 = 上一页）；返回键优先关闭弹层/抽屉，再返回上一页，根路由退出；原生导出通过系统分享面板保存 JSON；PWA 支持安装与离线应用壳。
+- **优雅的设计与空状态**：温暖纸张、赤陶强调色、鼠尾草绿点缀、衬线大标题与 Instrument Serif 数字；所有页面均有空状态、加载态、错误态与移动端适配。
+
+## 快速开始
+
+### Web / PWA
+
+需要 Node.js ≥ 20.19（推荐 22 LTS）与 npm。**当前工作区已自带便携 Node 22**，在 PowerShell 中先放入 PATH（脚本执行策略可能拦截 `npm.ps1`，请使用 `npm.cmd`）：
+
+```powershell
+$env:Path="D:\AI\app\reading\.tools\node;$env:Path"
+
+npm.cmd install          # 首次
+npm.cmd run dev          # 开发：http://127.0.0.1:5173
+npm.cmd run build        # 类型检查 + 生产构建到 dist/
+npm.cmd run preview -- --host 127.0.0.1 --port 4173   # 生产预览（PWA 生效）
+```
+
+打开 `http://127.0.0.1:4173`。生产预览下浏览器可将其安装为 PWA（Service Worker 仅在生产 Web 构建注册，Android 原生壳内不注册）。
+
+### Android App（APK）
+
+**直接安装**（已构建的 Release 签名包）：
+
+```powershell
+adb install -r D:\AI\app\reading\release\Read-ING-Android-v1.0.0.apk
+```
+
+或把 `release/Read-ING-Android-v1.0.0.apk` 传到 Android 手机（Android 7.0+，minSdk 23）点击安装（需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
+
+- **最终 APK**：`release/Read-ING-Android-v1.0.0.apk` · **31.12 MB**（32,634,454 字节）· Release 签名（v1 + v2）· versionName 1.0.0 · minSdk 23 / targetSdk 35
+- **SHA-256**：`b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c`
+- 校验记录：`release/verify-apk.txt`、`release/build-info.json`（APK 内前端产物与最终 `dist/` 逐文件一致 219/219；启动图 50/50 像素一致）。
+
+**从源码重建**（本机 JDK / Android SDK 位于临时工具目录，详见 `docs/android.md`）：
+
+```powershell
+$env:Path="D:\AI\app\reading\.tools\node;$env:Path"
+$env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
+$env:ANDROID_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk"
+npm.cmd run android:apk          # 构建 → cap sync → Gradle assembleRelease → 复制到 release/
+```
+
+更多 Android 细节（原生能力、签名、校验、限制）见 [`docs/android.md`](docs/android.md)。
+
+### 30 秒体验路径
+
+1. 打开书库，点击《慢读的艺术》或 *The Lantern Library* 开始阅读；用滚轮 / 方向键向下阅读 20–30 秒，观察底部阅读仪表出现时长、读完字词与速度。
+2. 点击顶栏 **AI 双语（翻译图标）**：未配置时会弹出 AI 配置面板。填写你的接口并「测试连接」→「保存」。
+3. 对任一段落点击 **翻译** 图标查看流式译文；或打开 AI 面板执行「翻译整章」。
+4. 返回并打开 **阅读报告** 查看真实产生的速度、时长、趋势与热力图。
+5. 没有真实 API Key？可用内置本地 mock 联调（见下）。
+
+### 用本地 mock 接口体验 AI 翻译
+
+```powershell
+$env:Path="D:\AI\app\reading\.tools\node;$env:Path"
+npm.cmd run mock:ai       # http://127.0.0.1:8788
+```
+
+在 AI 设置中选择「自定义」或直接修改：
+- **Base URL**：`http://127.0.0.1:8788/v1`
+- **API Key**：留空（本地地址允许为空）
+- **模型**：`mock-translator`
+- 打开「流式输出」，目标语言「简体中文」。
+
+mock 服务仅用于开发 / 验收：对 *The Lantern Library* 第一章开头的部分句子内置了较自然的中文译文，其余返回 `【模拟译文】` + 原文；模型名以 `-401/-404/-429/-500` 结尾（如 `mock-401`）可模拟错误响应。**它不调用任何真实模型，也不用于生产**。
+
+## AI 翻译配置说明
+
+| 预设 | Base URL | 推荐模型 |
+| --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat`、`deepseek-reasoner` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini`、`gpt-4o`、`gpt-4.1-mini` |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`、`qwen-turbo`、`qwen-max` |
+| Kimi | `https://api.moonshot.cn/v1` | `moonshot-v1-8k`、`kimi-latest` |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash`、`glm-4-plus` |
+| 硅基流动 | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct`、`deepseek-ai/DeepSeek-V3` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini`、`deepseek/deepseek-chat` |
+| Ollama（本地） | `http://localhost:11434/v1` | `qwen2.5:7b`、`llama3.1:8b`（Key 可留空） |
+| 自定义 | 任意 OpenAI 兼容地址 | 任意模型名 |
+
+- 请求走 OpenAI 兼容的 `POST {baseUrl}/chat/completions`（若 Base URL 已以 `/chat/completions` 结尾则直接使用），支持流式 SSE 与非流式。
+- **密钥只保存在当前浏览器的 IndexedDB**（Android App 为 WebView 本地存储）；不会上传到任何 Read I.N.G 服务器，只会在翻译时随请求发送到**你自己配置的接口**。导出数据时 `apiKey` 字段被完全移除。
+- 目标语言支持：简体中文、繁體中文、English、日本語、한국어、Français、Deutsch、Español；译文按目标语言分别缓存。
+- 自定义额外要求（如「保留术语原文，语气克制」）会加入翻译提示词。
+- **CORS**：AI 接口必须允许浏览器 / WebView 直连（返回 `Access-Control-Allow-Origin`）；若遇到跨域错误，可改用支持浏览器 CORS 的服务商或自建代理。Ollama 需配置 `OLLAMA_ORIGINS`；手机上的 `localhost` 指手机自身，访问电脑上的服务请填写电脑局域网 IP。
+
+## 阅读速度与统计口径
+
+- **活跃阅读时间**：阅读器页面可见、未手动暂停、未空闲超时且用户有滚动/触摸/按键等交互的时间。空闲超过设定阈值（默认 90 秒，可设 30–600 秒）自动暂停，再次交互恢复；切换后台/锁屏期间不计时。
+- **读完字词数**：按阅读前沿（视口约 72% 高度阅读线）越过的段落累计 `wordEnd`；每章记录历史最大前沿，**翻回重读、跳章、恢复位置都不会重复计入或补计**。CJK 字符逐字计 1，拉丁/数字词按词计 1。
+- **阅读速度** = 区间内新读完字词数 ÷ 活跃阅读分钟数（`wordsRead / (activeMs / 60000)`）；活跃不足 1 秒或字数为 0 时记 0，不参与最佳速度。
+- **约当页数** = 字词数 ÷ 300（四舍五入），页面标注「按 300 字/页估算」。
+- **连续阅读天数**：当天有活跃阅读即算一天；如果今天尚未阅读但昨天读过，当前连续天数从昨天起算，不会提前断签；历史最长连续天数按全部日期计算。
+- **报告口径**：速度趋势与每日时长随「近 7 / 14 / 30 天」切换；时段分布、12 周热力图、书籍明细、最近记录与最佳单日速度为全量口径；「本周」固定近 7 天。
+- 所有统计均来自真实会话记录；没有阅读时显示 0 / `--` 与引导，不生成假数据。导出的 JSON 包含会话、进度、书库元数据与统计快照，不含 API Key、书籍正文和译文缓存。
+- 该速度是面向自我量化的近似指标，不是眼动/神经科学测量。
+
+## 音量键、返回键与原生能力（Android App）
+
+| 操作 | 行为 |
+| --- | --- |
+| 音量下键（阅读器内） | **下一页**：向下翻一屏（视口高度 85%）；接近章末时进入下一章顶部 |
+| 音量上键（阅读器内） | **上一页**：向上翻一屏；接近章首时回到上一章底部 |
+| 音量键（书库 / 报告 / 设置） | 保留系统音量调节 |
+| 返回键 | 有弹层/抽屉时先关闭（等价 Esc）；否则返回上一页；书库根路由退出 App |
+| 导出数据（报告 / 设置） | 浏览器：下载 JSON；Android App：写入缓存并打开系统分享面板，可保存到文件或分享 |
+
+- 音量键在阅读器内被原生层消费，不弹出系统音量条；长按不连续翻页，快速连按可连续翻页。弹层/抽屉/AI 面板打开或输入框聚焦时事件被忽略，不翻页。音量键事件视为真实交互，可恢复空闲自动暂停并正常计入字数与速度。
+- 原生侧实现位于 `android/app/src/main/java/com/readest/reader/MainActivity.java`；Web 端监听事件 `readest:volume-key`（`detail.direction: 'next' | 'prev'`）。
+- **未实机验证**：当前环境无 Android 真机/模拟器；APK 已通过签名、资源、内置前端产物一致性与 Java 字节码校验，原生音量键、返回键、系统分享面板需在真机上复核。
+
+## 测试与验收
+
+```powershell
+$env:Path="D:\AI\app\reading\.tools\node;$env:Path"
+
+npm.cmd test             # Vitest 单元/组件测试
+npm.cmd run typecheck    # TypeScript 严格检查
+npm.cmd run build        # 生产构建
+npm.cmd run mock:ai      # 本地 mock AI（另开终端）
+npm.cmd run preview -- --host 127.0.0.1 --port 4173
+npm.cmd run pwa:verify   # 针对 preview 地址校验 PWA（脚本可传 URL）
+npm.cmd run e2e          # 全链路浏览器验收（自动启动/关闭 preview 与 mock，全新 profile，约 6 分钟）
+```
+
+- **单元测试**：10 个测试文件、**181 项**全部通过，覆盖字数口径、解析器（EPUB/TXT/MD）、统计引擎、AI 流式/错误映射、IndexedDB 与 AppContext、示例书、tracker 计时/进度与音量键翻页辅助逻辑等。
+- **浏览器验收**：**E2E 25/25 步骤、234/234 断言全部通过**（345 秒，未预期 console/page/网络错误 0，Recharts 警告 0，本地 mock AI 请求 30 次）。覆盖首次书库、搜索筛选、TXT / MD / 真实 EPUB 导入与损坏文件、删除/恢复示例书、真实滚动阅读计时与速度（含手动暂停、空闲自动暂停、位置恢复、回看不重复计）、书签/划线/笔记、未配置引导与 mock AI 流式单段/整章翻译/取消/401 重试/多语言缓存、报告口径核对、导出脱敏、重置统计、键盘快捷键、音量键事件模拟、移动端 390×844 触摸冒烟。完整证据与真实数据摘要见 [`docs/qa-report.md`](docs/qa-report.md)。
+- **PWA**：`npm run pwa:verify` **39/39** 通过（新品牌 manifest、图标尺寸、Service Worker 注册、离线壳、原生环境不注册 SW）。
+- **Android**：Gradle `assembleRelease` 构建成功、`apksigner` 验证通过、APK 内前端文件与最终 `dist/` 逐字节一致（最终值见 `release/build-info.json` 与 `release/verify-apk.txt`）。详见 [`docs/android.md`](docs/android.md)。
+- **自动截图**：E2E 生成 11 张最终截图（`library.png`、`reader.png`、`reader-dark.png`、`reader-translation.png`、`stats.png`、`settings-ai.png`、`reader-notes.png`、`library-import.png`、`mobile-library.png`、`mobile-reader.png`、`mobile-stats.png`），全部基于 Read I.N.G 最终构建与真实阅读会话；AI 译文由本地 mock 提供。
+
+## 项目结构
+
+```
+D:\AI\app\reading
+├─ src\
+│  ├─ pages\            LibraryPage / ReaderPage / StatsPage / SettingsPage / NotFoundPage
+│  ├─ components\       Layout、BookCover、Modal、Toast、BookCard、charts\、reader\、AISettingsPanel 等
+│  ├─ hooks\            useReadingTracker（真实计时、进度前沿、会话持久化）
+│  ├─ lib\              words / stats / ai / db / defaults / parsers\ / samples\ / nativeExport / nativeShell
+│  ├─ store\            AppContext（IndexedDB 状态与全部读写）
+│  ├─ styles\           tokens、base、layout、library、stats、settings、reader 等
+│  ├─ types.ts / App.tsx / main.tsx
+├─ tests\               Vitest 单测（181 项）
+├─ scripts\             mock-ai-server、e2e、build-android、generate-brand-assets、verify-pwa
+├─ android\             Capacitor Android 原生工程
+├─ resources\           图标与启动图源文件
+├─ public\              manifest、Service Worker、PWA 图标
+├─ release\             Read-ING-Android-v1.0.0.apk、校验与构建记录
+├─ docs\                design-spec.md、qa-report.md、android.md、screenshots\
+└─ .tools\node\         便携 Node 22（仅本机，不提交）
+```
+
+## 设计与文档
+
+- 产品与体验设计基线：[`docs/design-spec.md`](docs/design-spec.md)
+- Android 构建、安装、原生能力与限制：[`docs/android.md`](docs/android.md)
+- QA 验收报告：[`docs/qa-report.md`](docs/qa-report.md)
+- 最终截图：`docs/screenshots/`
+
+## 已知边界
+
+- **格式**：支持无 DRM 的 EPUB（以重排小说/非虚构为主）、UTF-8 / UTF-16 BOM 的 TXT、Markdown；不支持 PDF、固定版式/漫画 EPUB、DRM 加密电子书、MOBI/AZW3。复杂 EPUB 样式会被重置为统一的阅读排版，仅保留段落、标题、引用、列表、代码、分隔线与内联图片。
+- **AI 协议**：仅支持 OpenAI 兼容 Chat Completions（含流式）；不支持 Anthropic 原生 Messages 协议或需要特殊签名的云厂商私有协议。浏览器直连接口需要对方允许 CORS。
+- **数据存储**：全部数据保存在当前浏览器 / App WebView 的 IndexedDB 中；清除站点数据、卸载 App 或更换设备会丢失数据（请用「导出数据」备份元数据与统计）。导出不包含书籍正文与译文缓存；APK 与 PWA 的数据互不互通。
+- **统计**：阅读速度为近似量化口径；页数为按 300 字/页估算，并非真实印刷页码。
+- **Android**：未在真机/模拟器上安装实测；系统音量键、返回键、分享面板、各厂商 WebView/ROM 差异需真机复核。`allowBackup=false`，不参与系统云备份。阅读器内调音量需离开阅读器。
+- **签名**：`release/Read-ING-Android-v1.0.0.apk` 使用本地生成的专用 Release keystore 签名；如需上架应用商店请替换为你自己的正式签名并妥善保管密钥。
+- **示例内容与素材**：三本示例书、封面、图标、启动图均为本项目原创；不含任何第三方专有素材。项目与同名开源项目无关联，未使用其代码或资源。
+
+## 说明
+
+Read I.N.G 是为本任务从零设计与实现的完整产品原型（设计基线、核心逻辑、UI、阅读器、Android 打包、测试与验收均在本仓库内）。如需扩展 PDF、Anthropic 原生协议、账号同步或正式上架，请以本仓库现有模块边界为基础迭代。

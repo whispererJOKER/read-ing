@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+coverage/
+
+# local tools (portable node)
+.tools/
+
+# logs
+*.log
+npm-debug.log*
+
+# editor / os
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# local env
+*.local
+.env
+.env.*
+
+# local release diagnostics (APK, checksum, build-info and docs are committed)
+release/*.log
+
+# android local build config & signing material (kept on disk, never committed)
+android/local.properties
+android/keystore.properties
+android/*.keystore
+android/*.jks
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/

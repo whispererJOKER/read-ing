@@ -1,0 +1,321 @@
+# Read I.N.G · Android App 与 PWA 构建说明
+
+> 版本：v1.0.0（`versionCode 1`）· 应用名 **Read I.N.G**（全大写眉题：READ I.N.G）· 包名 `com.readest.reader`（技术标识，保持不变）
+> 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
+
+> **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
+
+Read I.N.G 同时提供两种可安装形态：
+
+| 形态 | 产物 | 说明 |
+| --- | --- | --- |
+| Android App | `release/Read-ING-Android-v1.0.0.apk`（最终 Release 签名构建） | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
+
+---
+
+## 1. 当前构建产物（最终交付构建，已完成）
+
+| 项目 | 值 |
+| --- | --- |
+| APK 路径 | `release/Read-ING-Android-v1.0.0.apk`（无空格命名，由 `scripts/build-android.mjs` 的 `releaseApkName` 生成） |
+| 大小 | 32,634,454 字节（约 **31.12 MB**） |
+| SHA-256 | `b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c` |
+| 构建时间 | `2026-12-28T15:49:19.557Z`（`npm.cmd run android:apk`；web build 6.7s → cap sync 1.2s → gradle `BUILD SUCCESSFUL in 51s`，229 tasks / 42 executed） |
+| 校验文件 | `release/Read-ING-Android-v1.0.0.apk.sha256`（内容与上一致）、`release/build-info.json`、`release/verify-apk.txt`（最终校验全文）、`release/build-android.log` |
+| 签名 | **Release 签名**（本地专用 keystore `android/readest-release.keystore`，RSA 2048；`apksigner verify` exit 0、`Verifies`、v1 `true`、v2 `true`；证书 SHA-256 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`） |
+| 包名 / 版本（技术标识） | `com.readest.reader` / `versionName 1.0.0` / `versionCode 1` |
+| 入口 Activity | `com.readest.reader.MainActivity`（`MAIN` + `LAUNCHER`，label `Read I.N.G`） |
+| minSdk / targetSdk / compileSdk | 23 / 35 / 35（Android 6.0+，平台 android-35，build-tools 35.0.0） |
+| 应用标签（用户可见） | `Read I.N.G`（`aapt2 dump badging`: `application: label='Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`strings.xml` 的 `app_name` / `title_activity_main` = `Read I.N.G`；`package_name` / `custom_url_scheme` 仍为 `com.readest.reader`） |
+| 权限 / Manifest | 仅 `INTERNET`（+ androidx 的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）、`usesCleartextTraffic=true`、`allowBackup=false` |
+| Capacitor 配置 / 插件 | `assets/capacitor.config.json`: `appId com.readest.reader`、`appName "Read I.N.G"`、`allowMixedContent true`、`adjustMarginsForEdgeToEdge "force"`、`server.androidScheme "https"`；`assets/capacitor.plugins.json` 含 App / Filesystem / Share 3 个插件 |
+| WebView 入口 | `https://localhost/` → `assets/public/index.html` |
+| 内置前端 | 最终 `dist/` 全部 **219** 个文件与 APK 内 `assets/public/**` 逐文件 SHA-256 **219/219 一致（0 缺失 / 0 不一致）**；`assets/public` 共 221 项（另有 Capacitor 自动生成的 0 字节 `cordova.js` / `cordova_plugins.js`）；`dist/index.html` SHA-256 `f68bae80f941c1c73a992c947fb4efb4a63f7092de3e21e54ab69428dbbc5ac3` |
+| zip 审计 | 共 **686** 个条目、解压总计 36.89 MB；无 `node_modules` / `src/` / `.map` / keystore / `.git` / `.env` / `local.properties` 等意外文件；最大条目 `classes.dex` 6.90 MB、两个离线 CJK 字体分片 6.26 MB / 4.49 MB、`index-*.js` 1.19 MB |
+| 资源校验 | `aapt2 dump resources` 确认 `drawable/splash`（26 个配置）与 `mipmap/ic_launcher{,_round,_foreground,_background}` 存在，`string/app_name` 与 `string/title_activity_main` = `Read I.N.G`；从 APK zip 直接读取 PNG 与改名后新资源逐像素比对 **50/50 一致**（26 splash + 24 mipmap），即全部启动图为 “Read I.N.G” 新字标、无旧品牌启动图残留 |
+| 最终 PWA 校验 | 最终 `dist/` 起 `npm.cmd run preview -- --host 127.0.0.1 --port 4183` → `node scripts/verify-pwa.mjs http://127.0.0.1:4183` → **39/39 通过**（manifest `Read I.N.G · 智能阅读` / short_name `Read I.N.G`、index title `Read I.N.G · 读懂每一页`、application-name/apple title、缓存名 `read-ing-shell-v1.0.0`、离线回退、原生壳不注册 SW 等）；校验后已停止 preview。完整记录见 `release/verify-apk.txt` |
+
+> **历史记录（Phase 1，旧包已删除）**：旧包 `Readest-Android-v1.0.0.apk`（31.02 MB，SHA-256 `a2c917…c1970`，`application-label:'Readest'`）已按要求移除，不再对应当前产物。
+>
+> **本次最终构建包含的内容**：
+> - **改名**：`capacitor.config.ts` `appName: 'Read I.N.G'`、`strings.xml`、`public/manifest.webmanifest`、`index.html`、`public/sw.js`（缓存前缀 `read-ing-shell-*`，激活时清理旧 `readest-*`）、启动图字标（`resources/splash*.png` 与 `android/app/src/main/res/drawable*/splash.png`）、`src/lib/nativeExport.ts` 分享面板标题/默认文件名、`scripts/build-android.mjs`（`app: 'Read I.N.G'`、输出 `Read-ING-Android-v1.0.0.apk`）、`scripts/verify-pwa.mjs`、`scripts/mock-ai-server.mjs` 用户可见文案。
+> - **Phase 1.5 原生能力**：`@capacitor/filesystem ^7.1.9` / `@capacitor/share ^7.0.4`（`cap sync android` 注册 App / Filesystem / Share 3 个插件）、`src/lib/nativeExport.ts`、`src/lib/nativeShell.ts`（`src/main.tsx` 调用 `initNativeShell()`，按 `backButton` 事件处理弹层 Esc / 根路由退出 / 子路由回退）、`MainActivity.java` 音量键翻页拦截（`dispatchKeyEvent` 仅阅读器路由生效，需 ReaderPage 按 `readest:volume-key` 契约监听；已编译通过、未实机验证）。
+> - **已知限制**：UI 侧是否已接入 `saveBlobForUser` 以最终代码为准；真机表现（音量键翻页、返回键、系统分享导出、edge-to-edge、新启动图）本机无设备未实测。
+> - **构建小插曲**：首次 `assembleRelease` 时本机 Gradle daemon JVM 在 GC 线程崩溃（`EXCEPTION_ACCESS_VIOLATION` in `jvm.dll`，非代码/资源问题），清理崩溃日志后原样重试成功；`release/build-android.log` 为成功运行的完整日志。详见 7.1 / 7.2 / 7.3。
+
+### 1.1 如何校验 APK（最终重建后）
+
+```powershell
+# 包名 / 版本 / 应用名 / 入口 Activity / 权限（预期 package com.readest.reader、versionName 1.0.0、application-label 'Read I.N.G'）
+& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\aapt2.exe" dump badging release\Read-ING-Android-v1.0.0.apk
+
+# 签名校验
+$env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
+& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs release\Read-ING-Android-v1.0.0.apk
+
+# 文件哈希
+Get-FileHash release\Read-ING-Android-v1.0.0.apk -Algorithm SHA256
+```
+
+重建后需重点核对：`package: name='com.readest.reader' versionCode='1' versionName='1.0.0'`、`application-label:'Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`apksigner` 输出 `Verifies`、v1/v2 `true`；Manifest 中 `usesCleartextTraffic=true`、`allowBackup=false`；zip 内无 `node_modules`、`src/`、`.map`、keystore、`.git` 等意外文件；`assets/capacitor.config.json` 的 `appName` 为 `Read I.N.G`、`appId` 为 `com.readest.reader`；`assets/capacitor.plugins.json` 列出 App / Filesystem / Share 三个插件；`assets/public/**` 与最终 `dist/` 逐文件 SHA-256 一致；启动图与 launcher 图标为新字标版本。
+
+---
+
+## 2. 环境变量与本机工具链
+
+本机没有全局 Node / Android 环境，所有工具均来自临时目录（不提交仓库）：
+
+| 变量 / 工具 | 值 |
+| --- | --- |
+| Node | `D:\AI\app\reading\.tools\node`（v22.14.0，每次新 shell 先加入 `PATH`） |
+| `JAVA_HOME` | `C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2`（OpenJDK 21.0.13.1） |
+| `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk`（platforms/android-35、build-tools 34.0.0 & 35.0.0、platform-tools） |
+| Gradle | 8.11.1（AGP 8.7.2，与 Capacitor 7 模板一致）；离线可用 `C:\Users\guan0\AppData\Local\Temp\opencode\gradle\gradle-8.11.1\bin\gradle.bat`，包装器缓存 `C:\Users\guan0\.gradle` |
+| `android/local.properties` | `sdk.dir=C\:\\Users\\guan0\\AppData\\Local\\Temp\\opencode\\android-sdk`（已写入本地，`.gitignore` 忽略） |
+
+`scripts/build-android.mjs` 会自动设置上述 `JAVA_HOME` / `ANDROID_HOME` / `ANDROID_SDK_ROOT` 与 `PATH`；若 `android/local.properties` 不存在且检测到 `ANDROID_HOME` 会自动生成。
+
+> 说明：本机 Gradle Wrapper 缓存（`gradle-8.11.1-all`）不完整，直接运行 `gradlew.bat` 会尝试联网下载并超时。因此构建脚本优先使用临时目录里已解压的 Gradle 8.11.1（`--wrapper` 可强制改用 `gradlew.bat`）。两者均为 Gradle 8.11.1，构建结果一致。
+
+---
+
+## 3. 可复现构建
+
+```powershell
+# 每个新 shell 先执行
+$env:Path="D:\AI\app\reading\.tools\node;$env:Path"
+cd D:\AI\app\reading
+
+# 一键：npm run build → cap sync android → gradle assembleRelease → 复制 APK 到 release/
+npm.cmd run android:apk
+
+# 等价的显式步骤
+$env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
+$env:ANDROID_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk"
+$env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
+npm.cmd run android:sync          # = npm run build && cap sync android
+cd android
+& "C:\Users\guan0\AppData\Local\Temp\opencode\gradle\gradle-8.11.1\bin\gradle.bat" assembleRelease --no-daemon
+# 或（Gradle Wrapper 缓存完整时）.\gradlew.bat assembleRelease --no-daemon
+```
+
+`scripts/build-android.mjs` 参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| （无） | 存在 `android/keystore.properties` 时构建 release（当前默认），否则 debug |
+| `--debug` | 强制 `assembleDebug`（debug 签名，适合快速侧载验证） |
+| `--release` | 强制 `assembleRelease`（缺少签名配置时产出未签名包） |
+| `--skip-build` | 复用已有 `dist/`（不重新跑 `npm run build`；仅在 `tsc` 被其他并行改动阻塞时做诊断用，正式构建不要跳过） |
+| `--skip-sync` | 不执行 `cap sync android` |
+| `--wrapper` | 使用项目内 `gradlew.bat` 而非临时目录 Gradle |
+
+首次 Phase 1 完整构建（`npm run build` + sync + `assembleRelease`）：Gradle 输出 **`BUILD SUCCESSFUL in 1m 4s`（153 actionable tasks）**；增量重建（同步最新 `dist/` 后）分别实测 **`BUILD SUCCESSFUL in 35s`（37 executed / 116 up-to-date）** 与 **`BUILD SUCCESSFUL in 29s`（32 executed / 121 up-to-date）**。最近一次日志见 `release/build-android.log`。
+
+### 3.1 重新生成图标 / 启动图 / 原生资源
+
+```powershell
+npm.cmd run pwa:icons        # 由 scripts/generate-brand-assets.mjs 用 Edge + 内联 SVG 重新渲染 resources/ 与 public/icons/、public/favicon.svg
+npm.cmd run android:assets   # = npx capacitor-assets generate --android，把 resources/ 生成 Android mipmap 与 splash
+npm.cmd run android:sync     # 之后重新同步并构建
+```
+
+依赖说明（`package.json` 仅新增，不升级原有依赖）：
+
+- dependencies：`@capacitor/core ^7.6.11`、`@capacitor/app ^7.1.2`、`@capacitor/filesystem ^7.1.9`（Phase 1.5）、`@capacitor/share ^7.0.4`（Phase 1.5）
+- devDependencies：`@capacitor/cli ^7.6.11`、`@capacitor/android ^7.6.11`、`@capacitor/assets ^4.0.0`
+- scripts（新增）：`pwa:icons`、`pwa:verify`、`android:assets`、`android:sync`、`android:apk`、`android:apk:debug`（原有 `dev` / `build` / `preview` / `typecheck` / `test` / `test:watch` / `mock:ai` 保持不变）
+
+### 3.2 签名配置（本地未跟踪）
+
+- `android/readest-release.keystore`：专用 release keystore（PKCS12，别名 `readest`，RSA 2048，有效期 10000 天，DN `CN=Readest, O=Readest, C=CN`）。
+- `android/keystore.properties`：`storeFile / storePassword / keyAlias / keyPassword`，与 keystore 一起被根 `.gitignore` 忽略，只保留在本机。
+- `android/app/build.gradle` 读取该文件配置 `signingConfigs.release`；文件缺失时 release 退化为未签名包、debug 不受影响。
+- APK 证书 SHA-256：`6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`。
+
+---
+
+## 4. 安装
+
+```powershell
+adb install -r release\Read-ING-Android-v1.0.0.apk
+```
+
+- 需要 Android 6.0（API 23）及以上；首次安装需在手机上允许“安装未知来源应用”。
+- 由于使用 release 签名，后续用同一 keystore 签名的升级包可直接 `adb install -r` 覆盖安装并保留 IndexedDB 数据；若换签名需先卸载旧包（会清空本地数据）。
+- 本机只有 SDK 的 `platform-tools`，**没有连接真机也没有模拟器/AVD**，因此 Phase 1 **未做实机安装与交互验证**；已完成的是 APK 结构、签名、资源与内置前端一致性校验，以及 PWA 的 Edge 无头实测。
+
+---
+
+## 5. PWA 使用与验证
+
+```powershell
+npm.cmd run preview -- --host 127.0.0.1 --port 4183   # 或默认 4173
+# 浏览器打开 http://127.0.0.1:4183/ ，地址栏“安装应用”（Chromium/Edge）即可作为独立窗口应用安装
+```
+
+验证（需要 preview 正在运行）：
+
+```powershell
+node scripts/verify-pwa.mjs http://127.0.0.1:4183
+```
+
+> **改名后的预验证（不改动 QA 使用的 `dist/`）**：用当前 `src` 临时构建到仓库外目录（`npx vite build --outDir <temp>`，不执行 `npm run build`），以 `PWA_DIST_DIR=<temp> npx vite preview --outDir <temp> --host 127.0.0.1 --port 4183` 起服务后运行 `node scripts/verify-pwa.mjs http://127.0.0.1:4183`，**39/39 项通过**（新增/更新断言：manifest name / short_name / description 品牌、`application-name`、`apple-mobile-web-app-title`、title、缓存名 `read-ing-shell-v1.0.0`、原生壳不注册 SW）。原生壳模拟已改为同时注入 `window.androidBridge`，因为 `@capacitor/core` 在模块初始化时会用 `getPlatformId(win)` 重写 `window.Capacitor.isNativePlatform()`（真实 Android WebView 同样暴露 `window.androidBridge`）。`dist/` 本身仍待最终统一构建刷新，最终构建后需再跑一次本校验。**最终交付构建完成后已在正式 `dist/` 上重跑本校验，结果仍为 39/39（见第 1 节与 `release/verify-apk.txt`）。**
+
+以下为覆盖项：
+
+- `manifest.webmanifest`：`name "Read I.N.G · 智能阅读"`、`short_name "Read I.N.G"`、description 以 `Read I.N.G` 开头、`start_url/scope "./"`、`display "standalone"`、`background_color "#F3EEE4"`、`theme_color "#C35A3A"`、`lang "zh-CN"`、icons（192 / 512 / maskable-512，PNG 头校验尺寸正确）、2 个 shortcuts（书库 `./#/`、阅读报告 `./#/stats`）。
+- `index.html`：`lang="zh-CN"`、title `Read I.N.G · 读懂每一页`、meta description 以 `Read I.N.G` 开头、`application-name` / `apple-mobile-web-app-title` = `Read I.N.G`、`theme-color #C35A3A`、`apple-mobile-web-app-capable/status-bar-style`、apple-touch-icon 180×180、`favicon.svg`、manifest link。
+- Service Worker（`public/sw.js`，`SW_VERSION = 'v1.0.0'`，缓存名 `read-ing-shell-v1.0.0`）：生产 bundle 中检测 `import.meta.env.PROD` 且 `!window.Capacitor.isNativePlatform()` 才注册；Edge 实测注册成功、scope `/`、激活并接管页面；安装时预缓存壳与 `index.html` 引用的入口 JS/CSS，运行时缓存 hashed 字体等静态资源；**导航请求 network-first（`cache: 'no-store'`，3.5s 超时回退缓存壳）**，离线 `page.goto('/')` 仍能渲染 `#root`；跨域请求、非 GET、`/chat/completions`、`/v1|ai|api/*` 路径完全不拦截、不缓存；激活时删除所有 `read-ing-*` 旧缓存以及改名前遗留的 `readest-*` 外壳缓存（`CACHE_PREFIXES = ['read-ing-', 'readest-']`）；离线兜底页标题/品牌也已更新为 `Read I.N.G`。
+- 模拟 Capacitor 原生环境（注入 `window.Capacitor.isNativePlatform = () => true`）打开同一页面：`navigator.serviceWorker.getRegistrations()` 为 0，确认原生壳不会注册 SW，也不会出现陈旧缓存页面。
+
+> 发布新版本时如调整了缓存策略/预缓存清单，请同步修改 `public/sw.js` 顶部的 `SW_VERSION`，旧缓存会在新 SW 激活时自动清理。入口 JS/CSS 文件名带内容哈希，因此日常内容更新无需修改 SW 版本也能拿到新资源。
+
+---
+
+## 6. 品牌图标与启动图
+
+全部为原创矢量设计（`scripts/generate-brand-assets.mjs` 内联 SVG → Edge 无头渲染），不依赖外网图片/字体：
+
+- 底色：赤陶/砖红渐变 `#D06C47 → #C35A3A → #9C3E25`，叠加左上暖光与轻微暗角，保持设计基线 `--accent #C35A3A` / `--accent-strong #A3452A` 的品牌气质。
+- 标记：米白/暖纸色双页打开的书（左页 `#FFFAF1→#F3E7D3`，右页 `#F8EFDF→#E5D4B8`，赤陶淡色书页线），右上金色四芒星（`#FFE7AE→#F2C367→#D69E40`）+ 小纸色星与圆点，呼应“温暖纸张 + 编辑感 + AI 星芒”。
+- 安全区：完整图标内容居中，最小尺寸（48px 启动器 / 16–32px favicon）仍清晰可辨；adaptive foreground 透明、内容位于圆形遮罩安全区内；maskable 图标把标记收在中心 80% 安全圈内。
+
+| 文件 | 尺寸 | 用途 |
+| --- | --- | --- |
+| `resources/icon.png` / `resources/icon-only.png` | 1024×1024 | 完整图标源（`icon-only` 供 `@capacitor/assets` 生成 legacy `ic_launcher.png` / `ic_launcher_round.png`） |
+| `resources/icon-foreground.png` | 1024×1024 透明 | Android 8+ adaptive icon 前景 |
+| `resources/icon-background.png` | 1024×1024 | adaptive icon 背景渐变 |
+| `resources/splash.png` / `splash-dark.png` | 2732×2732 | 纸色 `#F3EEE4` / 夜间 `#15171A` 启动图：居中 App 徽标 + Instrument Serif “Read I.N.G” 字标（两个句点为赤陶强调色）+ “读懂每一页” + “AI 双语精读 · 阅读科学工作台” |
+| `public/icons/icon-192.png`、`icon-512.png` | 192 / 512 | PWA 普通图标 |
+| `public/icons/maskable-512.png` | 512 | PWA maskable 图标（20% 安全区） |
+| `public/icons/apple-touch-icon.png` | 180×180 不透明 | iOS 主屏图标 |
+| `public/favicon.svg` | 矢量 | 站点图标（圆角赤陶底 + 书本星芒） |
+
+Android 原生资源由 `@capacitor/assets generate --android` 生成：`mipmap-{l,m,h,xh,xxh,xxxh}dpi/ic_launcher{,_round,_foreground,_background}.png`、`mipmap-anydpi-v26/ic_launcher{,_round}.xml`（adaptive icon，`inset 16.7%`）、`drawable*/splash.png`（竖屏/横屏/夜间共 27 张）。模板残留的默认 Capacitor 矢量 `drawable*/ic_launcher_background.xml`、`drawable-v24/ic_launcher_foreground.xml`、`values/ic_launcher_background.xml` 已删除，APK 中只包含 Read I.N.G 自己的图标与启动图。品牌改名后已重新执行 `npm run pwa:icons` 与 `npm run android:assets`：图标（无文字）保持不变，`resources/splash.png`、`resources/splash-dark.png` 以及全部 `android/app/src/main/res/drawable*/splash.png` 已更新为 “Read I.N.G” 新字标（竖屏/横屏中心裁切仍保持居中）。
+
+---
+
+## 7. Capacitor 配置与原生行为
+
+`capacitor.config.ts`：
+
+```ts
+{
+  appId: 'com.readest.reader',            // 技术标识：包名保持 com.readest.reader 不变
+  appName: 'Read I.N.G',                  // 用户可见应用名（Android label 来源）
+  webDir: 'dist',
+  backgroundColor: '#F3EEE4',
+  android: {
+    backgroundColor: '#F3EEE4',
+    allowMixedContent: true,             // 允许 https://localhost 页面访问用户自配 http 接口
+    captureInput: true,
+    webContentsDebuggingEnabled: false,
+    adjustMarginsForEdgeToEdge: 'force', // Android 15 edge-to-edge：由 WebView 处理安全区
+  },
+  server: { androidScheme: 'https' },    // 未配置 server.url，永远加载包内 dist
+}
+```
+
+- `AndroidManifest.xml`：`android:usesCleartextTraffic="true"`（仅用于本地/用户自配 HTTP 接口，如 Ollama `http://…:11434`、局域网 mock 服务）、`android:allowBackup="false"`（AI Key 等仅存本地且不进系统备份）、仅申请 `INTERNET` 权限。
+- 桥接插件（`npx cap sync android` 后）：`@capacitor/app@7.1.2`、`@capacitor/filesystem@7.1.9`、`@capacitor/share@7.0.4` 三个原生插件。`android/capacitor.settings.gradle` 已 include `:capacitor-app` / `:capacitor-filesystem` / `:capacitor-share`；`android/app/capacitor.build.gradle` 已添加对应 `implementation project(...)`；`android/app/src/main/assets/capacitor.plugins.json` 已列出 `AppPlugin` / `FilesystemPlugin` / `SharePlugin`；`assets/capacitor.config.json` 的 `appName` 已同步为 `Read I.N.G`，`appId` 仍为 `com.readest.reader`。Web 端这些插件使用官方 no-op/Web 实现（仅原生分支才会被调用）。
+- 文件选择（EPUB / TXT / MD）：Capacitor `BridgeWebChromeClient.onShowFileChooser` 默认支持 `<input type="file">`，无需额外配置或存储权限。
+- 路由：应用使用 `HashRouter`，WebView 加载 `https://localhost/` 即可，无需 history fallback。
+
+### 7.1 原生导出（Phase 1.5 基础能力，UI 侧待接入）
+
+模块 `src/lib/nativeExport.ts`，导出：
+
+```ts
+export async function saveBlobForUser(blob: Blob, filename: string): Promise<'shared' | 'downloaded' | 'cancelled'>
+```
+
+- **浏览器 / PWA**（`!Capacitor.isNativePlatform()`）：`URL.createObjectURL(blob)` + `<a download>` 触发下载，4 秒后 `revokeObjectURL`，返回 `'downloaded'`。
+- **原生 App**（`Capacitor.isNativePlatform()`）：
+  1. JSON / 文本类内容以 `Encoding.UTF8` 写入 `Directory.Cache`（`recursive: true`，文件名只保留安全 basename，剔除路径分隔符与非法字符）；未知二进制内容退回 base64 写入（不传 encoding）；
+  2. `Filesystem.getUri({ path, directory: Directory.Cache })` 取得 `file://` URI（`android/app/src/main/res/xml/file_paths.xml` 的 `cache-path` 已覆盖应用 Cache，Share 插件通过 `${applicationId}.fileprovider` 授权读取，Android 10+ 无需存储权限）；
+  3. `Share.share({ title: filename, url: fileUri, dialogTitle: '导出 Read I.N.G 数据' })` 打开系统分享面板：用户选择“保存到文件 / Files”、网盘或其它应用后返回 `'shared'`；用户取消（Android 原生 reject `Share canceled`，或 `AbortError` / dismiss）返回 `'cancelled'`，不抛错；写缓存失败、取 URI 失败或分享面板无法打开等其它失败抛出可读中文 `Error`（`导出失败：…`）。
+- 示例调用（UI 侧在 `downloadBlob` 内部分支或调用处替换即可，本 Agent 未修改 `ui-utils.ts` 与页面）：
+
+```ts
+import { saveBlobForUser } from '../lib/nativeExport';
+
+const blob = await exportData();
+const result = await saveBlobForUser(blob, `read-ing-backup-${formatDateStamp(new Date())}.json`);
+if (result === 'cancelled') return; // 用户主动取消，不提示错误
+toast(result === 'shared' ? '已打开系统分享/保存面板，可保存到文件或发送到其它应用' : '已开始导出');
+```
+
+- **当前状态（最终构建）**：UI 侧已接入——`src/components/ui-utils.ts` 的 `downloadBlob(blob, filename)` 已改为返回 `Promise<SaveBlobResult>` 并委托 `saveBlobForUser`，设置页“导出全部数据”与阅读报告“导出数据”等入口随之生效；最终 APK 已包含 Filesystem / Share 插件与 `nativeExport` 模块。浏览器/PWA 行为不变（`'downloaded'`），原生端通过系统分享面板保存（`'shared'` / `'cancelled'`）；真机分享面板表现仍未实机验证。
+- 提示：分享面板里是否出现“保存到文件 / Files”取决于手机是否安装了对应文件管理器或云盘（原生 Android / Google Files / 各家文件管理器 / Drive 等）；少数目标应用可能不接受 `.json`。导出文件位于应用 Cache（系统低存储时可能清理），请提示用户通过分享面板保存到持久位置；缓存文件不做主动删除，同名导出会覆盖。
+
+### 7.2 Android 返回键（Phase 1.5 基础能力）
+
+模块 `src/lib/nativeShell.ts`：
+
+```ts
+export async function initNativeShell(): Promise<() => void> // 幂等；返回清理函数；Web 端返回 no-op
+export function hasOpenOverlay(): boolean                      // 当前是否有可见弹层/抽屉（供诊断/测试）
+export function handleNativeBackButton(): void                 // 单次返回键处理（供单测；正常由 App 监听触发）
+export function isRootHashRoute(hash?: string): boolean        // 是否书库根路由
+```
+
+- `src/main.tsx` 在 `createRoot(...).render(...)` 前调用一次 `void initNativeShell();`（保留原字体/CSS 导入与渲染逻辑）。
+- 仅原生环境注册 `App.addListener('backButton', handler)`。**注意事件名**：Capacitor 7 JS API / 类型定义使用驼峰 `'backButton'`（原生 `AppPlugin` 通过 `notifyListeners("backButton")` 触发）；旧写法的小写 `'backbutton'` 无法通过当前 `@capacitor/app` 类型检查。Web 端直接返回，不注册监听。
+- 返回键处理顺序：
+  1. **检测到可见弹层 / 抽屉 / popover**：选择器 `[data-readest-overlay]`、`[aria-modal="true"]`、`[role="dialog"]`、`[data-ai-popover]`、`[data-ai-modal]`、`[data-toc-drawer]`、`[data-appearance-drawer]`、`.modal-root`、`.reader-overlay`、`.reader-ai-layer`、`.reader-sheet`、`[data-state="open"]`、`.drawer`；过滤 `hidden`、`aria-hidden="true"`、`inert`（含祖先）以及自身或祖先 `display:none`、`visibility:hidden|collapse` 的元素。命中后向当前焦点元素（无则 `document.body`）派发 `new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })`，由 `useDialog` / `Modal` 既有的 document 捕获阶段 Esc 监听关闭最上层弹层/抽屉；**不会** `history.back()`，因此阅读器抽屉打开时不会离开阅读器。
+  2. **无弹层且为书库根路由**（`#/`、`#`、`""`，忽略 `?query` 与尾部斜杠）：调用 `App.exitApp()` 退出应用。
+  3. **无弹层且为子路由**（`#/read/...`、`#/stats`、`#/settings` 等）：`window.history.length > 1` 时 `window.history.back()`；否则设置 `window.location.hash = '#/'` 回到书库，避免无法回退而卡死。
+- 为什么从焦点元素/body 派发而不是直接在 `window` 上 dispatch：`useDialog.ts` / `Modal.tsx` 的 Esc 监听挂在 `document` 捕获阶段，`window.dispatchEvent` 不会经过 document；从 `document.activeElement`（在抽屉/弹层内即面板自身）或 `body` 派发可经过 document 捕获阶段，并继续冒泡到 `window`（阅读器页面级快捷键监听在 window 上，会因 `defaultPrevented` 或弹层状态而忽略）。
+- **真实 DOM 验证**：用当前 `src` 构建并在 Edge 无头浏览器实测 16/16 通过——阅读器基线无误报；目录抽屉（`data-toc-drawer`）、笔记与书签抽屉、排版抽屉（`data-appearance-drawer`）、AI 配置弹层（`data-ai-modal`）、设置页通用确认 Modal（`.modal-root` + `role=dialog`）均被识别为可见弹层，派发 Escape 后全部关闭且 hash 保持在 `#/read/sample-slow-reading` / `#/settings` 不变。另有 9 项临时 Vitest 单测（验证后已删除）覆盖：浏览器下载、Cache+Share 调用参数、`Share canceled` / `AbortError` → `'cancelled'`、可读中文错误、Web 端 no-op、原生幂等注册 `backButton`、根路由退 App、子路由 `history.back`、隐藏弹层过滤。
+- **风险 / 限制**：
+  - 真机返回键链路（`OnBackPressedCallback` → 原生 `notifyListeners("backButton")` → 本模块）未实机验证。
+  - 以后新增的弹层/抽屉若既不带 `role="dialog"` / `aria-modal="true"` / 上述 class 或 data 属性，又没有 Escape 关闭逻辑，返回键将无法关闭它。约定：新弹层请带 `role="dialog"` + `aria-modal="true"`（或 `data-readest-overlay`）并支持 Esc（可直接复用 `useDialog` / `Modal`）。
+  - 只对 `Escape` 键语义生效：若某弹层打开时用户正在输入框内，返回键仍会关闭该弹层（与桌面 Esc 一致），不会留给输入法/下拉候选处理。
+  - 阅读器无弹层时按返回键回到上一页（通常为书库）；若是深链/状态恢复直接落在 `#/read/...` 且无历史记录，会先回到书库，再按一次才退出。
+  - `AiPopover` 的 `aria-modal="false"` 分支已通过 `[data-ai-popover]` / `[role="dialog"]` / `.reader-ai-layer` 纳入检测（单测覆盖）；真实浏览器实测时因示例环境尚未配置 AI，点击 AI 按钮走的是 `AiSetupModal`。
+
+### 7.3 音量键翻页（Android 原生层）
+
+**结论：音量键机制已实现并编译通过，未实机验证**（本机无真机/模拟器，硬件按键事件与各厂商 ROM 行为需真机复核）。
+
+- 实现位置：`android/app/src/main/java/com/readest/reader/MainActivity.java`，重写 `public boolean dispatchKeyEvent(KeyEvent event)`。
+- 键位映射：
+
+| 物理按键 | KeyCode | 派发事件 `detail.direction` | 语义 |
+| --- | --- | --- | --- |
+| 音量下键 | `KeyEvent.KEYCODE_VOLUME_DOWN` | `'next'` | 下一页 |
+| 音量上键 | `KeyEvent.KEYCODE_VOLUME_UP` | `'prev'` | 上一页 |
+
+- 注入的 JS（在 UI 线程通过 `webView.evaluateJavascript(script, null)` 执行）：
+
+```js
+window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction: 'next' } })) // 音量下
+window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction: 'prev' } })) // 音量上
+```
+
+- 与 ReaderPage 的契约：ReaderPage 监听 `window.addEventListener('readest:volume-key', handler)`，读取 `event.detail.direction`（`'next' | 'prev'`）执行翻页；**是否有弹层/抽屉打开、是否在输入框中、全文是否已到末尾等由 JS 侧判断并忽略**，原生层不感知 UI 状态，只负责在阅读器路由把按键翻译为事件。ReaderPage 已注册 `readest:volume-key` 监听（`src/pages/ReaderPage.tsx`：有弹层/抽屉、焦点在输入框/可编辑控件、或已到首末页边界时忽略事件；翻页成功后登记为真实交互）。若监听被移除，事件只是无害的 no-op。
+- 生效条件（仅阅读器路由）：`getBridge()` 非空 → `getBridge().getWebView()` 非空 → `webView.getUrl()` 非空且包含 `"#/read/"`（Capacitor 实际地址形如 `https://localhost/#/read/sample-slow-reading`，带查询如 `?ai=1` 也命中）。**书库 `#/`、`#/stats`、`#/settings`、`#/read/...` 以外的路由，或 URL 为空 / WebView 尚未就绪时**，直接 `return super.dispatchKeyEvent(event)`，系统音量调节与音量条保持原样。
+- 消费策略：在阅读器路由下，音量键的 `ACTION_DOWN` 与 `ACTION_UP` 一律 `return true` 消费掉，不调整系统音量、不弹系统音量条/提示音；音量调节请回到书库/设置等页面操作。
+- 连按 / 长按策略：**仅处理 `ACTION_DOWN && repeatCount == 0`**——每按一次翻一页，长按产生的重复 DOWN 事件与 UP 事件被消费但不重复派发，避免长按瞬间连翻大量页面/刷屏 `evaluateJavascript`（用户快速连按音量键可连续翻页）。如以后希望长按连续翻页，可去掉 `getRepeatCount() == 0` 条件并加节流（例如 150ms）。
+- 判空与线程：`dispatchKeyEvent` 回调在 Android 主线程（UI 线程）；`event`、`getBridge()`、`getWebView()`、`getUrl()` 均做了 null 检查，正常阅读器路由下 `isReaderRoute` 命中才注入 JS。
+- 边界：若直接落在 `#/read/<不存在的书>` 的“未找到这本书”状态，原生层仍会拦截音量键并派发事件（路由仍是 `#/read/...`），由 JS 侧按无书可翻忽略；路由切换瞬间 `getUrl()` 可能仍是旧值，属毫秒级窗口，无实际影响。
+- 编译验证（不依赖 `npm run build` / `tsc`，直接编译 Android Java）：
+  - 命令：`gradle.bat compileDebugJavaWithJavac --no-daemon`（`JAVA_HOME`/`ANDROID_HOME` 按第 2 节设置）→ **`BUILD SUCCESSFUL in 19s`（75 actionable tasks）**，日志见 `release/compile-debug-java.log`。
+  - `javap -p -classpath android/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes com.readest.reader.MainActivity` 确认存在 `public boolean dispatchKeyEvent(android.view.KeyEvent)`；字节码中确认调用 `getBridge()`、`WebView.getUrl()`、`String.contains()`、`getAction()`、`getRepeatCount()`、`WebView.evaluateJavascript()`，并在未命中时回退 `BridgeActivity.dispatchKeyEvent`；类常量池包含 `#/read/` 与两条 `CustomEvent('readest:volume-key',{detail:{direction:'next'|'prev'}})` 脚本字符串。
+- 未覆盖/风险：**未实机验证**；部分厂商 ROM 的音量键组合（如音量键+电源键截屏）或外接键盘/蓝牙音量键事件序列可能不同；在阅读器内若用户确实想调媒体音量，需要先离开阅读器（或后续改为长按/双击等更复杂手势）。最终 `release/Read-ING-Android-v1.0.0.apk` 已包含本拦截逻辑（`MainActivity` 已编入 `classes.dex`，见 `release/build-android.log`）；因本机无真机/模拟器，硬件按键行为仍**未实机验证**。
+
+---
+
+## 8. 已知限制与后续事项
+
+1. **未实机验证**：本机无真机/模拟器，APK 仅完成静态与结构校验；真机表现（启动图裁切、edge-to-edge 安全区、软键盘、返回键、**音量键翻页**、长按选字、文件选择器、系统分享面板等）需有设备时补测。音量键拦截逻辑已实现并编译通过（见 7.3），尚未在硬件上验证。
+2. **原生 WebView 导出文件（已实现并接入，待真机复核）**：浏览器 `<a download>` + `blob:` 在 Android WebView 中不可用。`src/lib/nativeExport.ts`（`saveBlobForUser`，走 Filesystem Cache + Share 系统分享面板）已接入 `src/components/ui-utils.ts` 的 `downloadBlob`，最终 APK 已包含 `@capacitor/filesystem` / `@capacitor/share` 插件与该模块；真机上的分享/保存面板行为、目标应用兼容性（`.json`）尚未实机验证。
+3. **Android 返回键（已实现并打入最终 APK，待真机复核）**：`src/lib/nativeShell.ts` 已在原生环境注册 `App.addListener('backButton')`，按“有弹层 → 派发 Escape 关闭；无弹层且根路由 → `App.exitApp()`；子路由 → `history.back()`，无历史时回 `#/`”处理（见 7.2）。最终 APK 已包含该模块（`src/main.tsx` 调用 `initNativeShell()`）；真机返回键行为与延迟需复核。
+4. **CORS / HTTP**：AI 翻译由 WebView 直接请求用户配置的接口，接口必须允许跨域（CORS）。`allowMixedContent: true` + `usesCleartextTraffic: true` 已允许 `https://localhost` 页面访问 `http://` 本地接口；但 Ollama 需以 `OLLAMA_ORIGINS=*`（或包含 `https://localhost`、`http://localhost`）启动才能跨域，局域网自建 mock 同理。`localhost` 在手机上指向手机自身，访问电脑上的服务需填写电脑局域网 IP。
+5. **数据存储**：全部数据位于 WebView IndexedDB（`readest-db`），卸载 App 或清除应用数据会丢失；`allowBackup=false` 故不参与系统自动备份；跨设备迁移请用后续修好的导出/导入或浏览器备份。PWA 与 APK 的数据互不相通。
+6. **字体体积**：离线中文字体分片使 APK 约 31 MB（`noto-serif-sc-extra` 6.26 MB、`noto-sans-sc-extra` 4.49 MB 最大）；SW 仅在运行时按需缓存实际用到的字体分片，不预缓存全部字体。
+7. **WebView 与浏览器差异**：无地址栏/安装提示/浏览器下载管理器；导出改由 `saveBlobForUser` 走系统分享面板（接入后生效）；`target="_blank"` 外链、`mailto:` 等未做原生适配（当前应用内无此类入口）；`webContentsDebuggingEnabled: false` 为发布安全默认，需要 `chrome://inspect` 调试时可在 `capacitor.config.ts` 临时改为 `true` 重新构建。
+8. **PWA 仅在生产构建注册 SW**：`npm run dev`（Vite 开发服务器）不注册；`vite preview` 与静态托管注册。`index.html` 内联的注册脚本会被 Vite 提升进入口 bundle，已实测生产 bundle 中包含注册逻辑且原生环境跳过。
+9. **最终交付构建（2026-12-28）**：QA 验收通过后已执行 `npm.cmd run android:apk`，`npm run build`（tsc + vite build）通过并重新生成 `dist/`，随后 `cap sync android` 与 `assembleRelease` 成功（`BUILD SUCCESSFUL in 51s`），产出 `release/Read-ING-Android-v1.0.0.apk`（32,634,454 字节，SHA-256 `b7149f14…b415c`）及 `release/verify-apk.txt`。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。

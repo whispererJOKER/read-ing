@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    
+  <linearGradient id="bg" x1="10%" y1="4%" x2="90%" y2="98%">
+    <stop offset="0" stop-color="#D06C47"/>
+    <stop offset="0.4" stop-color="#C35A3A"/>
+    <stop offset="1" stop-color="#9C3E25"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="24%" cy="16%" r="64%">
+    <stop offset="0" stop-color="#FFE3C6" stop-opacity="0.30"/>
+    <stop offset="0.55" stop-color="#FFE3C6" stop-opacity="0.06"/>
+    <stop offset="1" stop-color="#FFE3C6" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="vignette" cx="50%" cy="48%" r="76%">
+    <stop offset="0.6" stop-color="#57190A" stop-opacity="0"/>
+    <stop offset="1" stop-color="#57190A" stop-opacity="0.28"/>
+  </radialGradient>
+  <linearGradient id="pageL" x1="0" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#FFFAF1"/>
+    <stop offset="1" stop-color="#F3E7D3"/>
+  </linearGradient>
+  <linearGradient id="pageR" x1="0" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#F8EFDF"/>
+    <stop offset="1" stop-color="#E5D4B8"/>
+  </linearGradient>
+  <linearGradient id="gold" x1="0.1" y1="0" x2="0.9" y2="1">
+    <stop offset="0" stop-color="#FFE7AE"/>
+    <stop offset="0.5" stop-color="#F2C367"/>
+    <stop offset="1" stop-color="#D69E40"/>
+  </linearGradient>
+  <filter id="soft" x="-30%" y="-60%" width="160%" height="220%">
+    <feGaussianBlur stdDeviation="12"/>
+  </filter>
+
+    <clipPath id="tile"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <rect width="1024" height="1024" fill="url(#vignette)"/>
+  <!-- faint editorial arc lines -->
+  <g fill="none" stroke="#FFE8D2" stroke-opacity="0.07" stroke-width="3">
+    <circle cx="512" cy="512" r="452"/>
+    <circle cx="512" cy="512" r="392"/>
+  </g>
+
+    <g transform="translate(512 514) scale(1.12) translate(-512 -514)">
+  <g id="readest-mark">
+    <ellipse cx="512" cy="742" rx="236" ry="18" fill="#6A2212" opacity="0.34" filter="url(#soft)"/>
+    <!-- left page -->
+    <path d="M 504 498 C 450 450 362 428 272 450 C 262 452 256 460 256 470 L 256 666 C 256 677 264 685 275 683 C 360 669 446 690 504 735 Z"
+          fill="url(#pageL)"/>
+    <!-- right page -->
+    <path d="M 520 498 C 574 450 662 428 752 450 C 762 452 768 460 768 470 L 768 666 C 768 677 760 685 749 683 C 664 669 578 690 520 735 Z"
+          fill="url(#pageR)"/>
+    <!-- spine shadow -->
+    <path d="M 512 520 L 512 722" stroke="#8E3A22" stroke-opacity="0.20" stroke-width="10" stroke-linecap="round"/>
+    <!-- text lines: left page -->
+    <g fill="none" stroke="#B9563A" stroke-linecap="round" stroke-width="11" opacity="0.34">
+      <path d="M 292 514 C 356 500 420 514 466 541"/>
+      <path d="M 292 563 C 356 549 420 563 466 590"/>
+      <path d="M 292 612 C 356 598 420 612 466 639"/>
+    </g>
+    <!-- text lines: right page -->
+    <g fill="none" stroke="#9C4429" stroke-linecap="round" stroke-width="11" opacity="0.28">
+      <path d="M 732 514 C 668 500 604 514 558 541"/>
+      <path d="M 732 563 C 668 549 604 563 558 590"/>
+      <path d="M 732 612 C 668 598 604 612 558 639"/>
+    </g>
+    <!-- gold sparkle (AI) + small paper star -->
+    <path d="M 730 328
+    C 741.2 370.6 743.4 372.8 786 384
+    C 743.4 395.2 741.2 397.4 730 440
+    C 718.8 397.4 716.6 395.2 674 384
+    C 716.6 372.8 718.8 370.6 730 328 Z" fill="url(#gold)"/>
+    <path d="M 664 278
+    C 668.4 294.7 669.3 295.6 686 300
+    C 669.3 304.4 668.4 305.3 664 322
+    C 659.6 305.3 658.7 304.4 642 300
+    C 658.7 295.6 659.6 294.7 664 278 Z" fill="#FFEFCB" opacity="0.95"/>
+    <circle cx="790" cy="304" r="6.5" fill="#FFEFCB" opacity="0.8"/>
+  </g>
+</g>
+  </g>
+</svg>

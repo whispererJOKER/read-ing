@@ -1,0 +1,177 @@
+Read I.N.G · Android APK 最终校验记录（Final Delivery Build）
+Generated: 2026-12-28 (local) · Build finished: 2026-12-28T15:49:19.557Z (build-info.json)
+Working dir: D:\AI\app\reading
+
+======================================================================
+1. 产物与哈希
+======================================================================
+APK path      : release/Read-ING-Android-v1.0.0.apk
+APK size      : 32,634,454 bytes (31.12 MB)
+APK SHA-256   : b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c
+SHA256 file   : release/Read-ING-Android-v1.0.0.apk.sha256
+                b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c  Read-ING-Android-v1.0.0.apk
+Build info    : release/build-info.json
+  app=Read I.N.G, appId=com.readest.reader, version=1.0.0, variant=Release, signed=true,
+  builtAt=2026-12-28T15:49:19.557Z, apk=release/Read-ING-Android-v1.0.0.apk,
+  apkSource=android/app/build/outputs/apk/release/app-release.apk,
+  sizeBytes=32634454, sizeMB=31.12,
+  sha256=b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c,
+  distIndexSha256=f68bae80f941c1c73a992c947fb4efb4a63f7092de3e21e54ab69428dbbc5ac3
+Build command : npm.cmd run android:apk  (= node scripts/build-android.mjs: npm run build -> cap sync android -> gradle assembleRelease --no-daemon -> copy to release/)
+Build log     : release/build-android.log
+  web build: npm.cmd run build done in 6.7s
+  cap sync android done in 1.2s
+  gradle assembleRelease: BUILD SUCCESSFUL in 51s (229 actionable tasks: 42 executed, 187 up-to-date)
+  [build-android] SUCCESS · Variant: Release (signed)
+Build note    : 第一次尝试 assembleRelease 时本机 Gradle daemon JVM 在 GC Thread 发生 EXCEPTION_ACCESS_VIOLATION (jvm.dll) 崩溃（非代码/资源错误）；清理崩溃日志后原样重试成功，release/build-android.log 为成功一次运行的完整日志。
+Dist digests  : dist/index.html SHA-256      = f68bae80f941c1c73a992c947fb4efb4a63f7092de3e21e54ab69428dbbc5ac3
+                dist/manifest.webmanifest SHA-256 = 37877272eb62aadedfde2e7621c1aa39484dd2f4b94df40c18cf9ac02c474fac
+                dist/sw.js SHA-256           = d88504338f93958bdb10ec6e0aa433b5b905805f25342da695e2a4a7fecefb4a
+
+======================================================================
+2. aapt2 dump badging（build-tools 35.0.0）
+======================================================================
+package: name='com.readest.reader' versionCode='1' versionName='1.0.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'23'
+targetSdkVersion:'35'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+application: label='Read I.N.G' icon='res/BW.xml'
+launchable-activity: name='com.readest.reader.MainActivity'  label='Read I.N.G' icon=''
+=> package name com.readest.reader: PASS
+=> versionName 1.0.0 / versionCode 1: PASS
+=> application-label 'Read I.N.G', launchable-activity label 'Read I.N.G': PASS
+=> launchable-activity com.readest.reader.MainActivity: PASS
+=> minSdk 23 / targetSdk 35 / compileSdk 35: PASS
+
+AndroidManifest.xml (aapt2 dump xmltree, key attributes):
+  usesCleartextTraffic=true
+  allowBackup=false
+  android:label=@string/app_name (0x7f0d001c)
+  android:icon=@mipmap/ic_launcher (0x7f0c0000) / roundIcon=@mipmap/ic_launcher_round (0x7f0c0003)
+  activity com.readest.reader.MainActivity (MAIN + LAUNCHER, exported)
+  uses-permission android.permission.INTERNET (+ DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION from androidx)
+=> 权限/cleartext/allowBackup 保持: PASS
+
+======================================================================
+3. apksigner verify（build-tools 35.0.0，JDK 21）
+======================================================================
+exit code: 0
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Number of signers: 1
+Signer #1 certificate DN: CN=Readest, OU=Readest, O=Readest, L=Local, ST=Local, C=CN
+Signer #1 certificate SHA-256 digest: 6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a
+（证书 DN 中的 Readest 为本地签名证书技术标识，保持不变；apksigner 提示部分 META-INF/*.properties/*.version 未受 v1 保护，属 AGP 构建元数据常态，v2 整体签名有效。）
+=> Release 签名有效（v1 + v2）: PASS
+
+======================================================================
+4. APK 内 Capacitor 配置与插件
+======================================================================
+assets/capacitor.config.json:
+  appId "com.readest.reader", appName "Read I.N.G", webDir "dist", backgroundColor "#F3EEE4",
+  android.backgroundColor "#F3EEE4", allowMixedContent true, captureInput true,
+  webContentsDebuggingEnabled false, adjustMarginsForEdgeToEdge "force",
+  server.androidScheme "https"（无 server.url）
+=> appName 'Read I.N.G' / appId com.readest.reader: PASS
+
+assets/capacitor.plugins.json (3 plugins):
+  @capacitor/app        -> com.capacitorjs.plugins.app.AppPlugin
+  @capacitor/filesystem -> com.capacitorjs.plugins.filesystem.FilesystemPlugin
+  @capacitor/share      -> com.capacitorjs.plugins.share.SharePlugin
+=> App / Filesystem / Share 3 个插件: PASS
+
+======================================================================
+5. APK 内前端产物与最新 dist 一致性
+======================================================================
+dist/ 文件数（递归全部文件）            : 219
+APK assets/public/** 中与 dist 逐文件 SHA-256 一致 : 219
+mismatched                              : 0
+missing                                 : 0
+APK assets/public 条目数                : 221（219 个 dist 文件 + Capacitor 自动生成的 0 字节 cordova.js / cordova_plugins.js）
+非 dist 的额外文件                       : 无
+=> 219/219 一致，0 缺失 / 0 不一致: PASS
+
+APK assets/public 顶层文件:
+  assets/public/cordova.js                      0
+  assets/public/cordova_plugins.js              0
+  assets/public/favicon.svg                  3833
+  assets/public/icons/apple-touch-icon.png  29494
+  assets/public/icons/icon-192.png          33119
+  assets/public/icons/icon-512.png         187250
+  assets/public/icons/maskable-512.png      187310
+  assets/public/index.html                   1316
+  assets/public/manifest.webmanifest         1626
+  assets/public/sw.js                        6869（SHA-256 d88504338f93958bdb10ec6e0aa433b5b905805f25342da695e2a4a7fecefb4a，与 dist/sw.js 一致）
+  assets/public/assets/**：211 个 hashed JS/CSS/字体文件（含 index-Gy5XU8Es.js 1.19 MB、index--EZb82x-.css 0.45 MB、离线中文字体分片等；与 dist/assets 211 个文件一一对应）
+
+======================================================================
+6. APK zip 审计（意外文件 / 大小 / 条目）
+======================================================================
+zip entries total          : 686
+uncompressed total         : 36.89 MB
+suspicious entries (node_modules / src/ / *.map / keystore / .git / .env / local.properties / hs_err) : 0
+largest entries:
+  6.90 MB  classes.dex
+  6.26 MB  assets/public/assets/noto-serif-sc-extra-wght-normal-CgZvrNjz.woff2
+  4.49 MB  assets/public/assets/noto-sans-sc-extra-wght-normal-BpzSSRR2.woff2
+  1.19 MB  assets/public/assets/index-Gy5XU8Es.js
+  0.75 MB  res/YH.png (优化后的启动图资源)
+  0.74 MB  res/W7.png (优化后的启动图资源)
+=> 无 keystore / node_modules / src / source map 等意外文件: PASS
+
+======================================================================
+7. 资源检查（aapt2 dump resources + 逐配置像素比对）
+======================================================================
+aapt2 dump resources 确认存在:
+  resource 0x7f07006d drawable/splash（26 个配置: 默认 / night / port+land × ldpi,mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi × 日/夜）
+  resource 0x7f0c0000 mipmap/ic_launcher
+  resource 0x7f0c0001 mipmap/ic_launcher_background
+  resource 0x7f0c0002 mipmap/ic_launcher_foreground
+  resource 0x7f0c0003 mipmap/ic_launcher_round（含 anydpi-v26 adaptive icon XML 引用）
+  resource 0x7f0d001c string/app_name         = "Read I.N.G"
+  resource 0x7f0d0029 string/title_activity_main = "Read I.N.G"
+  resource 0x7f0d0024 string/custom_url_scheme = "com.readest.reader"
+  resource 0x7f0d0026 string/package_name      = "com.readest.reader"
+
+从 APK zip 内直接读取 PNG（JSZip，避免 Windows 大小写不敏感解包冲突），用 sharp 解码为 RGBA 后与
+改名后重新生成的 android/app/src/main/res 源资源逐像素比较：
+  drawable/splash                    : 26/26 configs pixel-identical（均为 "Read I.N.G" 新字标启动图，无旧品牌启动图残留）
+  mipmap/ic_launcher                 : 6/6 configs pixel-identical
+  mipmap/ic_launcher_round           : 6/6 configs pixel-identical
+  mipmap/ic_launcher_foreground      : 6/6 configs pixel-identical
+  mipmap/ic_launcher_background      : 6/6 configs pixel-identical
+  TOTAL                              : 50/50 pixel-identical
+=> launcher/splash 资源存在且全部来自新品牌资源: PASS
+（旧启动图 "Readest." 字标不在 APK 内；模板默认 Capacitor 矢量图标仍未包含。）
+
+======================================================================
+8. PWA 最终校验（最终 dist，preview 端口 4183）
+======================================================================
+命令: npm.cmd run preview -- --host 127.0.0.1 --port 4183 --strictPort
+      node scripts/verify-pwa.mjs http://127.0.0.1:4183  (不带 PWA_DIST_DIR，直接检查 ./dist 与静态服务)
+结果: 39/39 checks passed（exit 0），校验完成后已停止 preview 进程，4183 端口释放。
+关键结果:
+  manifest name          : Read I.N.G · 智能阅读
+  manifest short_name    : Read I.N.G
+  manifest description   : 以 "Read I.N.G 是一款…" 开头，无 Readest
+  index title            : Read I.N.G · 读懂每一页
+  application-name / apple-mobile-web-app-title : Read I.N.G / Read I.N.G
+  index description      : 以 "Read I.N.G · 本地优先的…" 开头，无 Readest
+  icons                  : icon-192 192x192 / icon-512 512x512 / maskable-512 512x512 / apple-touch-icon 180x180，均存在
+  SW 注册与激活           : /sw.js，scope /，通过
+  SW 缓存名               : read-ing-shell-v1.0.0（旧 readest-* 缓存由 activate 逻辑清理）
+  入口 JS/CSS 安装期预缓存 : /assets/index--EZb82x-.css, /assets/index-Gy5XU8Es.js
+  运行时静态资源缓存       : 23 assets（hashed JS + 字体等）
+  离线导航回退到缓存壳     : 通过（#root 渲染）
+  原生壳模拟下 SW 注册数   : 0（注入 window.androidBridge + Capacitor.isNativePlatform，通过）
+  页面未捕获错误           : 0
+=> 最终 dist 的 Read I.N.G 品牌与 PWA 校验: PASS
+
+======================================================================
+9. 校验结论
+======================================================================
+- 最终 Release 签名 APK（Read I.N.G / v1.0.0）构建成功并通过全部静态、签名、资源、前端一致性与 PWA 校验。
+- 未在本机真机/模拟器上安装（无设备）；音量键翻页、返回键、系统分享导出、edge-to-edge 与新启动图的实机观感仍需真机复核。
+- 未执行任何 git 提交或推送。

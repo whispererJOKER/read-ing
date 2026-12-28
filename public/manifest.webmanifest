@@ -1,0 +1,64 @@
+{
+  "name": "Read I.N.G · 智能阅读",
+  "short_name": "Read I.N.G",
+  "description": "Read I.N.G 是一款本地优先的 AI 双语精读与阅读科学工作台：沉浸阅读 EPUB / TXT / Markdown，可配置 AI 段落与整章翻译，并用真实活跃时长与新读完字词生成阅读报告。",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#F3EEE4",
+  "theme_color": "#C35A3A",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "categories": ["books", "education", "productivity"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "我的书架",
+      "short_name": "书库",
+      "description": "打开 Read I.N.G 书库",
+      "url": "./#/",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "阅读报告",
+      "short_name": "报告",
+      "description": "查看阅读速度、时长与趋势",
+      "url": "./#/stats",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

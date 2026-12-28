@@ -1,0 +1,15 @@
+/* ==========================================================================
+   Read I.N.G · 全局样式入口
+   按层组织：tokens → base → layout → 页面组件 → 图表
+   （阅读器样式 src/styles/reader.css 由阅读器页面自行引入，不在此聚合。）
+   ========================================================================== */
+
+@import './tokens.css';
+@import './base.css';
+@import './layout.css';
+@import './covers.css';
+@import './overlays.css';
+@import './library.css';
+@import './charts.css';
+@import './stats.css';
+@import './settings.css';
