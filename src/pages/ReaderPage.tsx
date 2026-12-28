@@ -23,13 +23,14 @@ import { clampNumber, displayPercent } from '../hooks/trackerHelpers';
 import { parseVolumeKeyDirection, planPageTurn } from '../hooks/pagingHelpers';
 import ReaderToolbar from '../components/reader/ReaderToolbar';
 import ChapterView from '../components/reader/ChapterView';
-import ReadingHud from '../components/reader/ReadingHud';
 import TocDrawer, { type TocDrawerTab } from '../components/reader/TocDrawer';
 import AppearanceDrawer from '../components/reader/AppearanceDrawer';
 import AiPopover from '../components/reader/AiPopover';
 import AiSetupModal from '../components/reader/AiSetupModal';
+import WordLensPopover, { type WordLensAnchor } from '../components/reader/WordLensPopover';
 import { IDLE_CHAPTER_JOB, useTranslationEngine } from '../components/reader/useTranslationEngine';
 import {
+  READER_FONT_STACKS,
   collectVisibleSourceBlockIds,
   copyTextToClipboard,
   excerpt,
@@ -285,13 +286,7 @@ function ReaderView({ book }: { book: Book }) {
     saveSession,
   });
   const {
-    activeMs,
-    sessionWords,
-    wpm,
-    paused,
-    autoPaused,
     frontierBlockId,
-    togglePause,
     jumpToBlock,
     getBookmarkBlockId,
     flush: flushTracker,
@@ -395,6 +390,8 @@ function ReaderView({ book }: { book: Book }) {
   });
   const pendingIntentRef = useRef<PendingIntent | null>(null);
   const [pendingIntent, setPendingIntent] = useState<PendingIntentWithAi | null>(null);
+  const [wordLens, setWordLens] = useState<{ word: string; anchor: WordLensAnchor } | null>(null);
+  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen;
 
   // 最新数据镜像：让事件回调保持稳定（利于 BlockView 的 React.memo）
   const latestRef = useRef({
@@ -443,6 +440,60 @@ function ReaderView({ book }: { book: Book }) {
       el.scrollTop += delta;
     }
   }, []);
+
+  const wordLensActive = book.language === 'en' && settings.wordLensEnabled;
+
+  const handleWordLensToggle = useCallback((word: string, anchor: WordLensAnchor) => {
+    setWordLens((prev) => {
+      if (
+        prev &&
+        prev.word === word &&
+        Math.abs(prev.anchor.top - anchor.top) < 2 &&
+        Math.abs(prev.anchor.left - anchor.left) < 2
+      ) {
+        return null;
+      }
+      return { word, anchor };
+    });
+  }, []);
+
+  const closeWordLens = useCallback(() => setWordLens(null), []);
+
+  useEffect(() => {
+    if (overlayOpen) setWordLens(null);
+  }, [overlayOpen]);
+
+  useEffect(() => {
+    setWordLens((prev) => (prev ? null : prev));
+  }, [chapterIndex]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => setWordLens((prev) => (prev ? null : prev));
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const wordLensOpen = wordLens !== null;
+  useEffect(() => {
+    if (!wordLensOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('[data-word-lens-popover]') || target.closest('ruby.word-lens')) return;
+      setWordLens(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setWordLens(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [wordLensOpen]);
 
   // -------------------------------------------------------------------------
   // 导航
@@ -778,13 +829,11 @@ function ReaderView({ book }: { book: Book }) {
   // -------------------------------------------------------------------------
   // 键盘快捷键
   // -------------------------------------------------------------------------
-  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen;
   const shortcutsRef = useRef({
     overlayOpen,
     goPrev: goPrevChapter,
     goNext: goNextChapter,
     toggleBookmark: handleToggleBookmark,
-    togglePause,
     toggleAi: handleAiButtonClick,
   });
   shortcutsRef.current = {
@@ -792,7 +841,6 @@ function ReaderView({ book }: { book: Book }) {
     goPrev: goPrevChapter,
     goNext: goNextChapter,
     toggleBookmark: handleToggleBookmark,
-    togglePause,
     toggleAi: handleAiButtonClick,
   };
 
@@ -845,13 +893,6 @@ function ReaderView({ book }: { book: Book }) {
           if (!event.repeat) {
             event.preventDefault();
             s.toggleBookmark();
-          }
-          break;
-        case 'p':
-        case 'P':
-          if (!event.repeat) {
-            event.preventDefault();
-            s.togglePause();
           }
           break;
         case 't':
@@ -959,11 +1000,27 @@ function ReaderView({ book }: { book: Book }) {
     '--reader-font-size': `${prefs.fontSize}px`,
     '--reader-line-height': String(prefs.lineHeight),
     '--reader-content-width': `${prefs.contentWidth}px`,
-    '--reader-font': prefs.fontFamily === 'serif' ? 'var(--r-font-serif)' : 'var(--r-font-sans)',
+    '--reader-font': READER_FONT_STACKS[prefs.fontFamily] ?? READER_FONT_STACKS.serif,
+    '--reader-font-weight': String(prefs.fontWeight),
+    '--reader-heading-weight': String(Math.min(700, prefs.fontWeight + 100)),
+    '--reader-title-weight': String(Math.min(700, prefs.fontWeight + 300)),
+    '--reader-letter-spacing': `${prefs.letterSpacing}em`,
+    '--reader-paragraph-spacing': String(prefs.paragraphSpacing),
+    '--reader-text-align': prefs.textAlign,
+    '--reader-first-line-indent': prefs.firstLineIndent ? '2em' : '0em',
   } as CSSProperties;
 
   return (
-    <div className="reader-root" data-reader-theme={prefs.theme} data-reader-root style={rootStyle}>
+    <div
+      className="reader-root"
+      data-reader-theme={prefs.theme}
+      data-reader-lang={book.language}
+      data-reader-font={prefs.fontFamily}
+      data-reader-align={prefs.textAlign}
+      data-reader-indent={prefs.firstLineIndent ? 'on' : 'off'}
+      data-reader-root
+      style={rootStyle}
+    >
       <div className="reader-backdrop" aria-hidden="true" />
 
       <ReaderToolbar
@@ -1001,6 +1058,7 @@ function ReaderView({ book }: { book: Book }) {
             chapter={chapter}
             chapterIndex={chapterIndex}
             showTranslations={prefs.showTranslations}
+            disableDropCap={prefs.firstLineIndent}
             targetLanguage={settings.ai.targetLanguage}
             modelName={settings.ai.model}
             translations={translations}
@@ -1009,6 +1067,9 @@ function ReaderView({ book }: { book: Book }) {
             errors={errors}
             highlights={highlights}
             notes={notes}
+            wordLensEnabled={wordLensActive}
+            wordLensLevel={settings.englishLevel}
+            onWordLensToggle={handleWordLensToggle}
             hasNextChapter={hasNextChapter}
             nextChapterTitle={nextChapterTitle}
             onNextChapter={goNextChapter}
@@ -1022,15 +1083,9 @@ function ReaderView({ book }: { book: Book }) {
         </div>
       </main>
 
-      <ReadingHud
-        activeMs={activeMs}
-        sessionWords={sessionWords}
-        wpm={wpm}
-        paused={paused}
-        autoPaused={autoPaused}
-        language={book.language}
-        onTogglePause={togglePause}
-      />
+      {wordLens && wordLensActive ? (
+        <WordLensPopover word={wordLens.word} anchor={wordLens.anchor} onClose={closeWordLens} />
+      ) : null}
 
       <TocDrawer
         open={drawer?.type === 'toc'}

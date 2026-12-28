@@ -27,7 +27,15 @@ import {
   putSettings,
   putTranslation,
 } from '../src/lib/db';
-import { createDefaultSettings } from '../src/lib/defaults';
+import {
+  DEFAULT_READER_PREFERENCES,
+  DEFAULT_SETTINGS,
+  READER_FONTS,
+  READER_LIMITS,
+  createDefaultSettings,
+  mergeSettings,
+  normalizeReaderPreferences,
+} from '../src/lib/defaults';
 
 function makeBook(id: string, title = `Book ${id}`): Book {
   return {
@@ -128,6 +136,21 @@ describe('db · settings', () => {
     expect(settings).not.toBe(defaults);
     expect(settings.ai).not.toBe(defaults.ai);
     expect(settings.reader).not.toBe(defaults.reader);
+    expect(settings.reader).toEqual({
+      theme: 'paper',
+      fontFamily: 'serif',
+      fontSize: 19,
+      lineHeight: 1.9,
+      contentWidth: 720,
+      showTranslations: true,
+      fontWeight: 400,
+      letterSpacing: 0,
+      paragraphSpacing: 1.25,
+      firstLineIndent: false,
+      textAlign: 'justify',
+    });
+    expect(settings.englishLevel).toBe('b1');
+    expect(settings.wordLensEnabled).toBe(true);
   });
 
   it('putSettings / getSettings 往返，且以单条 key="app" 存储 AppSettings 字段', async () => {
@@ -136,6 +159,8 @@ describe('db · settings', () => {
       seeded: true,
       dailyGoalMinutes: 45,
       idleTimeoutSeconds: 120,
+      englishLevel: 'c2',
+      wordLensEnabled: false,
       ai: {
         provider: 'openai',
         baseUrl: 'https://api.openai.com/v1',
@@ -147,7 +172,19 @@ describe('db · settings', () => {
         stream: false,
         enabled: true,
       },
-      reader: { theme: 'dark', fontFamily: 'sans', fontSize: 22, lineHeight: 2.1, contentWidth: 820, showTranslations: false },
+      reader: {
+        theme: 'dark',
+        fontFamily: 'kai',
+        fontSize: 22,
+        lineHeight: 2.1,
+        contentWidth: 820,
+        showTranslations: false,
+        fontWeight: 600,
+        letterSpacing: 0.03,
+        paragraphSpacing: 1.6,
+        firstLineIndent: true,
+        textAlign: 'justify',
+      },
     };
     await putSettings(next);
     const loaded = await getSettings();
@@ -167,6 +204,8 @@ describe('db · settings', () => {
       key: 'app',
       dailyGoalMinutes: 999,
       idleTimeoutSeconds: 5,
+      englishLevel: 'expert',
+      wordLensEnabled: 'yes',
       reader: { theme: 'sepia', fontSize: 100, contentWidth: 'wide' },
       ai: { apiKey: 'sk-old', temperature: 3, stream: 'yes' },
     } as unknown as AppSettings & { key: string });
@@ -174,12 +213,20 @@ describe('db · settings', () => {
     expect(loaded.seeded).toBe(false);
     expect(loaded.dailyGoalMinutes).toBe(240); // 钳制到上限
     expect(loaded.idleTimeoutSeconds).toBe(30); // 钳制到下限
+    expect(loaded.englishLevel).toBe('b1'); // 非法值回退默认
+    expect(loaded.wordLensEnabled).toBe(true); // 非布尔值回退默认
     expect(loaded.reader.theme).toBe('sepia');
     expect(loaded.reader.fontFamily).toBe('serif'); // 缺失字段用默认
     expect(loaded.reader.fontSize).toBe(30); // 钳制到 30
     expect(loaded.reader.lineHeight).toBe(1.9);
     expect(loaded.reader.contentWidth).toBe(720); // 非法字符串回退默认
     expect(loaded.reader.showTranslations).toBe(true);
+    // 旧存储缺少的新排版字段用默认值补齐
+    expect(loaded.reader.fontWeight).toBe(400);
+    expect(loaded.reader.letterSpacing).toBe(0);
+    expect(loaded.reader.paragraphSpacing).toBe(1.25);
+    expect(loaded.reader.firstLineIndent).toBe(false);
+    expect(loaded.reader.textAlign).toBe('justify'); // 缺失 / 非法回退默认 justify
     expect(loaded.ai.apiKey).toBe('sk-old');
     expect(loaded.ai.provider).toBe('deepseek');
     expect(loaded.ai.temperature).toBe(1); // 钳制到 1
@@ -190,8 +237,28 @@ describe('db · settings', () => {
     const loaded2 = await getSettings();
     expect(loaded2.reader.fontSize).toBe(15);
     expect(loaded2.reader.lineHeight).toBe(1.4);
+    expect(loaded2.reader.fontWeight).toBe(400);
+    expect(loaded2.reader.letterSpacing).toBe(0);
+    expect(loaded2.reader.paragraphSpacing).toBe(1.25);
+    expect(loaded2.reader.firstLineIndent).toBe(false);
+    expect(loaded2.reader.textAlign).toBe('justify');
+    expect(loaded2.englishLevel).toBe('b1');
+    expect(loaded2.wordLensEnabled).toBe(true);
     expect(loaded2.dailyGoalMinutes).toBe(5);
     expect(loaded2.ai.baseUrl).toBe('https://api.deepseek.com/v1');
+
+    // 旧版本存储的英文水平别名自动映射到 CEFR
+    const legacyLevels: Array<[string, string]> = [
+      ['beginner', 'a2'],
+      ['intermediate', 'b1'],
+      ['advanced', 'c1'],
+    ];
+    for (const [oldLevel, cefr] of legacyLevels) {
+      await db.put('settings', { key: 'app', seeded: true, englishLevel: oldLevel } as unknown as AppSettings & {
+        key: string;
+      });
+      expect((await getSettings()).englishLevel, `${oldLevel} → ${cefr}`).toBe(cefr);
+    }
   });
 
   it('putSettings 写入前规范化数值', async () => {
@@ -199,17 +266,236 @@ describe('db · settings', () => {
       ...createDefaultSettings(),
       dailyGoalMinutes: 1000,
       idleTimeoutSeconds: 9999,
-      reader: { ...createDefaultSettings().reader, fontSize: 5, lineHeight: 9, contentWidth: 5000 },
+      reader: {
+        ...createDefaultSettings().reader,
+        fontSize: 5,
+        lineHeight: 9,
+        contentWidth: 5000,
+        fontWeight: 950,
+        letterSpacing: 0.5,
+        paragraphSpacing: 0.1,
+      },
+      englishLevel: 'fluent',
+      wordLensEnabled: 'on',
       ai: { ...createDefaultSettings().ai, temperature: 9 },
     };
-    await putSettings(bad);
+    await putSettings(bad as unknown as AppSettings);
     const loaded = await getSettings();
     expect(loaded.dailyGoalMinutes).toBe(240);
     expect(loaded.idleTimeoutSeconds).toBe(600);
+    expect(loaded.englishLevel).toBe('b1');
+    expect(loaded.wordLensEnabled).toBe(true);
     expect(loaded.reader.fontSize).toBe(15);
     expect(loaded.reader.lineHeight).toBe(2.4);
     expect(loaded.reader.contentWidth).toBe(900);
+    expect(loaded.reader.fontWeight).toBe(700);
+    expect(loaded.reader.letterSpacing).toBe(0.2);
+    expect(loaded.reader.paragraphSpacing).toBe(0.4);
     expect(loaded.ai.temperature).toBe(1);
+  });
+});
+
+describe('defaults · 排版偏好规范化', () => {
+  it('字体列表、范围常量与默认值', () => {
+    expect([...READER_FONTS]).toEqual(['serif', 'sans', 'kai', 'system', 'lora', 'inter', 'instrument', 'mono']);
+    expect(READER_LIMITS.fontWeight).toEqual({ min: 300, max: 700, default: 400 });
+    expect(READER_LIMITS.letterSpacing).toEqual({ min: 0, max: 0.2, default: 0 });
+    expect(READER_LIMITS.paragraphSpacing).toEqual({ min: 0.4, max: 2.4, default: 1.25 });
+    expect(READER_LIMITS.fontSize).toEqual({ min: 15, max: 30, default: 19 });
+    expect(READER_LIMITS.lineHeight).toEqual({ min: 1.4, max: 2.4, default: 1.9 });
+    expect(READER_LIMITS.contentWidth).toEqual({ min: 560, max: 900, default: 720 });
+    expect(DEFAULT_READER_PREFERENCES).toEqual({
+      theme: 'paper',
+      fontFamily: 'serif',
+      fontSize: 19,
+      lineHeight: 1.9,
+      contentWidth: 720,
+      showTranslations: true,
+      fontWeight: 400,
+      letterSpacing: 0,
+      paragraphSpacing: 1.25,
+      firstLineIndent: false,
+      textAlign: 'justify',
+    });
+  });
+
+  it('旧数据（缺少新字段）补齐新默认值并保留已有字段', () => {
+    const legacy = {
+      theme: 'sepia',
+      fontFamily: 'sans',
+      fontSize: 21,
+      lineHeight: 2.2,
+      contentWidth: 800,
+      showTranslations: false,
+    };
+    expect(normalizeReaderPreferences(legacy)).toEqual({
+      ...legacy,
+      fontWeight: 400,
+      letterSpacing: 0,
+      paragraphSpacing: 1.25,
+      firstLineIndent: false,
+      textAlign: 'justify',
+    });
+    // 已有用户显式保存的 left 保持不变
+    expect(normalizeReaderPreferences({ textAlign: 'left' }).textAlign).toBe('left');
+    // 完全空白的旧记录
+    expect(normalizeReaderPreferences({})).toEqual(DEFAULT_READER_PREFERENCES);
+    expect(normalizeReaderPreferences(undefined)).toEqual(DEFAULT_READER_PREFERENCES);
+    expect(normalizeReaderPreferences('broken')).toEqual(DEFAULT_READER_PREFERENCES);
+  });
+
+  it('接受 8 种字体与 left / justify，默认两端对齐', () => {
+    for (const fontFamily of ['serif', 'sans', 'kai', 'system', 'lora', 'inter', 'instrument', 'mono'] as const) {
+      expect(normalizeReaderPreferences({ fontFamily }).fontFamily).toBe(fontFamily);
+      expect(normalizeReaderPreferences({ fontFamily }, { ...DEFAULT_READER_PREFERENCES, fontFamily: 'kai' }).fontFamily).toBe(
+        fontFamily,
+      );
+    }
+    expect(normalizeReaderPreferences({ textAlign: 'justify' }).textAlign).toBe('justify');
+    expect(normalizeReaderPreferences({ textAlign: 'left' }).textAlign).toBe('left');
+    expect(normalizeReaderPreferences({}).textAlign).toBe('justify');
+    expect(
+      normalizeReaderPreferences({ fontFamily: 'lora', textAlign: 'left', firstLineIndent: true }),
+    ).toMatchObject({ fontFamily: 'lora', textAlign: 'left', firstLineIndent: true });
+    expect(
+      normalizeReaderPreferences({ fontFamily: 'mono', textAlign: 'justify' }),
+    ).toMatchObject({ fontFamily: 'mono', textAlign: 'justify' });
+  });
+
+  it('非法 fontFamily / textAlign / 布尔 / 数值回退默认值或 base', () => {
+    const normalized = normalizeReaderPreferences({
+      fontFamily: 'comic-sans',
+      textAlign: 'center',
+      firstLineIndent: 'yes',
+      fontWeight: 'bold',
+      letterSpacing: null,
+      paragraphSpacing: {},
+    });
+    expect(normalized.fontFamily).toBe('serif');
+    expect(normalized.textAlign).toBe('justify');
+    expect(normalized.firstLineIndent).toBe(false);
+    expect(normalized.fontWeight).toBe(400);
+    expect(normalized.letterSpacing).toBe(0);
+    expect(normalized.paragraphSpacing).toBe(1.25);
+
+    const base = {
+      ...DEFAULT_READER_PREFERENCES,
+      fontFamily: 'kai' as const,
+      textAlign: 'left' as const,
+      firstLineIndent: true,
+      fontWeight: 600,
+      letterSpacing: 0.05,
+      paragraphSpacing: 1.6,
+    };
+    const fromBase = normalizeReaderPreferences(
+      { fontFamily: 'nope', textAlign: 'nope', fontWeight: 9999 },
+      base,
+    );
+    expect(fromBase.fontFamily).toBe('kai');
+    expect(fromBase.textAlign).toBe('left');
+    expect(fromBase.firstLineIndent).toBe(true);
+    expect(fromBase.fontWeight).toBe(700);
+    expect(fromBase.letterSpacing).toBe(0.05);
+    expect(fromBase.paragraphSpacing).toBe(1.6);
+  });
+
+  it('数值越界钳制，fontWeight 取整，letterSpacing / paragraphSpacing 保留两位小数', () => {
+    expect(normalizeReaderPreferences({ fontWeight: 900 }).fontWeight).toBe(700);
+    expect(normalizeReaderPreferences({ fontWeight: 100 }).fontWeight).toBe(300);
+    expect(normalizeReaderPreferences({ fontWeight: 450.6 }).fontWeight).toBe(451);
+    expect(normalizeReaderPreferences({ fontWeight: '500' }).fontWeight).toBe(500);
+
+    expect(normalizeReaderPreferences({ letterSpacing: -0.5 }).letterSpacing).toBe(0);
+    expect(normalizeReaderPreferences({ letterSpacing: 0.5 }).letterSpacing).toBe(0.2);
+    expect(normalizeReaderPreferences({ letterSpacing: 0.034 }).letterSpacing).toBe(0.03);
+    expect(normalizeReaderPreferences({ letterSpacing: 0.036 }).letterSpacing).toBe(0.04);
+    expect(normalizeReaderPreferences({ letterSpacing: 0.1234 }).letterSpacing).toBe(0.12);
+
+    expect(normalizeReaderPreferences({ paragraphSpacing: 0.1 }).paragraphSpacing).toBe(0.4);
+    expect(normalizeReaderPreferences({ paragraphSpacing: 0.399 }).paragraphSpacing).toBe(0.4);
+    expect(normalizeReaderPreferences({ paragraphSpacing: 5 }).paragraphSpacing).toBe(2.4);
+    expect(normalizeReaderPreferences({ paragraphSpacing: 1.237 }).paragraphSpacing).toBe(1.24);
+    expect(normalizeReaderPreferences({ paragraphSpacing: 0.856 }).paragraphSpacing).toBe(0.86);
+  });
+
+  it('往返持久化不丢字段（mergeSettings + JSON 序列化）', () => {
+    const custom = {
+      theme: 'dark' as const,
+      fontFamily: 'system' as const,
+      fontSize: 23,
+      lineHeight: 2.05,
+      contentWidth: 860,
+      showTranslations: false,
+      fontWeight: 600,
+      letterSpacing: 0.04,
+      paragraphSpacing: 1.7,
+      firstLineIndent: true,
+      textAlign: 'justify' as const,
+    };
+    const merged = mergeSettings({
+      ...createDefaultSettings(),
+      seeded: true,
+      englishLevel: 'c2',
+      wordLensEnabled: false,
+      reader: custom,
+    });
+    expect(merged.reader).toEqual(custom);
+    expect(merged.englishLevel).toBe('c2');
+    expect(merged.wordLensEnabled).toBe(false);
+    expect(mergeSettings(merged).reader).toEqual(custom);
+    expect(mergeSettings(JSON.parse(JSON.stringify(merged))).reader).toEqual(custom);
+    expect(mergeSettings(JSON.parse(JSON.stringify(merged))).englishLevel).toBe('c2');
+    expect(mergeSettings(JSON.parse(JSON.stringify(merged))).wordLensEnabled).toBe(false);
+    expect(normalizeReaderPreferences(normalizeReaderPreferences(custom))).toEqual(custom);
+  });
+
+  it('englishLevel 与 wordLensEnabled 的默认值、CEFR 往返、旧别名映射与回退', () => {
+    const defaults = createDefaultSettings();
+    expect(defaults.englishLevel).toBe('b1');
+    expect(defaults.wordLensEnabled).toBe(true);
+    expect(defaults.reader.textAlign).toBe('justify');
+    expect(DEFAULT_SETTINGS.englishLevel).toBe('b1');
+
+    // 6 个 CEFR 级别往返；大小写不敏感
+    for (const level of ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'] as const) {
+      expect(mergeSettings({ englishLevel: level }).englishLevel).toBe(level);
+      expect(mergeSettings(JSON.parse(JSON.stringify(mergeSettings({ englishLevel: level })))).englishLevel).toBe(level);
+    }
+    expect(mergeSettings({ englishLevel: 'B2' }).englishLevel).toBe('b2');
+    expect(mergeSettings({ englishLevel: ' c1 ' }).englishLevel).toBe('c1');
+
+    // 旧版本别名自动映射
+    expect(mergeSettings({ englishLevel: 'beginner' }).englishLevel).toBe('a2');
+    expect(mergeSettings({ englishLevel: 'intermediate' }).englishLevel).toBe('b1');
+    expect(mergeSettings({ englishLevel: 'advanced' }).englishLevel).toBe('c1');
+    expect(mergeSettings({ englishLevel: 'Advanced' }).englishLevel).toBe('c1');
+
+    // 非法值回退默认 b1
+    expect(mergeSettings({ englishLevel: 'native' }).englishLevel).toBe('b1');
+    expect(mergeSettings({ englishLevel: 'fluent' }).englishLevel).toBe('b1');
+    expect(mergeSettings({ englishLevel: 3 }).englishLevel).toBe('b1');
+    expect(mergeSettings({ englishLevel: '' }).englishLevel).toBe('b1');
+
+    expect(mergeSettings({ wordLensEnabled: false }).wordLensEnabled).toBe(false);
+    expect(mergeSettings({ wordLensEnabled: true }).wordLensEnabled).toBe(true);
+    expect(mergeSettings({ wordLensEnabled: 'false' }).wordLensEnabled).toBe(true);
+    expect(mergeSettings({ wordLensEnabled: 0 }).wordLensEnabled).toBe(true);
+
+    // 非法值回退到 base 中的非默认值
+    const base = mergeSettings({ englishLevel: 'b2', wordLensEnabled: false });
+    expect(mergeSettings({ englishLevel: 'expert', wordLensEnabled: 'yes' }, base)).toMatchObject({
+      englishLevel: 'b2',
+      wordLensEnabled: false,
+    });
+    // base 自身来自旧别名时，回退到映射后的 CEFR 级别
+    const legacyBase = mergeSettings({ englishLevel: 'advanced' });
+    expect(legacyBase.englishLevel).toBe('c1');
+    expect(mergeSettings({ englishLevel: 'expert' }, legacyBase).englishLevel).toBe('c1');
+    expect(mergeSettings({ englishLevel: 'beginner' }, legacyBase).englishLevel).toBe('a2');
+    // 旧存储缺失这两个字段时补默认
+    const legacy = mergeSettings({ ...createDefaultSettings(), englishLevel: undefined, wordLensEnabled: undefined });
+    expect(legacy.englishLevel).toBe('b1');
+    expect(legacy.wordLensEnabled).toBe(true);
   });
 });
 

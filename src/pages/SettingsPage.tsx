@@ -4,6 +4,7 @@ import {
   useState,
   type CSSProperties,
   type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import clsx from 'clsx';
 import {
@@ -12,6 +13,7 @@ import {
   FileText,
   Gauge,
   Keyboard,
+  Languages,
   Loader2,
   Lock,
   RotateCcw,
@@ -20,8 +22,10 @@ import {
   Timer,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
+import type { AppSettings } from '../types';
 import { isAIConfigured } from '../lib/ai';
 import { READER_LIMITS } from '../lib/defaults';
+import { ENGLISH_LEVEL_OPTIONS, getEnglishLevelLabel } from '../lib/wordLens';
 import AISettingsPanel from '../components/AISettingsPanel';
 import BrandMark from '../components/BrandMark';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -34,6 +38,8 @@ const GOAL_DEFAULT = READER_LIMITS.dailyGoalMinutes.default;
 const IDLE_MIN = READER_LIMITS.idleTimeoutSeconds.min;
 const IDLE_MAX = READER_LIMITS.idleTimeoutSeconds.max;
 const IDLE_DEFAULT = READER_LIMITS.idleTimeoutSeconds.default;
+
+type EnglishLevel = AppSettings['englishLevel'];
 
 interface ParsedNumber {
   value: number;
@@ -66,6 +72,7 @@ function SettingsSkeleton() {
       </div>
       <div className="settings-stack">
         <span className="sk" style={{ height: 280, borderRadius: 24 }} />
+        <span className="sk" style={{ height: 300, borderRadius: 24 }} />
         <span className="sk" style={{ height: 380, borderRadius: 24 }} />
         <span className="sk" style={{ height: 320, borderRadius: 24 }} />
       </div>
@@ -74,7 +81,7 @@ function SettingsSkeleton() {
 }
 
 /**
- * 设置页：AI 翻译（嵌入 AISettingsPanel）、阅读与统计偏好（每日目标 / 空闲暂停 / 数据管理）、关于 Read I.N.G。
+ * 设置页：AI 翻译（嵌入 AISettingsPanel）、英语阅读（单词透镜 / 英语水平）、阅读与统计偏好（每日目标 / 空闲暂停 / 数据管理）、关于 Read I.N.G。
  */
 export default function SettingsPage() {
   const {
@@ -106,6 +113,16 @@ export default function SettingsPage() {
   }, [settings.ai]);
 
   const hasStats = sessions.length > 0;
+
+  const [levelPending, setLevelPending] = useState<EnglishLevel | null>(null);
+  const [lensPending, setLensPending] = useState<boolean | null>(null);
+  const savedLevel = (settings.englishLevel ?? 'b1') as EnglishLevel;
+  const savedLens = settings.wordLensEnabled ?? true;
+  const levelValue: EnglishLevel = levelPending ?? savedLevel;
+  const lensOn = lensPending ?? savedLens;
+  const levelSaving = levelPending !== null;
+  const lensSaving = lensPending !== null;
+  const levelLabel = getEnglishLevelLabel(levelValue);
 
   const goalStr = goalDraft ?? String(settings.dailyGoalMinutes);
   const idleStr = idleDraft ?? String(settings.idleTimeoutSeconds);
@@ -219,6 +236,57 @@ export default function SettingsPage() {
     }
   }, [resetStats, resetting, toast]);
 
+  const handleLevelChange = useCallback(
+    async (next: EnglishLevel) => {
+      if (levelPending !== null || next === savedLevel) return;
+      setLevelPending(next);
+      try {
+        await updateSettings({ englishLevel: next });
+        setLevelPending(null);
+        toast.success(`英语水平已切换为「${getEnglishLevelLabel(next)}」，英文书单词透镜随即生效。`, { title: '已保存' });
+      } catch (err) {
+        setLevelPending(null);
+        toast.error(errorMessage(err), { title: '英语水平保存失败' });
+      }
+    },
+    [levelPending, savedLevel, toast, updateSettings],
+  );
+
+  const handleLevelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const delta =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? -1
+          : 0;
+    if (delta === 0 || levelPending !== null) return;
+    event.preventDefault();
+    const index = ENGLISH_LEVEL_OPTIONS.findIndex((option) => option.id === levelValue);
+    const next = ENGLISH_LEVEL_OPTIONS[(index + delta + ENGLISH_LEVEL_OPTIONS.length) % ENGLISH_LEVEL_OPTIONS.length];
+    if (!next) return;
+    void handleLevelChange(next.id as EnglishLevel);
+    const group = event.currentTarget;
+    window.setTimeout(() => {
+      group.querySelector<HTMLElement>(`[data-english-level-option="${next.id}"]`)?.focus();
+    }, 0);
+  };
+
+  const handleLensToggle = useCallback(async () => {
+    if (lensPending !== null) return;
+    const next = !savedLens;
+    setLensPending(next);
+    try {
+      await updateSettings({ wordLensEnabled: next });
+      setLensPending(null);
+      toast.success(next ? '英文书正文将显示单词释义标注。' : '英文书正文不再显示单词释义标注。', {
+        title: next ? '单词透镜已开启' : '单词透镜已关闭',
+      });
+    } catch (err) {
+      setLensPending(null);
+      toast.error(errorMessage(err), { title: '单词透镜保存失败' });
+    }
+  }, [lensPending, savedLens, toast, updateSettings]);
+
   if (!ready) return <SettingsSkeleton />;
 
   let statusText: string;
@@ -233,7 +301,7 @@ export default function SettingsPage() {
         <div className="page-head-text">
           <p className="eyebrow">PREFERENCES</p>
           <h1 className="page-title">设置</h1>
-          <p className="page-sub">调整 AI 翻译、阅读目标与统计偏好。所有设置只保存在这台设备上。</p>
+          <p className="page-sub">调整 AI 翻译、英语阅读、阅读目标与统计偏好。所有设置只保存在这台设备上。</p>
         </div>
         <div className="page-head-actions">
           <span className="set-local-pill">
@@ -280,6 +348,100 @@ export default function SettingsPage() {
               DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama（本地）以及任意 OpenAI 兼容 Chat Completions 接口。
             </p>
           </footer>
+        </section>
+
+        {/* 英语阅读 */}
+        <section className="panel set-card set-english" aria-labelledby="set-english-title">
+          <header className="set-card-head">
+            <span className="set-card-icon set-card-icon--navy" aria-hidden="true">
+              <Languages />
+            </span>
+            <div className="set-card-head-text">
+              <div className="set-card-title-row">
+                <h2 id="set-english-title" className="set-card-title">
+                  英语阅读
+                </h2>
+                <span className="badge badge-navy">
+                  <span className="dot" aria-hidden="true" />
+                  {levelLabel} · 单词透镜{lensOn ? '已开启' : '已关闭'}
+                </span>
+              </div>
+              <p className="set-card-sub">
+                在英文书的单词上方显示小号中文释义；点击单词可查看悬浮词典。内置离线词典，不调用 AI 或网络；推荐词汇随英语水平变化（按 CEFR 欧洲语言共同参考框架 A1–C2）。
+              </p>
+            </div>
+          </header>
+
+          <div className="set-english-field">
+            <div className="set-english-head">
+              <span className="set-field-label" id="set-level-label">
+                英语水平
+              </span>
+              <p className="set-field-desc">按 CEFR 欧洲语言共同参考框架（A1–C2）选择当前英语水平，决定单词透镜的推荐词汇与释义侧重，点击后立即保存。</p>
+            </div>
+            <div
+              className="set-levels"
+              role="radiogroup"
+              aria-labelledby="set-level-label"
+              aria-busy={levelSaving || undefined}
+              onKeyDown={handleLevelKeyDown}
+            >
+              {ENGLISH_LEVEL_OPTIONS.map((option) => {
+                const active = option.id === levelValue;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
+                    data-english-level-option={option.id}
+                    className={clsx('set-level', active && 'is-active')}
+                    onClick={() => void handleLevelChange(option.id as EnglishLevel)}
+                  >
+                    <span className="set-level-top">
+                      <span className="set-level-label">{option.label}</span>
+                      <span className="set-level-check" aria-hidden="true">
+                        <Check />
+                      </span>
+                    </span>
+                    <span className="set-level-hint">{option.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="set-lens-row">
+            <div className="set-lens-text">
+              <p className="set-lens-label" id="set-lens-label">
+                显示单词透镜
+              </p>
+              <p className="set-lens-desc">关闭后英文书正文不显示单词释义标注。</p>
+            </div>
+            <div className="set-switch-wrap">
+              <span className="set-switch-state" aria-hidden="true">
+                {lensOn ? '已开启' : '已关闭'}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={lensOn}
+                aria-labelledby="set-lens-label"
+                aria-busy={lensSaving || undefined}
+                data-word-lens-toggle
+                className="set-switch"
+                onClick={() => void handleLensToggle()}
+              >
+                <span className="set-switch-thumb" />
+              </button>
+            </div>
+          </div>
+
+          <p className="set-english-foot">
+            <ShieldCheck aria-hidden="true" />
+            内置离线词典，不调用 AI 或网络；水平与开关变更后立即保存到本机。
+          </p>
         </section>
 
         {/* 阅读与统计 */}
@@ -506,7 +668,7 @@ export default function SettingsPage() {
                 <h2 id="set-about-title" className="set-card-title set-about-name">
                   Read I.N.G
                 </h2>
-                <span className="badge badge-accent">v1.0.0</span>
+                <span className="badge badge-accent">v1.0.1</span>
               </div>
               <p className="set-about-tag">读懂每一页 · 本地优先的 AI 双语精读与阅读科学工作台</p>
             </div>
@@ -598,12 +760,6 @@ export default function SettingsPage() {
                 </li>
                 <li>
                   <span className="kbd-keys">
-                    <kbd>P</kbd>
-                  </span>
-                  <span className="kbd-desc">暂停 / 继续阅读计时</span>
-                </li>
-                <li>
-                  <span className="kbd-keys">
                     <kbd>T</kbd>
                   </span>
                   <span className="kbd-desc">翻译当前段落 / 打开 AI 翻译</span>
@@ -619,7 +775,7 @@ export default function SettingsPage() {
           </div>
 
           <footer className="set-about-foot">
-            <span>Read I.N.G v1.0.0</span>
+            <span>Read I.N.G v1.0.1</span>
             <span aria-hidden="true">·</span>
             <span>离线可用，数据属于你</span>
             <span aria-hidden="true">·</span>

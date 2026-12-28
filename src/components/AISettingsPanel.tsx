@@ -38,6 +38,7 @@ const PROVIDER_COLORS: Record<string, string> = {
   siliconflow: '#8B5CF6',
   openrouter: '#6B7280',
   ollama: '#5E7464',
+  commandcode: '#D97706',
   custom: '#C35A3A',
 };
 
@@ -80,6 +81,7 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
   const [savedFlash, setSavedFlash] = useState(false);
 
   const mountedRef = useRef(true);
+  const dirtyRef = useRef(false);
   const testRunRef = useRef(0);
   const savedTimerRef = useRef<number | null>(null);
 
@@ -91,18 +93,20 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
     };
   }, []);
 
-  // store 中的 AI 配置变化（例如保存完成 / 其他入口修改）时同步表单，保留当前输入直到保存
+  // 仅在用户未编辑时跟随 store 同步，避免其它设置保存后覆盖未保存的输入
   useEffect(() => {
-    setForm({ ...settings.ai });
+    if (!dirtyRef.current) setForm({ ...settings.ai });
   }, [settings.ai]);
 
   const update = (patch: Partial<AIConfig>) => {
+    dirtyRef.current = true;
     setForm((prev) => ({ ...prev, ...patch }));
     setTestResult(null);
     setSavedFlash(false);
   };
 
   const selectProvider = (provider: AIProvider) => {
+    dirtyRef.current = true;
     setTestResult(null);
     setSavedFlash(false);
     setForm((prev) => ({
@@ -110,7 +114,6 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
       provider: provider.id,
       baseUrl: provider.baseUrl,
       model: provider.id === 'custom' ? '' : provider.models[0] ?? prev.model,
-      // 不覆盖用户已填的 apiKey 与其他偏好
     }));
   };
 
@@ -148,6 +151,7 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
     try {
       await saveAIConfig(cfg);
       if (!mountedRef.current) return;
+      dirtyRef.current = false;
       setForm({ ...cfg });
       setSavedFlash(true);
       if (savedTimerRef.current !== null) window.clearTimeout(savedTimerRef.current);

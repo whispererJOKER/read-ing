@@ -2,7 +2,7 @@
  * 阅读器交互层工具（DOM 测量 / 格式化 / 纯判断），供 ReaderPage 与 reader 组件复用。
  */
 
-import type { Block, BookLanguage, ReaderPreferences } from '../../types';
+import type { Block, BookLanguage, ReaderFont, ReaderPreferences } from '../../types';
 import { countWords, speedUnit } from '../../lib/words';
 import {
   BOTTOM_TOLERANCE_PX,
@@ -107,12 +107,28 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
+export const READER_FONT_STACKS: Record<ReaderFont, string> = {
+  serif: "'Noto Serif SC Variable', 'Songti SC', Georgia, serif",
+  sans: "'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+  kai: "'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'KaiTi', serif",
+  system: "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC Variable', sans-serif",
+  lora: "'Lora Variable', 'Noto Serif SC Variable', 'Songti SC', serif",
+  inter: "'Inter Variable', 'Noto Sans SC Variable', 'PingFang SC', sans-serif",
+  instrument: "'Instrument Serif', 'Noto Serif SC Variable', Georgia, serif",
+  mono: "'JetBrains Mono Variable', 'Noto Sans SC Variable', ui-monospace, Consolas, monospace",
+};
+
 export function shallowEqualReaderPrefs(a: ReaderPreferences, b: ReaderPreferences): boolean {
   return (
     a.theme === b.theme &&
     a.fontFamily === b.fontFamily &&
     a.fontSize === b.fontSize &&
+    a.fontWeight === b.fontWeight &&
     a.lineHeight === b.lineHeight &&
+    a.letterSpacing === b.letterSpacing &&
+    a.paragraphSpacing === b.paragraphSpacing &&
+    a.firstLineIndent === b.firstLineIndent &&
+    a.textAlign === b.textAlign &&
     a.contentWidth === b.contentWidth &&
     a.showTranslations === b.showTranslations
   );

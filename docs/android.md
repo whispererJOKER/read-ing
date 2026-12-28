@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 版本：v1.0.0（`versionCode 1`）· 应用名 **Read I.N.G**（全大写眉题：READ I.N.G）· 包名 `com.readest.reader`（技术标识，保持不变）
+> 版本：v1.0.1（`versionCode 2`，最终交付构建已完成；历史版本 v1.0.0 / `versionCode 1` 产物保留）· 应用名 **Read I.N.G**（全大写眉题：READ I.N.G）· 包名 `com.readest.reader`（技术标识，保持不变）
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,56 +9,54 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | `release/Read-ING-Android-v1.0.0.apk`（最终 Release 签名构建） | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | `release/Read-ING-Android-v1.0.1.apk`（v1.0.1 最终 Release 签名构建；`release/Read-ING-Android-v1.0.0.apk` 保留为历史版本） | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
-## 1. 当前构建产物（最终交付构建，已完成）
+## 1. 当前构建产物（v1.0.1 最终交付构建，已完成）
 
 | 项目 | 值 |
 | --- | --- |
-| APK 路径 | `release/Read-ING-Android-v1.0.0.apk`（无空格命名，由 `scripts/build-android.mjs` 的 `releaseApkName` 生成） |
-| 大小 | 32,634,454 字节（约 **31.12 MB**） |
-| SHA-256 | `b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c` |
-| 构建时间 | `2026-12-28T15:49:19.557Z`（`npm.cmd run android:apk`；web build 6.7s → cap sync 1.2s → gradle `BUILD SUCCESSFUL in 51s`，229 tasks / 42 executed） |
-| 校验文件 | `release/Read-ING-Android-v1.0.0.apk.sha256`（内容与上一致）、`release/build-info.json`、`release/verify-apk.txt`（最终校验全文）、`release/build-android.log` |
-| 签名 | **Release 签名**（本地专用 keystore `android/readest-release.keystore`，RSA 2048；`apksigner verify` exit 0、`Verifies`、v1 `true`、v2 `true`；证书 SHA-256 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`） |
-| 包名 / 版本（技术标识） | `com.readest.reader` / `versionName 1.0.0` / `versionCode 1` |
+| APK 路径 | `release/Read-ING-Android-v1.0.1.apk`（无空格命名，由 `scripts/build-android.mjs` 的 `releaseApkName` 按 `package.json` 版本生成） |
+| 大小 | 38,400,346 字节（约 **36.62 MB**）；较 v1.0.0（31.12 MB）+5.50 MB，主要为新增功能的离线字体分片（`dist/assets` 下 woff2 共 324 个）与 JS/CSS 增长 |
+| SHA-256 | `07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2` |
+| 构建时间 | `2026-12-28T23:29:29.360Z`（**CEFR 最终构建**，覆盖此前 2026-12-28T17:27:34Z 的旧 v1.0.1；`npm.cmd run android:apk`；web build 14.9s → cap sync 2.1s → gradle `BUILD SUCCESSFUL in 40s`，229 tasks / 38 executed / 191 up-to-date；首次执行即成功，无 JVM 崩溃） |
+| 校验文件 | `release/Read-ING-Android-v1.0.1.apk.sha256`（内容与上一致）、`release/build-info.json`（v1.0.1）、`release/verify-apk.txt`（v1.0.1 最终校验全文）、`release/build-android-v1.0.1.log` |
+| 签名 | **Release 签名**（本地专用 keystore `android/readest-release.keystore`，RSA 2048；`apksigner verify` exit 0、`Verifies`、v1 `true`、v2 `true`；证书 SHA-256 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`，与 v1.0.0 同一签名可覆盖升级） |
+| 包名 / 版本（技术标识） | `com.readest.reader` / `versionName 1.0.1` / `versionCode 2` |
 | 入口 Activity | `com.readest.reader.MainActivity`（`MAIN` + `LAUNCHER`，label `Read I.N.G`） |
 | minSdk / targetSdk / compileSdk | 23 / 35 / 35（Android 6.0+，平台 android-35，build-tools 35.0.0） |
 | 应用标签（用户可见） | `Read I.N.G`（`aapt2 dump badging`: `application: label='Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`strings.xml` 的 `app_name` / `title_activity_main` = `Read I.N.G`；`package_name` / `custom_url_scheme` 仍为 `com.readest.reader`） |
 | 权限 / Manifest | 仅 `INTERNET`（+ androidx 的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）、`usesCleartextTraffic=true`、`allowBackup=false` |
 | Capacitor 配置 / 插件 | `assets/capacitor.config.json`: `appId com.readest.reader`、`appName "Read I.N.G"`、`allowMixedContent true`、`adjustMarginsForEdgeToEdge "force"`、`server.androidScheme "https"`；`assets/capacitor.plugins.json` 含 App / Filesystem / Share 3 个插件 |
 | WebView 入口 | `https://localhost/` → `assets/public/index.html` |
-| 内置前端 | 最终 `dist/` 全部 **219** 个文件与 APK 内 `assets/public/**` 逐文件 SHA-256 **219/219 一致（0 缺失 / 0 不一致）**；`assets/public` 共 221 项（另有 Capacitor 自动生成的 0 字节 `cordova.js` / `cordova_plugins.js`）；`dist/index.html` SHA-256 `f68bae80f941c1c73a992c947fb4efb4a63f7092de3e21e54ab69428dbbc5ac3` |
-| zip 审计 | 共 **686** 个条目、解压总计 36.89 MB；无 `node_modules` / `src/` / `.map` / keystore / `.git` / `.env` / `local.properties` 等意外文件；最大条目 `classes.dex` 6.90 MB、两个离线 CJK 字体分片 6.26 MB / 4.49 MB、`index-*.js` 1.19 MB |
-| 资源校验 | `aapt2 dump resources` 确认 `drawable/splash`（26 个配置）与 `mipmap/ic_launcher{,_round,_foreground,_background}` 存在，`string/app_name` 与 `string/title_activity_main` = `Read I.N.G`；从 APK zip 直接读取 PNG 与改名后新资源逐像素比对 **50/50 一致**（26 splash + 24 mipmap），即全部启动图为 “Read I.N.G” 新字标、无旧品牌启动图残留 |
-| 最终 PWA 校验 | 最终 `dist/` 起 `npm.cmd run preview -- --host 127.0.0.1 --port 4183` → `node scripts/verify-pwa.mjs http://127.0.0.1:4183` → **39/39 通过**（manifest `Read I.N.G · 智能阅读` / short_name `Read I.N.G`、index title `Read I.N.G · 读懂每一页`、application-name/apple title、缓存名 `read-ing-shell-v1.0.0`、离线回退、原生壳不注册 SW 等）；校验后已停止 preview。完整记录见 `release/verify-apk.txt` |
+| 内置前端 | 最终 `dist/` 全部 **337** 个文件（`dist/assets` 329 + 顶层 8）与 APK 内 `assets/public/**` 逐文件 SHA-256 **337/337 一致（0 缺失 / 0 不一致）**；`assets/public` 共 339 项（另有 Capacitor 自动生成的 0 字节 `cordova.js` / `cordova_plugins.js`），无额外非 dist 文件；`dist/index.html` SHA-256 `17005b506a3cb3632676bc10287ee0fffb8528ea575eed77855b71be7766f859`；入口 JS `index-DBobU9rt.js`（1,303,062 字节，CEFR 版）与 CSS `index-CLOcXNkF.css`（591,675 字节） |
+| zip 审计 | 共 **804** 个条目、解压总计 42.49 MB；无 `node_modules` / `src/` / `.map` / keystore / `.git` / `.env` / `local.properties` 等意外文件；最大条目 `classes.dex` 6.90 MB、两个离线 CJK 字体分片 6.26 MB / 4.49 MB、`index-DBobU9rt.js` 1.24 MB |
+| 资源校验 | `aapt2 dump resources` 确认 `drawable/splash`（26 个配置）与 `mipmap/ic_launcher{,_round,_foreground,_background}`（含 anydpi-v26 adaptive icon XML）存在，`string/app_name` 与 `string/title_activity_main` = `Read I.N.G`；从 APK zip 直接读取 PNG 与当前新品牌资源逐像素比对 **50/50 一致**（26 splash + 24 mipmap） |
+| 最终 PWA 校验 | 最终 `dist/` 起 `npm.cmd run preview -- --host 127.0.0.1 --port 4183` → `node scripts/verify-pwa.mjs http://127.0.0.1:4183` → **39/39 通过**（manifest `Read I.N.G · 智能阅读` / short_name `Read I.N.G`、index title `Read I.N.G · 读懂每一页`、application-name/apple title、入口 JS/CSS `index-DBobU9rt.js` / `index-CLOcXNkF.css`、缓存名 `read-ing-shell-v1.0.0`、离线回退、原生壳不注册 SW 等）；校验后已停止 preview。完整记录见 `release/verify-apk.txt` |
 
-> **历史记录（Phase 1，旧包已删除）**：旧包 `Readest-Android-v1.0.0.apk`（31.02 MB，SHA-256 `a2c917…c1970`，`application-label:'Readest'`）已按要求移除，不再对应当前产物。
->
-> **本次最终构建包含的内容**：
-> - **改名**：`capacitor.config.ts` `appName: 'Read I.N.G'`、`strings.xml`、`public/manifest.webmanifest`、`index.html`、`public/sw.js`（缓存前缀 `read-ing-shell-*`，激活时清理旧 `readest-*`）、启动图字标（`resources/splash*.png` 与 `android/app/src/main/res/drawable*/splash.png`）、`src/lib/nativeExport.ts` 分享面板标题/默认文件名、`scripts/build-android.mjs`（`app: 'Read I.N.G'`、输出 `Read-ING-Android-v1.0.0.apk`）、`scripts/verify-pwa.mjs`、`scripts/mock-ai-server.mjs` 用户可见文案。
-> - **Phase 1.5 原生能力**：`@capacitor/filesystem ^7.1.9` / `@capacitor/share ^7.0.4`（`cap sync android` 注册 App / Filesystem / Share 3 个插件）、`src/lib/nativeExport.ts`、`src/lib/nativeShell.ts`（`src/main.tsx` 调用 `initNativeShell()`，按 `backButton` 事件处理弹层 Esc / 根路由退出 / 子路由回退）、`MainActivity.java` 音量键翻页拦截（`dispatchKeyEvent` 仅阅读器路由生效，需 ReaderPage 按 `readest:volume-key` 契约监听；已编译通过、未实机验证）。
-> - **已知限制**：UI 侧是否已接入 `saveBlobForUser` 以最终代码为准；真机表现（音量键翻页、返回键、系统分享导出、edge-to-edge、新启动图）本机无设备未实测。
-> - **构建小插曲**：首次 `assembleRelease` 时本机 Gradle daemon JVM 在 GC 线程崩溃（`EXCEPTION_ACCESS_VIOLATION` in `jvm.dll`，非代码/资源问题），清理崩溃日志后原样重试成功；`release/build-android.log` 为成功运行的完整日志。详见 7.1 / 7.2 / 7.3。
+**v1.0.1 变化说明**：本版为 **CEFR 改造 + 单词透镜最终构建**——英语水平改为 CEFR 六级（A1/A2/B1/B2/C1/C2），并包含离线字体分片扩充（324 个 woff2）；这些均属于 Web 层资源与逻辑更新（入口 JS 由上一版 v1.0.1 的 `index-Boi9cWxu.js` 更新为 `index-DBobU9rt.js`，CSS 更新为 `index-CLOcXNkF.css`，APK 的 Java/Kotlin、插件、资源、签名未变），不需要任何 Android 原生层改动；原生层能力全部保留并打入本 APK——音量键翻页（`MainActivity.dispatchKeyEvent` + `readest:volume-key`）、返回键（`nativeShell` 的 `backButton` → 叠层派发 Esc / 根路由退出 / 子路由回退）、原生导出（`saveBlobForUser` 走 Filesystem Cache + Share，经 `ui-utils.downloadBlob` 接入）以及 App / Filesystem / Share 3 个 Capacitor 插件。真机表现（音量键、返回键、系统分享、edge-to-edge、新启动图）本机无设备未实测。
 
-### 1.1 如何校验 APK（最终重建后）
+**历史版本（保留未删除）**：
+- **v1.0.0（2026-12-28 最终交付）**：`release/Read-ING-Android-v1.0.0.apk`（32,634,454 字节 / 31.12 MB，SHA-256 `b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c`，`com.readest.reader` / `versionName 1.0.0` / `versionCode 1`，219 个 dist 文件一致，zip 686 条目；构建日志 `release/build-android.log`、`release/Read-ING-Android-v1.0.0.apk.sha256`）。其首次 `assembleRelease` 曾因本机 Gradle daemon JVM 崩溃（`EXCEPTION_ACCESS_VIOLATION` in `jvm.dll`）失败，重试后成功。
+- **Phase 1 早期旧包（已删除）**：`Readest-Android-v1.0.0.apk`（31.02 MB，`application-label:'Readest'`）已按要求移除，不再保留。
+
+### 1.1 如何校验 APK（v1.0.1）
 
 ```powershell
-# 包名 / 版本 / 应用名 / 入口 Activity / 权限（预期 package com.readest.reader、versionName 1.0.0、application-label 'Read I.N.G'）
-& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\aapt2.exe" dump badging release\Read-ING-Android-v1.0.0.apk
+# 包名 / 版本 / 应用名 / 入口 Activity / 权限（预期 package com.readest.reader、versionCode 2、versionName 1.0.1、application-label 'Read I.N.G'）
+& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\aapt2.exe" dump badging release\Read-ING-Android-v1.0.1.apk
 
 # 签名校验
 $env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
-& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs release\Read-ING-Android-v1.0.0.apk
+& "C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs release\Read-ING-Android-v1.0.1.apk
 
 # 文件哈希
-Get-FileHash release\Read-ING-Android-v1.0.0.apk -Algorithm SHA256
+Get-FileHash release\Read-ING-Android-v1.0.1.apk -Algorithm SHA256
 ```
 
-重建后需重点核对：`package: name='com.readest.reader' versionCode='1' versionName='1.0.0'`、`application-label:'Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`apksigner` 输出 `Verifies`、v1/v2 `true`；Manifest 中 `usesCleartextTraffic=true`、`allowBackup=false`；zip 内无 `node_modules`、`src/`、`.map`、keystore、`.git` 等意外文件；`assets/capacitor.config.json` 的 `appName` 为 `Read I.N.G`、`appId` 为 `com.readest.reader`；`assets/capacitor.plugins.json` 列出 App / Filesystem / Share 三个插件；`assets/public/**` 与最终 `dist/` 逐文件 SHA-256 一致；启动图与 launcher 图标为新字标版本。
+上述项目已在本次 v1.0.1 最终构建中全部核对通过：`package: name='com.readest.reader' versionCode='2' versionName='1.0.1'`、`application-label:'Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`apksigner` 输出 `Verifies`、v1/v2 `true`；Manifest 中 `usesCleartextTraffic=true`、`allowBackup=false`；zip 内无 `node_modules`、`src/`、`.map`、keystore、`.git` 等意外文件；`assets/capacitor.config.json` 的 `appName` 为 `Read I.N.G`、`appId` 为 `com.readest.reader`；`assets/capacitor.plugins.json` 列出 App / Filesystem / Share 三个插件；`assets/public/**` 与最终 `dist/` 337/337 逐文件 SHA-256 一致；启动图与 launcher 图标为 `Read I.N.G` 新字标版本。
 
 ---
 
@@ -139,7 +137,7 @@ npm.cmd run android:sync     # 之后重新同步并构建
 ## 4. 安装
 
 ```powershell
-adb install -r release\Read-ING-Android-v1.0.0.apk
+adb install -r release\Read-ING-Android-v1.0.1.apk   # v1.0.0 历史包为 release\Read-ING-Android-v1.0.0.apk（versionCode 1 可覆盖升级到 versionCode 2）
 ```
 
 - 需要 Android 6.0（API 23）及以上；首次安装需在手机上允许“安装未知来源应用”。
@@ -304,7 +302,7 @@ window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction
 - 编译验证（不依赖 `npm run build` / `tsc`，直接编译 Android Java）：
   - 命令：`gradle.bat compileDebugJavaWithJavac --no-daemon`（`JAVA_HOME`/`ANDROID_HOME` 按第 2 节设置）→ **`BUILD SUCCESSFUL in 19s`（75 actionable tasks）**，日志见 `release/compile-debug-java.log`。
   - `javap -p -classpath android/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes com.readest.reader.MainActivity` 确认存在 `public boolean dispatchKeyEvent(android.view.KeyEvent)`；字节码中确认调用 `getBridge()`、`WebView.getUrl()`、`String.contains()`、`getAction()`、`getRepeatCount()`、`WebView.evaluateJavascript()`，并在未命中时回退 `BridgeActivity.dispatchKeyEvent`；类常量池包含 `#/read/` 与两条 `CustomEvent('readest:volume-key',{detail:{direction:'next'|'prev'}})` 脚本字符串。
-- 未覆盖/风险：**未实机验证**；部分厂商 ROM 的音量键组合（如音量键+电源键截屏）或外接键盘/蓝牙音量键事件序列可能不同；在阅读器内若用户确实想调媒体音量，需要先离开阅读器（或后续改为长按/双击等更复杂手势）。最终 `release/Read-ING-Android-v1.0.0.apk` 已包含本拦截逻辑（`MainActivity` 已编入 `classes.dex`，见 `release/build-android.log`）；因本机无真机/模拟器，硬件按键行为仍**未实机验证**。
+- 未覆盖/风险：**未实机验证**；部分厂商 ROM 的音量键组合（如音量键+电源键截屏）或外接键盘/蓝牙音量键事件序列可能不同；在阅读器内若用户确实想调媒体音量，需要先离开阅读器（或后续改为长按/双击等更复杂手势）。`release/Read-ING-Android-v1.0.1.apk`（以及历史版本 `Read-ING-Android-v1.0.0.apk`）均已包含本拦截逻辑（`MainActivity` 编入 `classes.dex`，v1.0.1 构建日志见 `release/build-android-v1.0.1.log`）；因本机无真机/模拟器，硬件按键行为仍**未实机验证**。
 
 ---
 
@@ -318,4 +316,4 @@ window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction
 6. **字体体积**：离线中文字体分片使 APK 约 31 MB（`noto-serif-sc-extra` 6.26 MB、`noto-sans-sc-extra` 4.49 MB 最大）；SW 仅在运行时按需缓存实际用到的字体分片，不预缓存全部字体。
 7. **WebView 与浏览器差异**：无地址栏/安装提示/浏览器下载管理器；导出改由 `saveBlobForUser` 走系统分享面板（接入后生效）；`target="_blank"` 外链、`mailto:` 等未做原生适配（当前应用内无此类入口）；`webContentsDebuggingEnabled: false` 为发布安全默认，需要 `chrome://inspect` 调试时可在 `capacitor.config.ts` 临时改为 `true` 重新构建。
 8. **PWA 仅在生产构建注册 SW**：`npm run dev`（Vite 开发服务器）不注册；`vite preview` 与静态托管注册。`index.html` 内联的注册脚本会被 Vite 提升进入口 bundle，已实测生产 bundle 中包含注册逻辑且原生环境跳过。
-9. **最终交付构建（2026-12-28）**：QA 验收通过后已执行 `npm.cmd run android:apk`，`npm run build`（tsc + vite build）通过并重新生成 `dist/`，随后 `cap sync android` 与 `assembleRelease` 成功（`BUILD SUCCESSFUL in 51s`），产出 `release/Read-ING-Android-v1.0.0.apk`（32,634,454 字节，SHA-256 `b7149f14…b415c`）及 `release/verify-apk.txt`。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。
+9. **最终交付构建**：v1.0.0 于 2026-12-28 完成（`release/Read-ING-Android-v1.0.0.apk`，32,634,454 字节，SHA-256 `b7149f14…b415c`，历史产物保留）；**v1.0.1（CEFR 最终构建，构建时间 2026-12-28T23:29:29.360Z）完成**：`npm.cmd run android:apk`（web build 14.9s → cap sync 2.1s → `BUILD SUCCESSFUL in 40s`）产出 `release/Read-ING-Android-v1.0.1.apk`（38,400,346 字节 / 36.62 MB，SHA-256 `07ada232…8d9e2`，`versionCode 2` / `versionName 1.0.1`），包含 CEFR 六级与单词透镜最终前端；`assets/public` 与最终 `dist/` 337/337 一致，PWA 39/39，完整校验记录见 `release/verify-apk.txt`。此前非 CEFR 的旧 v1.0.1（SHA-256 `140bfe63…`）已被本次构建覆盖。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。

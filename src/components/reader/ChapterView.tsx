@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import clsx from 'clsx';
 import {
   ArrowRight,
@@ -10,9 +10,11 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { Annotation, Block, Book, Chapter } from '../../types';
+import type { Annotation, Block, Book, Chapter, EnglishLevel } from '../../types';
 import { estimateReadingMinutes, formatCompactNumber } from '../../lib/words';
 import TranslationBlock from './TranslationBlock';
+import { annotateEnglishHtml, findWordLensRuby } from './wordLensDom';
+import type { WordLensAnchor } from './WordLensPopover';
 import { chapterEyebrow, isTranslatableBlock, wordUnit } from './utils';
 
 export interface ChapterViewProps {
@@ -20,6 +22,7 @@ export interface ChapterViewProps {
   chapter: Chapter;
   chapterIndex: number;
   showTranslations: boolean;
+  disableDropCap?: boolean;
   targetLanguage: string;
   modelName: string;
   translations: Record<number, string>;
@@ -28,6 +31,9 @@ export interface ChapterViewProps {
   errors: Record<number, string>;
   highlights: Map<number, Annotation>;
   notes: Map<number, Annotation>;
+  wordLensEnabled?: boolean;
+  wordLensLevel?: EnglishLevel;
+  onWordLensToggle?: (word: string, anchor: WordLensAnchor) => void;
   hasNextChapter: boolean;
   nextChapterTitle?: string;
   onNextChapter: () => void;
@@ -41,6 +47,9 @@ export interface ChapterViewProps {
 
 interface BlockViewProps {
   block: Block;
+  lang: string;
+  wordLensEnabled: boolean;
+  wordLensLevel: EnglishLevel;
   dropCap: boolean;
   showTranslations: boolean;
   targetLanguage: string;
@@ -61,6 +70,9 @@ interface BlockViewProps {
 
 const BlockView = memo(function BlockView({
   block,
+  lang,
+  wordLensEnabled,
+  wordLensLevel,
   dropCap,
   showTranslations,
   targetLanguage,
@@ -150,6 +162,14 @@ const BlockView = memo(function BlockView({
     dropCap && 'reader-dropcap',
   );
 
+  const renderedHtml = useMemo(
+    () =>
+      wordLensEnabled && block.type !== 'code'
+        ? annotateEnglishHtml(block.html, wordLensLevel, true)
+        : block.html,
+    [block.id, block.html, block.type, wordLensEnabled, wordLensLevel],
+  );
+
   const translateLabel = isLoading
     ? '正在翻译本段'
     : error
@@ -166,7 +186,7 @@ const BlockView = memo(function BlockView({
         data-block-id={block.id}
         data-block-type={block.type}
       >
-        <div className={proseClass} dangerouslySetInnerHTML={{ __html: block.html }} />
+        <div className={proseClass} lang={lang} dangerouslySetInnerHTML={{ __html: renderedHtml }} />
 
         {hasText ? (
           <div className="reader-actions" role="group" aria-label="段落操作">
@@ -316,6 +336,7 @@ export default function ChapterView({
   chapter,
   chapterIndex,
   showTranslations,
+  disableDropCap = false,
   targetLanguage,
   modelName,
   translations,
@@ -324,6 +345,9 @@ export default function ChapterView({
   errors,
   highlights,
   notes,
+  wordLensEnabled = false,
+  wordLensLevel = 'b1',
+  onWordLensToggle,
   hasNextChapter,
   nextChapterTitle,
   onNextChapter,
@@ -342,9 +366,45 @@ export default function ChapterView({
 
   const unit = wordUnit(book.language);
   const minutes = estimateReadingMinutes(chapter.wordCount);
+  const proseLang = book.language === 'en' ? 'en' : 'zh-CN';
+
+  const activateLens = (ruby: HTMLElement): boolean => {
+    if (!onWordLensToggle) return false;
+    const word = ruby.getAttribute('data-word');
+    if (!word) return false;
+    const rect = ruby.getBoundingClientRect();
+    onWordLensToggle(word, {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      width: rect.width,
+      height: rect.height,
+    });
+    return true;
+  };
+
+  const handleBlocksClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!wordLensEnabled) return;
+    const ruby = findWordLensRuby(event.target);
+    if (ruby && activateLens(ruby)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const handleBlocksKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!wordLensEnabled) return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const ruby = findWordLensRuby(event.target);
+    if (ruby && activateLens(ruby)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
 
   return (
-    <article className="reader-chapter" data-chapter-index={chapterIndex}>
+    <article className="reader-chapter" lang={proseLang} data-chapter-index={chapterIndex}>
       <header className="reader-chapter-head">
         <p className="reader-eyebrow">{chapterEyebrow(chapterIndex, book.language)}</p>
         <h1 className="reader-chapter-title">{chapter.title}</h1>
@@ -364,12 +424,15 @@ export default function ChapterView({
         </div>
       </header>
 
-      <div className="reader-blocks">
+      <div className="reader-blocks" onClick={handleBlocksClick} onKeyDown={handleBlocksKeyDown}>
         {chapter.blocks.map((block) => (
           <BlockView
             key={block.id}
             block={block}
-            dropCap={dropCapBlockId === block.id}
+            lang={proseLang}
+            wordLensEnabled={wordLensEnabled}
+            wordLensLevel={wordLensLevel}
+            dropCap={!disableDropCap && dropCapBlockId === block.id}
             showTranslations={showTranslations}
             targetLanguage={targetLanguage}
             modelName={modelName}

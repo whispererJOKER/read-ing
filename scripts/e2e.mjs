@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G · 浏览器端到端验收脚本（playwright-core + 系统 Edge，headless）
+ * Read I.N.G v1.0.1 · 浏览器端到端验收脚本（playwright-core + 系统 Edge，headless）
+ * 说明：v1.0.1 起阅读器底部计时 HUD / 暂停按钮 / p 快捷键已移除；计时、字数、速度、自动暂停全部从 IndexedDB 的 sessions & progress 读取验证。
  *
  * 前置：npm.cmd run build（dist/ 已是最新生产构建）。脚本会自行启动：
  *   - vite preview（默认 127.0.0.1:4173，若占用则尝试 4183；--strictPort）
@@ -478,24 +479,93 @@ async function pollDB(page, predicate, { timeout = 9000, interval = 220, label =
   );
 }
 
-async function getHud(page) {
-  return page.evaluate(() => {
-    const hud = document.querySelector('[data-reading-hud]');
-    if (!hud) return null;
-    const toggle = hud.querySelector('[data-hud-toggle]');
-    const speedTitle = hud.querySelector('.reader-hud-metric--speed')?.getAttribute('title') || '';
-    const m = /本次新读完\s+(\d+)\s+字词/.exec(speedTitle);
+// v1.0.1：阅读器底部计时 HUD（含暂停按钮）已移除；计时 / 字数 / 速度 / 自动暂停一律从 IndexedDB 的 sessions & progress 读取验证
+function sessionWpm(s) {
+  if (!s || !(s.activeMs >= 1000) || !(s.wordsRead > 0)) return 0;
+  return s.wordsRead / (s.activeMs / 60000);
+}
+
+async function getBookState(page, bookId) {
+  const db = await readDB(page);
+  const progress = db.progress.find((p) => p.bookId === bookId) || null;
+  const sessions = db.sessions.filter((s) => s.bookId === bookId).sort((a, b) => b.startedAt - a.startedAt);
+  return { progress, sessions, latest: sessions[0] || null, db };
+}
+
+async function waitBookState(page, bookId, predicate, { timeout = 12000, interval = 280, label = 'db-state' } = {}) {
+  return waitFor(async () => {
+    const st = await getBookState(page, bookId);
+    return predicate(st) ? st : false;
+  }, { timeout, interval, label });
+}
+
+// 阅读器界面检查：无 HUD 节点 / 无底部固定计时或暂停控件 / 底部可视区域无遮挡按钮
+function inspectReaderChrome() {
+  const root = document.querySelector('[data-reader-root]');
+  if (!root) return { ok: false, reason: 'no reader root' };
+  const vh = window.innerHeight;
+  const vw = window.innerWidth;
+  const hudSel = '.reading-hud, [data-reading-hud], .reader-hud, .reader-hud-wrap, [data-hud-toggle], [data-hud-clock], [data-hud-speed], [data-hud-auto-note], .reader-hud-status-text';
+  const hudNodes = Array.from(root.querySelectorAll(hudSel)).map((el) => `${el.tagName}.${String(el.className).slice(0, 30)}`);
+  const fixedBottom = Array.from(root.querySelectorAll('*'))
+    .filter((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky') return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) return false;
+      return r.bottom > vh - 170 && r.top > vh * 0.5;
+    })
+    .map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`);
+  const pauseBtns = Array.from(root.querySelectorAll('button, [role="button"]'))
+    .filter((b) => /暂停|继续计时|暂停计时/.test(`${b.getAttribute('aria-label') || ''} ${b.textContent || ''}`))
+    .map((b) => b.getAttribute('aria-label') || (b.textContent || '').trim().slice(0, 20));
+  // 只检查正文滚动容器之外的界面文本（工具栏 / 可能残留的底部控件），避免误伤正文里的「阅读」等词
+  const chromeText = Array.from(root.children)
+    .filter((el) => !el.matches('[data-reader-scroll]'))
+    .map((el) => el.innerText || '')
+    .join(' ');
+  const hudTexts = ['阅读中', '已暂停', '自动暂停计时', '暂停计时', '继续计时', '本次阅读', '字/分钟', '词/分钟'].filter((t) => chromeText.includes(t));
+  const points = [
+    [Math.round(vw / 2), vh - 36],
+    [Math.round(vw / 2), vh - 10],
+    [Math.round(vw * 0.2), vh - 28],
+    [Math.round(vw * 0.8), vh - 28],
+  ];
+  const bottomHits = points.map(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    // 正文滚动容器内的内容（如带 role=button 的 ruby.word-lens 单词透镜、链接）属于正文，不算底部遮挡控件；只把正文之外的按钮/固定控件视为遮挡
+    const inMain = !!el?.closest('[data-reader-scroll]');
+    const hitControl = !!el?.closest('button, a, [role="button"], [data-reading-hud], .reader-hud, .reader-hud-wrap');
     return {
-      status: (hud.querySelector('.reader-hud-status-text')?.textContent || '').trim(),
-      clock: (hud.querySelector('[data-hud-clock]')?.textContent || '').trim(),
-      speed: (hud.querySelector('[data-hud-speed]')?.textContent || '').trim(),
-      paused: toggle?.getAttribute('aria-pressed') === 'true',
-      toggleLabel: toggle?.getAttribute('aria-label') || '',
-      note: (document.querySelector('[data-hud-auto-note]')?.textContent || '').trim(),
-      sessionWords: m ? Number(m[1]) : null,
-      speedTitle,
+      x,
+      y,
+      tag: el?.tagName || '',
+      cls: String(el?.className || '').slice(0, 48),
+      inButton: hitControl && !inMain,
+      inMain,
     };
   });
+  const toolbar = root.querySelector('[data-reader-toolbar]')?.getBoundingClientRect();
+  return {
+    hudNodes,
+    fixedBottom,
+    pauseBtns,
+    hudTexts,
+    bottomHits,
+    toolbarTop: toolbar ? Math.round(toolbar.top) : null,
+    toolbarBottom: toolbar ? Math.round(toolbar.bottom) : null,
+    vh,
+    vw,
+  };
+}
+
+function chromeOk(c) {
+  return !!c && c.hudNodes.length === 0 && c.fixedBottom.length === 0 && c.pauseBtns.length === 0 && c.hudTexts.length === 0 && c.bottomHits.every((h) => !h.inButton && h.inMain);
+}
+function chromeBrief(c) {
+  if (!c) return 'null';
+  return JSON.stringify({ hudNodes: c.hudNodes, fixedBottom: c.fixedBottom, pauseBtns: c.pauseBtns, hudTexts: c.hudTexts, bottomHits: c.bottomHits.map((h) => `${h.tag}${h.inButton ? '!btn' : ''}${h.inMain ? '' : '!main'}`) });
 }
 
 async function getScroll(page) {
@@ -513,6 +583,46 @@ async function getScroll(page) {
     };
   });
 }
+
+// 设置 range 滑块（React 受控组件需用原生 setter + input/change 事件触发 onChange）
+async function setRangeValue(page, selector, value) {
+  await page.locator(selector).evaluate((el, v) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, String(v));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+}
+
+// 把目标段落滚动到视口中上部（instant，避免被吸顶工具栏遮挡操作按钮），等滚动稳定后 hover 正文并点击段落操作按钮
+async function hoverParagraphAction(page, blockId, action) {
+  await page.evaluate((id) => {
+    const el = document.querySelector(`[data-source-block][data-block-id="${id}"]`);
+    const sc = document.querySelector('[data-reader-scroll]');
+    if (!el || !sc) return;
+    const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+    const r = el.getBoundingClientRect();
+    const targetTop = tb + Math.max(84, Math.min(320, (sc.clientHeight - tb) * 0.36));
+    sc.scrollTo({ top: Math.max(0, sc.scrollTop + (r.top - targetTop)), behavior: 'auto' });
+  }, blockId);
+  await sleep(600);
+  const src = page.locator(`.reader-source[data-block-id="${blockId}"]`);
+  await src.locator('.reader-prose').first().hover();
+  await sleep(450);
+  // action 为空时只把段落滚到安全位置并 hover（由调用方自行点击按钮，例如在 withIntentional 中）
+  if (action) await src.locator(`[data-action="${action}"]`).click();
+}
+
+const FONT_EXPECT = {
+  serif: 'Noto Serif',
+  sans: 'Noto Sans',
+  kai: 'LXGW WenKai',
+  system: 'system-ui',
+  lora: 'Lora',
+  inter: 'Inter',
+  instrument: 'Instrument Serif',
+  mono: 'JetBrains Mono',
+};
 
 async function getToasts(page) {
   return page.evaluate(() =>
@@ -652,7 +762,7 @@ async function runDesktop(ctx, page, env) {
       themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
     }));
     data.brand = brand;
-    recordCheck(entry, '品牌为 Read I.N.G（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G') && !/Readest/.test(bodyText), JSON.stringify(brand));
+    recordCheck(entry, '品牌为 Read I.N.G v1.0.1（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.0.1') && !/Readest/.test(bodyText), JSON.stringify(brand));
     const heroText = (await page.locator('.hero').innerText()).replace(/\s+/g, ' ');
     recordCheck(entry, '无进度时 Hero 显示「开始阅读」而非虚假进度', heroText.includes('开始阅读') && heroText.includes('开始阅读'.length ? '翻开第一页' : ''), heroText.slice(0, 120));
 
@@ -953,31 +1063,124 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   // B5 阅读器与排版（主题/字体/字号/行距/版心）+ 目录 + 持久化
   // -------------------------------------------------------------------------
-  await runStep('B5', '打开《慢读的艺术》：目录切章、Aa 抽屉主题/字体/字号/行距/版心，刷新后持久化', async (entry) => {
-    await openBookFromLibrary(page, '慢读的艺术');
+  await runStep('B5', '书架封面点击进入阅读器（回归）+ 阅读器无底部计时 HUD + 首章排版 + 目录切章、Aa 抽屉主题/字体/字号/行距/版心，刷新后持久化', async (entry) => {
+    // ---- 书架封面点击回归（v1.0.1 修复：hover 后 overlay 不再拦截 pointer-events，点击封面中心应进入阅读页）----
+    const slowCard = page.locator('article.book-card').filter({ has: page.locator('.book-card-title a', { hasText: '慢读的艺术' }) }).first();
+    await slowCard.scrollIntoViewIfNeeded();
+    await sleep(600);
+    const shelfInfo = await slowCard.evaluate((card) => {
+      const cover = card.querySelector('.book-card-cover');
+      const link = card.querySelector('.book-card-cover-link');
+      const r = cover.getBoundingClientRect();
+      return {
+        title: (card.querySelector('.book-card-title')?.textContent || '').trim(),
+        author: (card.querySelector('.book-card-author')?.textContent || '').trim(),
+        cover: { x: r.x, y: r.y, w: r.width, h: r.height },
+        coverLinkLabel: link?.getAttribute('aria-label') || '',
+        badge: (card.querySelector('.book-format-badge')?.textContent || '').trim(),
+      };
+    });
+    recordCheck(entry, '书架卡片：封面、书名、作者与格式角标正常显示', shelfInfo.title === '慢读的艺术' && shelfInfo.author.length > 0 && shelfInfo.cover.w > 90 && shelfInfo.cover.h > 130 && shelfInfo.badge === '示例', JSON.stringify({ title: shelfInfo.title, author: shelfInfo.author, cover: `${Math.round(shelfInfo.cover.w)}x${Math.round(shelfInfo.cover.h)}`, badge: shelfInfo.badge }));
+
+    // 悬停卡片：overlay 淡入但不拦截指针；「开始/继续阅读」按钮与删除按钮自身可点
+    const cx = Math.round(shelfInfo.cover.x + shelfInfo.cover.w / 2);
+    const cy = Math.round(shelfInfo.cover.y + shelfInfo.cover.h * 0.38);
+    await page.mouse.move(cx, cy);
+    await sleep(500);
+    const overlayState = await slowCard.evaluate((card) => {
+      const ov = card.querySelector('.book-card-overlay');
+      const read = card.querySelector('.book-card-read');
+      const del = card.querySelector('.book-card-del');
+      const cs = (el) => getComputedStyle(el);
+      const rr = read.getBoundingClientRect();
+      const dr = del.getBoundingClientRect();
+      return {
+        ovOpacity: Number(cs(ov).opacity).toFixed(2),
+        ovPointer: cs(ov).pointerEvents,
+        readPointer: cs(read).pointerEvents,
+        readBox: `${Math.round(rr.width)}x${Math.round(rr.height)}`,
+        readText: (read.textContent || '').trim(),
+        delPointer: cs(del).pointerEvents,
+        delBox: `${Math.round(dr.width)}x${Math.round(dr.height)}`,
+      };
+    });
+    recordCheck(entry, 'hover 书卡：overlay 淡入但不拦截指针，阅读按钮与删除按钮自身可点', parseFloat(overlayState.ovOpacity) > 0.9 && overlayState.ovPointer === 'none' && overlayState.readPointer === 'auto' && overlayState.delPointer === 'auto' && overlayState.readText.length > 0 && parseFloat(overlayState.readBox) > 40 && parseFloat(overlayState.delBox) > 20, JSON.stringify(overlayState));
+    // 鼠标位于封面中心（非按钮、非角标）时记录命中元素，再真实点击该点
+    const hit = await page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x, y);
+      return { tag: el?.tagName || '', cls: String(el?.className || '').slice(0, 50), inOverlay: !!el?.closest('.book-card-overlay'), inActionBtn: !!el?.closest('.book-card-read, .book-card-del, .book-format-badge'), linkLabel: el?.closest('a')?.getAttribute('aria-label') || '' };
+    }, [cx, cy]);
+    const overlayRectInfo = await slowCard.evaluate((card, [x, y]) => {
+      const read = card.querySelector('.book-card-read').getBoundingClientRect();
+      const del = card.querySelector('.book-card-del').getBoundingClientRect();
+      const badge = card.querySelector('.book-format-badge').getBoundingClientRect();
+      const inRect = (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      return { hitsRead: inRect(read), hitsDel: inRect(del), hitsBadge: inRect(badge) };
+    }, [cx, cy]);
+    recordCheck(entry, '点击点位于封面中心区域并命中封面链接（避开「阅读」按钮 / 删除按钮 / 格式角标 / overlay）', hit.linkLabel === '阅读《慢读的艺术》' && !hit.inOverlay && !hit.inActionBtn && !overlayRectInfo.hitsRead && !overlayRectInfo.hitsDel && !overlayRectInfo.hitsBadge, JSON.stringify({ hit, overlayRectInfo }));
+    await page.mouse.click(cx, cy);
+    await page.waitForFunction(() => location.hash.startsWith('#/read/sample-slow-reading'), null, { timeout: 8000 });
+    await waitReaderReady(page);
+    const hashAfterCoverClick = await page.evaluate(() => location.hash);
+    const h1 = (await page.locator('.reader-chapter-title').innerText()).trim();
+    recordCheck(entry, '鼠标点击封面中心 → 进入 #/read/sample-slow-reading 且正文加载', hashAfterCoverClick === '#/read/sample-slow-reading' && h1.length > 0 && (await page.locator('[data-source-block]').count()) > 3, `hash=${hashAfterCoverClick} h1=${h1} blocks=${await page.locator('[data-source-block]').count()}`);
+
+    // ---- v1.0.1：阅读器底部计时 HUD 已整体移除（无计时条 / 暂停按钮 / 任何底部固定悬浮控件）----
+    const noHudChrome = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, '阅读器无 .reading-hud / [data-reading-hud] / 暂停按钮 / 底部固定计时控件，底部可视区域无遮挡', chromeOk(noHudChrome), chromeBrief(noHudChrome));
+    data.noHud = { desktop: noHudChrome };
+
     const db0 = await readDB(page);
     const slowBook = db0.books.find((b) => b.id === 'sample-slow-reading');
     data.booksMeta = { slow: { title: slowBook.title, chapters: slowBook.chapters.map((c) => ({ title: c.title, words: c.wordCount, blocks: c.blocks.length })), totalWords: slowBook.totalWords } };
-    const h1 = (await page.locator('.reader-chapter-title').innerText()).trim();
     recordCheck(entry, '首章标题正确并显示「第 1 章」眉题', h1 === slowBook.chapters[0].title && (await page.locator('.reader-eyebrow').innerText()).includes('第 1 章'), h1);
-    const initial = await page.evaluate(() => {
-      const root = document.querySelector('[data-reader-root]');
-      const prose = document.querySelector('.reader-prose');
-      const cs = getComputedStyle(prose);
-      const col = document.querySelector('.reader-column');
-      return {
-        theme: root.getAttribute('data-reader-theme'),
-        fontSize: cs.fontSize,
-        lineHeight: cs.lineHeight,
-        fontFamily: cs.fontFamily,
-        colMax: getComputedStyle(col).maxWidth,
-        colVar: root.style.getPropertyValue('--reader-content-width'),
-        paras: document.querySelectorAll('[data-source-block][data-block-type="paragraph"]').length,
-        textLen: (document.querySelector('.reader-blocks')?.textContent || '').length,
-        firstParaLen: (document.querySelector('.reader-prose')?.textContent || '').length,
-      };
-    });
-    recordCheck(entry, '默认纸感主题、衬线 19px、行距 1.9、版心 720px、正文排版正常', initial.theme === 'paper' && initial.fontSize === '19px' && Math.abs(parseFloat(initial.lineHeight) / 19 - 1.9) < 0.03 && /Noto Serif/.test(initial.fontFamily) && initial.colMax === '784px' && initial.colVar.trim() === '720px' && initial.paras === slowBook.chapters[0].blocks.length && initial.firstParaLen > 80 && initial.textLen > 800, JSON.stringify(initial));
+    // 读取当前正文计算样式（主题 / 字体 / 字号 / 字重 / 行距 / 字间距 / 段间距 / 缩进 / 对齐 / 版心）
+    const readTypo = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('[data-reader-root]');
+        const prose = document.querySelector('.reader-prose');
+        const cs = getComputedStyle(prose);
+        const blocks = document.querySelector('.reader-blocks');
+        const col = document.querySelector('.reader-column');
+        return {
+          theme: root.getAttribute('data-reader-theme'),
+          fontAttr: root.getAttribute('data-reader-font'),
+          alignAttr: root.getAttribute('data-reader-align'),
+          indentAttr: root.getAttribute('data-reader-indent'),
+          langAttr: root.getAttribute('data-reader-lang'),
+          fontSize: cs.fontSize,
+          fontWeight: cs.fontWeight,
+          lineHeight: cs.lineHeight,
+          lhRatio: parseFloat(cs.lineHeight) / parseFloat(cs.fontSize),
+          letterSpacing: cs.letterSpacing,
+          textAlign: cs.textAlign,
+          textIndent: cs.textIndent,
+          fontFamily: cs.fontFamily,
+          rowGap: getComputedStyle(blocks).rowGap,
+          colMax: getComputedStyle(col).maxWidth,
+          colVar: root.style.getPropertyValue('--reader-content-width').trim(),
+          paras: document.querySelectorAll('[data-source-block][data-block-type="paragraph"]').length,
+          textLen: (blocks?.textContent || '').length,
+          firstParaLen: (prose?.textContent || '').length,
+          drawerOpen: !!document.querySelector('[data-appearance-drawer]'),
+        };
+      });
+    const near = (a, b, tol) => Math.abs(parseFloat(a) - b) <= tol;
+    const isZeroSpacing = (s) => s === 'normal' || near(s, 0, 0.01);
+    const initial = await readTypo();
+    recordCheck(
+      entry,
+      '默认排版：纸感 / serif / 19px / 行距 1.9 / 字重 400 / 字间距 0 / 段间距 1.25 / 首行缩进关 / 两端对齐 / 版心 720px',
+      initial.theme === 'paper' && initial.fontAttr === 'serif' && initial.fontSize === '19px' && Math.abs(initial.lhRatio - 1.9) < 0.03 && /Noto Serif/.test(initial.fontFamily) && initial.fontWeight === '400' && isZeroSpacing(initial.letterSpacing) && near(initial.rowGap, 19 * 1.25, 0.35) && initial.textAlign === 'justify' && initial.alignAttr === 'justify' && initial.indentAttr === 'off' && near(initial.textIndent, 0, 0.2) && initial.colMax === '784px' && initial.colVar === '720px' && initial.paras === slowBook.chapters[0].blocks.length && initial.firstParaLen > 80 && initial.textLen > 800,
+      JSON.stringify(initial),
+    );
+    // 中文书：正文 lang="zh-CN"（英文书 lang="en" 在 C 段验证），无 hyphens auto 规则
+    const zhLang = await page.evaluate(() => ({
+      rootLang: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-lang'),
+      proseLang: document.querySelector('.reader-prose')?.getAttribute('lang'),
+      chapterLang: document.querySelector('.reader-chapter')?.getAttribute('lang'),
+    }));
+    recordCheck(entry, '中文书：data-reader-lang="zh"、正文容器 lang="zh-CN"', zhLang.rootLang === 'zh' && zhLang.proseLang === 'zh-CN' && zhLang.chapterLang === 'zh-CN', JSON.stringify(zhLang));
 
     // 目录切章
     await page.locator('[data-toolbar-action="toc"]').click();
@@ -1008,6 +1211,24 @@ async function runDesktop(ctx, page, env) {
     await sleep(700);
     const dark = await readRootBg();
     recordCheck(entry, '主题切换为夜间 dark（#15171A）', dark.attr === 'dark' && dark.bg === 'rgb(21, 23, 26)', JSON.stringify(dark));
+    // —— 8 个字体选项（v1.0.1 扩展）——
+    const fontOpts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-appearance-drawer] [data-font-option]')).map((b) => ({
+        id: b.getAttribute('data-font-option'),
+        checked: b.getAttribute('aria-checked'),
+        text: (b.querySelector('.reader-font-name')?.textContent || b.textContent || '').replace(/\s+/g, ' ').trim(),
+        label: b.getAttribute('aria-label') || '',
+      })),
+    );
+    const fontIds = fontOpts.map((f) => f.id);
+    const fontNames = fontOpts.map((f) => f.text);
+    recordCheck(
+      entry,
+      'Aa 字体选项共 8 个：思源宋体 / 思源黑体 / 霞鹜文楷 / 系统默认 / Lora / Inter / Instrument / JetBrains Mono',
+      fontOpts.length === 8 && ['serif', 'sans', 'kai', 'system', 'lora', 'inter', 'instrument', 'mono'].every((id) => fontIds.includes(id)) && ['思源宋体', '思源黑体', '霞鹜文楷', '系统默认', 'Lora', 'Inter', 'Instrument', 'JetBrains Mono'].every((n) => fontNames.some((t) => t.includes(n))),
+      fontOpts.map((f) => `${f.id}:${f.text}`).join(' | '),
+    );
+
     await page.locator('[data-theme-option="paper"]').click();
     await sleep(100);
     await page.locator('[data-font-option="sans"]').click();
@@ -1022,77 +1243,191 @@ async function runDesktop(ctx, page, env) {
       contentWidth: document.querySelector('[data-pref-value="contentWidth"]').textContent.trim(),
       fontChecked: document.querySelector('[data-font-option="sans"]').getAttribute('aria-checked'),
     }));
-    recordCheck(entry, 'Aa 抽屉可调字体/字号/行距/版心（21px / 2.0 / 700px / sans）', vals.fontSize === '21 px' && vals.lineHeight === '2.0' && vals.contentWidth === '700 px' && vals.fontChecked === 'true', JSON.stringify(vals));
+    recordCheck(entry, 'Aa 抽屉可调字号/行距/版心（21px / 2.0 / 700px / sans）', vals.fontSize === '21 px' && vals.lineHeight === '2.0' && vals.contentWidth === '700 px' && vals.fontChecked === 'true', JSON.stringify(vals));
+
+    // —— 字重 600 ——
+    await page.locator('[data-appearance-drawer] [data-weight-option="600"]').click();
+    await sleep(180);
+    const afterWeight = await page.evaluate(() => ({
+      output: document.querySelector('[data-pref-value="fontWeight"]')?.textContent.trim(),
+      checked: document.querySelector('[data-weight-option="600"]')?.getAttribute('aria-checked'),
+      computed: getComputedStyle(document.querySelector('.reader-prose')).fontWeight,
+    }));
+    recordCheck(entry, '字重切换为 600：抽屉输出、radio 选中态与正文 computed font-weight 均生效', afterWeight.output === '600' && afterWeight.checked === 'true' && afterWeight.computed === '600', JSON.stringify(afterWeight));
+
+    // —— 字间距 0.06em ——
+    await setRangeValue(page, '[data-appearance-drawer] [data-range="letterSpacing"]', 0.06);
+    await sleep(450);
+    const afterLS = await page.evaluate(() => ({
+      output: document.querySelector('[data-pref-value="letterSpacing"]')?.textContent.trim(),
+      computed: getComputedStyle(document.querySelector('.reader-prose')).letterSpacing,
+      varEm: document.querySelector('[data-reader-root]').style.getPropertyValue('--reader-letter-spacing').trim(),
+    }));
+    recordCheck(entry, '字间距设为 0.06em：抽屉输出 0.06 em，正文 computed letter-spacing ≈ 1.26px（21px × 0.06）', afterLS.output === '0.06 em' && afterLS.varEm === '0.06em' && near(afterLS.computed, 21 * 0.06, 0.03), JSON.stringify(afterLS));
+
+    // —— 段间距 1.8em ——
+    await setRangeValue(page, '[data-appearance-drawer] [data-range="paragraphSpacing"]', 1.8);
+    await sleep(450);
+    const afterPS = await page.evaluate(() => ({
+      output: document.querySelector('[data-pref-value="paragraphSpacing"]')?.textContent.trim(),
+      rowGap: getComputedStyle(document.querySelector('.reader-blocks')).rowGap,
+      varVal: document.querySelector('[data-reader-root]').style.getPropertyValue('--reader-paragraph-spacing').trim(),
+    }));
+    recordCheck(entry, '段间距设为 1.8em：抽屉输出 1.80 em，段落容器 gap ≈ 37.8px（21px × 1.8）', afterPS.output === '1.80 em' && afterPS.varVal === '1.8' && near(afterPS.rowGap, 21 * 1.8, 0.5), JSON.stringify(afterPS));
+
+    // —— 首行缩进开关 ——
+    const indentBefore = await page.locator('[data-indent-toggle]').getAttribute('aria-checked');
+    if (indentBefore !== 'true') await page.locator('[data-indent-toggle]').click();
+    await sleep(220);
+    const afterIndent = await page.evaluate(() => ({
+      checked: document.querySelector('[data-indent-toggle]')?.getAttribute('aria-checked'),
+      attr: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-indent'),
+      textIndent: getComputedStyle(document.querySelector('.reader-prose--paragraph')).textIndent,
+      dropCapHidden: !document.querySelector('.reader-dropcap'),
+    }));
+    recordCheck(entry, '首行缩进开启：aria-checked=true、data-reader-indent=on、正文 text-indent = 2em（42px，21px 字号）', afterIndent.checked === 'true' && afterIndent.attr === 'on' && near(afterIndent.textIndent, 42, 0.6), JSON.stringify(afterIndent));
+
+    // —— 对齐方式：左对齐 ↔ 两端对齐 ——
+    await page.locator('[data-align-option="left"]').click();
+    await sleep(200);
+    const alignLeft = await page.evaluate(() => ({ attr: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-align'), computed: getComputedStyle(document.querySelector('.reader-prose')).textAlign, checked: document.querySelector('[data-align-option="left"]')?.getAttribute('aria-checked') }));
+    await page.locator('[data-align-option="justify"]').click();
+    await sleep(200);
+    const alignJustify = await page.evaluate(() => ({ attr: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-align'), computed: getComputedStyle(document.querySelector('.reader-prose')).textAlign, checked: document.querySelector('[data-align-option="justify"]')?.getAttribute('aria-checked') }));
+    recordCheck(entry, '对齐方式可切：左对齐 → data-reader-align=left / text-align:left；两端对齐 → justify / text-align:justify', alignLeft.attr === 'left' && alignLeft.computed === 'left' && alignLeft.checked === 'true' && alignJustify.attr === 'justify' && alignJustify.computed === 'justify' && alignJustify.checked === 'true', JSON.stringify({ alignLeft, alignJustify }));
+
+    // —— 切换各字体：computed font-family 生效（lora / inter / instrument / mono / system / kai，最后保留 kai）——
+    const fontChecks = {};
+    for (const fid of ['lora', 'inter', 'instrument', 'mono', 'system', 'kai']) {
+      await page.locator(`[data-appearance-drawer] [data-font-option="${fid}"]`).click();
+      await sleep(140);
+      fontChecks[fid] = await page.evaluate(() => ({
+        attr: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-font'),
+        family: getComputedStyle(document.querySelector('.reader-prose')).fontFamily,
+      }));
+    }
+    const SWITCHED_FONTS = ['lora', 'inter', 'instrument', 'mono', 'system', 'kai'];
+    const fontSwitchesOk = SWITCHED_FONTS.every((fid) => fontChecks[fid] && fontChecks[fid].attr === fid && fontChecks[fid].family.includes(FONT_EXPECT[fid]));
+    recordCheck(entry, '切换字体 Lora / Inter / Instrument / JetBrains Mono / 系统默认 / 霞鹜文楷：data-reader-font 与 computed font-family 均生效（另 serif 默认与 sans 见前两项）', fontSwitchesOk, JSON.stringify(fontChecks));
+    data.fontSwitches = fontChecks;
 
     await page.locator('[data-theme-option="sepia"]').click();
-    await sleep(300);
+    await sleep(600);
+    const drawerVals = await page.evaluate(() => ({
+      fontSize: document.querySelector('[data-pref-value="fontSize"]').textContent.trim(),
+      fontWeight: document.querySelector('[data-pref-value="fontWeight"]').textContent.trim(),
+      letterSpacing: document.querySelector('[data-pref-value="letterSpacing"]').textContent.trim(),
+      lineHeight: document.querySelector('[data-pref-value="lineHeight"]').textContent.trim(),
+      paragraphSpacing: document.querySelector('[data-pref-value="paragraphSpacing"]').textContent.trim(),
+      contentWidth: document.querySelector('[data-pref-value="contentWidth"]').textContent.trim(),
+      fontChecked: document.querySelector('[data-font-option="kai"]').getAttribute('aria-checked'),
+      weightChecked: document.querySelector('[data-weight-option="600"]').getAttribute('aria-checked'),
+      alignChecked: document.querySelector('[data-align-option="justify"]').getAttribute('aria-checked'),
+      indentChecked: document.querySelector('[data-indent-toggle]').getAttribute('aria-checked'),
+    }));
+    recordCheck(entry, 'Aa 抽屉输出与选中态：21px / 600 / 0.06 em / 2.0 / 1.80 em / 700px / kai / 两端对齐 / 首行缩进开', drawerVals.fontSize === '21 px' && drawerVals.fontWeight === '600' && drawerVals.letterSpacing === '0.06 em' && drawerVals.lineHeight === '2.0' && drawerVals.paragraphSpacing === '1.80 em' && drawerVals.contentWidth === '700 px' && drawerVals.fontChecked === 'true' && drawerVals.weightChecked === 'true' && drawerVals.alignChecked === 'true' && drawerVals.indentChecked === 'true', JSON.stringify(drawerVals));
+    data.drawerVals = drawerVals;
     await page.locator('[data-appearance-drawer] [aria-label="关闭排版面板"]').click();
     await page.waitForSelector('[data-appearance-drawer]', { state: 'detached' });
-    await sleep(450);
+    await sleep(500);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitReaderReady(page);
-    await sleep(500);
-    const persisted = await page.evaluate(() => {
-      const root = document.querySelector('[data-reader-root]');
-      const cs = getComputedStyle(document.querySelector('.reader-prose'));
-      return {
-        theme: root.getAttribute('data-reader-theme'),
-        fontSize: cs.fontSize,
-        lhRatio: parseFloat(cs.lineHeight) / parseFloat(cs.fontSize),
-        fontFamily: cs.fontFamily,
-        colMax: getComputedStyle(document.querySelector('.reader-column')).maxWidth,
-        colVar: root.style.getPropertyValue('--reader-content-width').trim(),
-        drawerOpen: !!document.querySelector('[data-appearance-drawer]'),
-      };
-    });
+    await sleep(650);
+    const persisted = await readTypo();
     const dbP = await readDB(page);
     const savedReader = dbP.settings[0]?.reader;
-    recordCheck(
-      entry,
-      '刷新后主题/字体/字号/行距/版心全部持久化（sepia / sans / 21px / 2.0 / 700px）',
-      persisted.theme === 'sepia' && persisted.fontSize === '21px' && Math.abs(persisted.lhRatio - 2.0) < 0.03 && /Manrope|Sans/i.test(persisted.fontFamily) && persisted.colMax === '764px' && persisted.colVar === '700px' && !persisted.drawerOpen && savedReader.fontSize === 21 && savedReader.lineHeight === 2 && savedReader.contentWidth === 700 && savedReader.fontFamily === 'sans' && savedReader.theme === 'sepia',
-      `${JSON.stringify(persisted)} db=${JSON.stringify(savedReader)}`,
-    );
+    const persistedOk =
+      persisted.theme === 'sepia' &&
+      persisted.fontAttr === 'kai' &&
+      persisted.alignAttr === 'justify' &&
+      persisted.indentAttr === 'on' &&
+      persisted.fontSize === '21px' &&
+      persisted.fontWeight === '600' &&
+      Math.abs(persisted.lhRatio - 2.0) < 0.03 &&
+      near(persisted.letterSpacing, 1.26, 0.03) &&
+      near(persisted.rowGap, 37.8, 0.6) &&
+      near(persisted.textIndent, 42, 0.6) &&
+      persisted.textAlign === 'justify' &&
+      /LXGW WenKai|KaiTi/i.test(persisted.fontFamily) &&
+      persisted.colMax === '764px' &&
+      persisted.colVar === '700px' &&
+      !persisted.drawerOpen &&
+      savedReader.theme === 'sepia' &&
+      savedReader.fontFamily === 'kai' &&
+      savedReader.fontSize === 21 &&
+      savedReader.lineHeight === 2 &&
+      savedReader.contentWidth === 700 &&
+      savedReader.fontWeight === 600 &&
+      savedReader.letterSpacing === 0.06 &&
+      savedReader.paragraphSpacing === 1.8 &&
+      savedReader.firstLineIndent === true &&
+      savedReader.textAlign === 'justify';
+    recordCheck(entry, '刷新后全部排版偏好持久化：sepia / kai / 21px / 字重 600 / 字间距 0.06em / 行距 2.0 / 段间距 1.8em / 首行缩进 / 两端对齐 / 版心 700px（计算样式 + DB 一致）', persistedOk, `${JSON.stringify(persisted)} db=${JSON.stringify(savedReader)}`);
+    data.typoPersisted = { persisted, savedReader };
 
-    // 恢复默认（paper / serif / 19 / 1.9 / 720）并再次持久化
+    // 重新打开 Aa 抽屉：控件回显持久化值
     await page.locator('[data-toolbar-action="appearance"]').click();
     await page.waitForSelector('[data-appearance-drawer]');
+    await sleep(300);
+    const echoed = await page.evaluate(() => ({
+      font: document.querySelector('[data-font-option="kai"]')?.getAttribute('aria-checked'),
+      weight: document.querySelector('[data-weight-option="600"]')?.getAttribute('aria-checked'),
+      align: document.querySelector('[data-align-option="justify"]')?.getAttribute('aria-checked'),
+      indent: document.querySelector('[data-indent-toggle]')?.getAttribute('aria-checked'),
+      ls: document.querySelector('[data-pref-value="letterSpacing"]')?.textContent.trim(),
+      ps: document.querySelector('[data-pref-value="paragraphSpacing"]')?.textContent.trim(),
+      weightOut: document.querySelector('[data-pref-value="fontWeight"]')?.textContent.trim(),
+    }));
+    recordCheck(entry, '刷新后重新打开 Aa 抽屉：字体 kai / 字重 600 / 两端对齐 / 首行缩进 / 间距 回显正确', echoed.font === 'true' && echoed.weight === 'true' && echoed.align === 'true' && echoed.indent === 'true' && echoed.ls === '0.06 em' && echoed.ps === '1.80 em' && echoed.weightOut === '600', JSON.stringify(echoed));
+
+    // 恢复默认（paper / serif / 19px / 400 / 字间距 0 / 行距 1.9 / 段间距 1.25 / 缩进关 / 两端对齐 / 720px）并再次持久化
     await page.locator('[data-theme-option="paper"]').click();
     await page.locator('[data-font-option="serif"]').click();
     await page.locator('[data-step="font-minus"]').click();
     await page.locator('[data-step="font-minus"]').click();
     await page.locator('[data-step="line-minus"]').click();
     await page.locator('[data-step="width-plus"]').click();
-    await sleep(300);
+    await page.locator('[data-appearance-drawer] [data-weight-option="400"]').click();
+    await setRangeValue(page, '[data-appearance-drawer] [data-range="letterSpacing"]', 0);
+    await setRangeValue(page, '[data-appearance-drawer] [data-range="paragraphSpacing"]', 1.25);
+    const indentNow = await page.locator('[data-indent-toggle]').getAttribute('aria-checked');
+    if (indentNow === 'true') await page.locator('[data-indent-toggle]').click();
+    await page.locator('[data-align-option="justify"]').click();
+    await sleep(500);
     await page.locator('[data-appearance-drawer] [aria-label="关闭排版面板"]').click();
     await page.waitForSelector('[data-appearance-drawer]', { state: 'detached' });
     await sleep(500);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitReaderReady(page);
-    await sleep(600);
-    const restored = await page.evaluate(() => {
-      const root = document.querySelector('[data-reader-root]');
-      const cs = getComputedStyle(document.querySelector('.reader-prose'));
-      return {
-        theme: root.getAttribute('data-reader-theme'),
-        fontSize: cs.fontSize,
-        lhRatio: parseFloat(cs.lineHeight) / parseFloat(cs.fontSize),
-        fontFamily: cs.fontFamily,
-        colMax: getComputedStyle(document.querySelector('.reader-column')).maxWidth,
-        showTranslations: dbgDummy(),
-      };
-      function dbgDummy() {
-        return true;
-      }
-    });
+    await sleep(650);
+    const restored = await readTypo();
     const dbR = await readDB(page);
     const rr = dbR.settings[0]?.reader;
-    recordCheck(
-      entry,
-      '恢复默认后再次刷新：paper / 衬线 / 19px / 1.9 / 720px 持久化',
-      restored.theme === 'paper' && restored.fontSize === '19px' && Math.abs(restored.lhRatio - 1.9) < 0.03 && /Noto Serif|Songti|Georgia|serif/i.test(restored.fontFamily) && restored.colMax === '784px' && rr.theme === 'paper' && rr.fontFamily === 'serif' && rr.fontSize === 19 && rr.lineHeight === 1.9 && rr.contentWidth === 720,
-      `${JSON.stringify({ ...restored, showTranslations: undefined })} db=${JSON.stringify(rr)}`,
-    );
+    const restoredOk =
+      restored.theme === 'paper' &&
+      restored.fontAttr === 'serif' &&
+      restored.fontSize === '19px' &&
+      Math.abs(restored.lhRatio - 1.9) < 0.03 &&
+      /Noto Serif|Songti|Georgia|serif/i.test(restored.fontFamily) &&
+      restored.fontWeight === '400' &&
+      isZeroSpacing(restored.letterSpacing) &&
+      near(restored.rowGap, 19 * 1.25, 0.35) &&
+      restored.textAlign === 'justify' &&
+      restored.alignAttr === 'justify' &&
+      restored.indentAttr === 'off' &&
+      near(restored.textIndent, 0, 0.2) &&
+      restored.colMax === '784px' &&
+      rr.theme === 'paper' &&
+      rr.fontFamily === 'serif' &&
+      rr.fontSize === 19 &&
+      rr.lineHeight === 1.9 &&
+      rr.contentWidth === 720 &&
+      rr.fontWeight === 400 &&
+      rr.letterSpacing === 0 &&
+      rr.paragraphSpacing === 1.25 &&
+      rr.firstLineIndent === false &&
+      rr.textAlign === 'justify';
+    recordCheck(entry, '恢复默认后再次刷新：paper / serif / 19px / 400 / 字间距 0 / 行距 1.9 / 段间距 1.25 / 缩进关 / 两端对齐 / 720px 持久化', restoredOk, `${JSON.stringify(restored)} db=${JSON.stringify(rr)}`);
     data.readerPrefs = rr;
     // 回到章首，方便后续真实阅读从顶部开始
     await page.evaluate(() => {
@@ -1106,19 +1441,25 @@ async function runDesktop(ctx, page, env) {
   // B6 真实阅读统计（32 秒人类节奏滚动）
   // -------------------------------------------------------------------------
   let mainReadMs = 0;
-  await runStep('B6', `真实阅读 ${READ_SECONDS}s：滚轮人类节奏滚动，HUD 与 IndexedDB 产生真实 activeMs / wordsRead / wpm`, async (entry) => {
+  let read1SessionId = '';
+  await runStep('B6', `真实阅读 ${READ_SECONDS}s：滚轮人类节奏滚动，IndexedDB sessions/progress 产生真实 activeMs / wordsRead / wpm`, async (entry) => {
     const dbPre = await readDB(page);
     const slowBook = dbPre.books.find((b) => b.id === 'sample-slow-reading');
     const ch0 = slowBook.chapters[0];
     const scStart = await getScroll(page);
     recordCheck(entry, '从第 1 章顶部开始阅读（scrollTop≈0）', scStart.chapterIndex === 0 && scStart.scrollTop <= 2, JSON.stringify({ chapter: scStart.chapterIndex, top: scStart.scrollTop, max: scStart.maxScroll }));
+    // 阅读器界面：底部计时 HUD / 暂停按钮已移除（计时在后台进行）
+    const chromeB6 = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, '阅读器界面无底部计时/暂停控件（HUD 已移除）', chromeOk(chromeB6), chromeBrief(chromeB6));
 
-    const hudStart = await getHud(page);
+    const preState = await getBookState(page, 'sample-slow-reading');
+    const preSessionIds = new Set(preState.sessions.map((s) => s.id));
     await page.mouse.move(700, 480);
     await page.mouse.click(700, 480);
     await sleep(300);
     const t0 = Date.now();
     let i = 0;
+    let midProbe = null;
     while (Date.now() - t0 < READ_SECONDS * 1000) {
       // 每 1.6–2.2 秒滚动一次，模拟人类阅读节奏
       await sleep(1600 + (i % 3) * 300);
@@ -1127,89 +1468,91 @@ async function runDesktop(ctx, page, env) {
       const delta = room < 480 ? 110 : 290 + (i % 4) * 30;
       await page.mouse.wheel(0, delta);
       i += 1;
+      // 中途探针：确认 activeMs 随真实阅读持续增长（会话每 ~4s 节流落库）
+      if (!midProbe && Date.now() - t0 >= 15000) {
+        const stMid = await getBookState(page, 'sample-slow-reading');
+        const cur = stMid.latest && !preSessionIds.has(stMid.latest.id) ? stMid.latest : null;
+        midProbe = cur ? { atMs: Date.now() - t0, activeMs: cur.activeMs, wordsRead: cur.wordsRead } : null;
+      }
     }
     const elapsed = Date.now() - t0;
-    await sleep(600);
-    const hudEnd = await getHud(page);
+    await sleep(500);
     const scEnd = await getScroll(page);
-    const startMs = parseClock(hudStart.clock);
-    const endMs = parseClock(hudEnd.clock);
-    mainReadMs = endMs;
-    data.reading1 = { wheels: i, elapsedMs: elapsed, hudClock: hudEnd.clock, activeMsHud: endMs, sessionWordsHud: hudEnd.sessionWords, speedHud: hudEnd.speed, scrollTop: Math.round(scEnd.scrollTop), maxScroll: Math.round(scEnd.maxScroll) };
-
-    recordCheck(entry, `真实滚动推进阅读前沿（${i} 次滚轮，${(elapsed / 1000).toFixed(1)}s）`, scEnd.scrollTop > scStart.scrollTop + 1000 && scEnd.chapterIndex === 0, `scrollTop ${Math.round(scStart.scrollTop)} → ${Math.round(scEnd.scrollTop)} / max ${Math.round(scEnd.maxScroll)}`);
-    recordCheck(entry, 'HUD 计时 activeMs 真实增长 ≥ 25s 且与真实耗时相符', endMs - startMs >= 25000 && endMs - startMs <= elapsed + 4000, `clock ${hudStart.clock} → ${hudEnd.clock} (Δ${((endMs - startMs) / 1000).toFixed(1)}s, 实际 ${(elapsed / 1000).toFixed(1)}s)`);
-    recordCheck(entry, 'HUD 状态为「阅读中」', hudEnd.status === '阅读中' && hudEnd.paused === false, `${hudEnd.status} paused=${hudEnd.paused}`);
-    const speedNum = parseFloat(hudEnd.speed);
-    // HUD 时钟只显示到秒（mm:ss），真实 activeMs 落在 [endMs, endMs+999]，据此给出期望区间
-    const wpmLow = hudEnd.sessionWords > 0 ? Math.round(hudEnd.sessionWords / ((endMs + 1000) / 60000)) : 0;
-    const wpmHigh = hudEnd.sessionWords > 0 && endMs >= 1000 ? Math.round(hudEnd.sessionWords / (endMs / 60000)) : 0;
-    data.reading1.hudSpeedWindow = { low: wpmLow, high: wpmHigh, hud: speedNum };
-    recordCheck(entry, 'HUD 速度出现且 > 0（字/分钟），与 本次字数÷活跃分钟 口径一致', /^\d+\s*字\/分钟$/.test(hudEnd.speed) && speedNum > 0 && speedNum >= wpmLow - 1 && speedNum <= wpmHigh + 1, `hud="${hudEnd.speed}" sessionWords=${hudEnd.sessionWords} clock=${hudEnd.clock} 期望区间≈[${wpmLow}, ${wpmHigh}]`);
-
-    const dbNow = await pollDB(
-      page,
-      (db) => {
-        const p = db.progress.find((x) => x.bookId === 'sample-slow-reading');
-        const s = db.sessions.find((x) => x.bookId === 'sample-slow-reading' && x.activeMs > 0 && x.wordsRead > 0);
-        return p && s ? db : false;
-      },
-      { timeout: 9000, label: 'progress+session' },
-    );
-    const p = dbNow.progress.find((x) => x.bookId === 'sample-slow-reading');
-    const s = dbNow.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
+    // 等待节流落库（每 ~4s 保存；结束时最多等 10s）
+    const stEnd = await waitBookState(page, 'sample-slow-reading', (st) => {
+      const cur = st.latest;
+      return cur && !preSessionIds.has(cur.id) && cur.activeMs >= 25000 && cur.wordsRead > 0 ? st : false;
+    }, { timeout: 10000, interval: 350, label: 'session-save-b6' });
+    const p = stEnd.progress;
+    const s = stEnd.latest;
+    read1SessionId = s.id;
+    const wpm = sessionWpm(s);
     const cw0 = p.chapterWords['0'] ?? 0;
     const sumCh = Object.values(p.chapterWords).reduce((a, b) => a + b, 0);
     const expPct = Math.min(100, (p.totalWordsRead / slowBook.totalWords) * 100);
-    data.reading1.db = { progress: { chapterIndex: p.chapterIndex, anchorBlockId: p.anchorBlockId, scrollRatio: Number(p.scrollRatio.toFixed(4)), chapterWords: p.chapterWords, totalWordsRead: p.totalWordsRead, percent: Number(p.percent.toFixed(3)) }, session: { id: s?.id, activeMs: s?.activeMs, wordsRead: s?.wordsRead, wpm: s && s.activeMs >= 1000 ? Math.round(s.wordsRead / (s.activeMs / 60000)) : 0, startedAt: s?.startedAt, endedAt: s?.endedAt }, chapter0Words: ch0.wordCount, bookTotalWords: slowBook.totalWords };
-    recordCheck(entry, 'progress.totalWordsRead > 0 且 = 各章 chapterWords 之和', p.totalWordsRead > 0 && p.totalWordsRead === sumCh, `totalWordsRead=${p.totalWordsRead} sum=${sumCh}`);
+    data.reading1 = {
+      wheels: i,
+      elapsedMs: elapsed,
+      scrollTop: Math.round(scEnd.scrollTop),
+      maxScroll: Math.round(scEnd.maxScroll),
+      midProbe,
+      session: { id: s.id, activeMs: s.activeMs, wordsRead: s.wordsRead, wpm: Number(wpm.toFixed(1)), startedAt: s.startedAt, endedAt: s.endedAt, bookTitle: s.bookTitle, language: s.language },
+      progress: { chapterIndex: p.chapterIndex, anchorBlockId: p.anchorBlockId, scrollRatio: Number(p.scrollRatio.toFixed(4)), chapterWords: p.chapterWords, totalWordsRead: p.totalWordsRead, percent: Number(p.percent.toFixed(3)) },
+      chapter0Words: ch0.wordCount,
+      bookTotalWords: slowBook.totalWords,
+    };
+
+    recordCheck(entry, `真实滚动推进阅读前沿（${i} 次滚轮，${(elapsed / 1000).toFixed(1)}s）`, scEnd.scrollTop > scStart.scrollTop + 1000 && scEnd.chapterIndex === 0, `scrollTop ${Math.round(scStart.scrollTop)} → ${Math.round(scEnd.scrollTop)} / max ${Math.round(scEnd.maxScroll)}`);
+    recordCheck(entry, 'sessions 落库：本次新会话 activeMs 真实累计 ≥ 25s 且与真实耗时相符（≤ 实际 + 6s）', s.activeMs >= 25000 && s.activeMs <= elapsed + 6000, `activeMs=${s.activeMs}ms（实际滚动 ${(elapsed / 1000).toFixed(1)}s），wordsRead=${s.wordsRead}`);
+    recordCheck(entry, '阅读过程中 activeMs 持续增长（中途落库探针值 < 最终 activeMs）', !!midProbe && midProbe.activeMs > 0 && midProbe.activeMs < s.activeMs && midProbe.atMs >= 14000, `中途 ${midProbe?.atMs}ms 探针 activeMs=${midProbe?.activeMs} → 最终 ${s.activeMs}`);
+    recordCheck(entry, 'session.wordsRead > 0 且速度 = wordsRead ÷ (activeMs/60000) 合理 > 0', s.wordsRead > 0 && s.wordsRead <= ch0.wordCount && wpm > 0 && Number.isFinite(wpm), `wordsRead=${s.wordsRead}/${ch0.wordCount} activeMs=${s.activeMs} wpm=${wpm.toFixed(0)} 字/分钟`);
+    recordCheck(entry, 'progress.totalWordsRead > 0 且 = 各章 chapterWords 之和 = session.wordsRead', p.totalWordsRead > 0 && p.totalWordsRead === sumCh && p.totalWordsRead === s.wordsRead, `totalWordsRead=${p.totalWordsRead} sum=${sumCh} session=${s.wordsRead}`);
     recordCheck(entry, 'chapterWords[0] 合理（0 < 已读 ≤ 整章字数）', cw0 > 0 && cw0 <= ch0.wordCount, `${cw0} / ${ch0.wordCount}`);
     recordCheck(entry, 'percent > 0 且 = totalWordsRead / totalWords', p.percent > 0 && Math.abs(p.percent - expPct) < 0.05, `percent=${p.percent.toFixed(3)} 期望=${expPct.toFixed(3)}`);
-    recordCheck(entry, 'sessions 含本次真实会话（activeMs > 0 且 wordsRead > 0）', !!s && s.activeMs > 0 && s.wordsRead > 0 && s.startedAt <= s.endedAt, s ? `activeMs=${s.activeMs} wordsRead=${s.wordsRead} wpm=${Math.round(s.wordsRead / (s.activeMs / 60000))}` : 'no session');
-    recordCheck(entry, 'HUD 速度与已落库 session 计算速度数量级一致', !!s && Math.abs(speedNum - s.wordsRead / (s.activeMs / 60000)) / Math.max(1, s.wordsRead / (s.activeMs / 60000)) < 0.35, s ? `hud=${speedNum} sessionWpm=${(s.wordsRead / (s.activeMs / 60000)).toFixed(0)}` : '');
+    recordCheck(entry, 'session 元数据完整（id / startedAt ≤ endedAt / bookTitle=慢读的艺术）', !!s.id && s.startedAt <= s.endedAt && s.bookTitle === '慢读的艺术', `bookTitle=${s.bookTitle}`);
   });
 
   // -------------------------------------------------------------------------
-  // B7 暂停/继续 + 空闲自动暂停（30s 阈值）
+  // B7 空闲自动暂停（30s 阈值；无手动暂停控件，全部以 IndexedDB sessions.activeMs 验证）
   // -------------------------------------------------------------------------
-  await runStep('B7', 'HUD 手动暂停/继续；空闲 30s 自动暂停（不再计时）、滚动后自动恢复', async (entry) => {
-    // 手动暂停
-    await page.locator('[data-hud-toggle]').click();
-    await sleep(350);
-    const p1 = await getHud(page);
-    await sleep(2600);
-    const p2 = await getHud(page);
-    recordCheck(entry, '点击暂停：状态「已暂停」、按钮变为「继续计时」', p1.paused === true && p1.status === '已暂停' && p1.toggleLabel === '继续计时', JSON.stringify({ status: p1.status, label: p1.toggleLabel }));
-    recordCheck(entry, '暂停 2.6 秒内 activeMs 不再增长', parseClock(p2.clock) === parseClock(p1.clock), `${p1.clock} → ${p2.clock}`);
-    const dbPaused = await readDB(page);
-    const sessPaused = dbPaused.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
-    recordCheck(entry, '暂停时进度与会话已落库（sessions 中 activeMs > 0）', !!sessPaused && sessPaused.activeMs > 0, sessPaused ? `activeMs=${sessPaused.activeMs} wordsRead=${sessPaused.wordsRead}` : 'none');
-
-    // 继续
-    await page.locator('[data-hud-toggle]').click();
-    await sleep(3400);
-    const r1 = await getHud(page);
-    recordCheck(entry, '点击继续后恢复计时（状态「阅读中」，activeMs 增长）', r1.status === '阅读中' && r1.paused === false && parseClock(r1.clock) > parseClock(p2.clock), `${p2.clock} → ${r1.clock}`);
-
-    // 空闲自动暂停：阈值 30s，静置 32.2s 不产生任何交互
-    await sleep(32200);
-    const a1 = await getHud(page);
-    await sleep(2600);
-    const a2 = await getHud(page);
-    recordCheck(entry, '静置超过 30s：HUD 显示自动暂停提示与「自动暂停」状态', a1.status === '自动暂停' && a1.note.includes('已自动暂停计时，滚动后继续') && a1.toggleLabel === '继续计时', JSON.stringify({ status: a1.status, note: a1.note, clock: a1.clock }));
-    recordCheck(entry, '自动暂停期间 activeMs 冻结（再等 2.6s 不增长）', parseClock(a2.clock) === parseClock(a1.clock), `${a1.clock} → ${a2.clock}`);
-    const dbAuto = await readDB(page);
-    const sessAuto = dbAuto.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
-    const idleDelta = parseClock(a1.clock) - parseClock(r1.clock);
-    recordCheck(entry, '自动暂停时结算到空闲截止点（增量≈30s 而非整段 32s+ 挂机时长）', sessAuto && sessAuto.activeMs > 0 && idleDelta >= 26000 && idleDelta <= 33500, `续读时 ${r1.clock} → 自动暂停 ${a1.clock}（Δ${(idleDelta / 1000).toFixed(1)}s）；落库 activeMs=${sessAuto?.activeMs}`);
-
-    // 滚动一次 → 自动恢复
+  await runStep('B7', '空闲 30s 自动暂停：IndexedDB session.activeMs 冻结在空闲截止点；滚动一次自动恢复并继续累计', async (entry) => {
     await page.mouse.move(700, 480);
-    await page.mouse.wheel(0, 240);
-    await sleep(2300);
-    const a3 = await getHud(page);
-    recordCheck(entry, '自动暂停后滚动一次：恢复计时（「阅读中」、提示消失、activeMs 继续增长）', a3.status === '阅读中' && a3.note === '' && parseClock(a3.clock) > parseClock(a2.clock), `${a2.clock} → ${a3.clock} status=${a3.status}`);
-    data.reading1.idle = { beforeIdle: r1.clock, autoPausedClock: a1.clock, afterResume: a3.clock, idleDeltaMs: idleDelta, dbActiveMs: sessAuto?.activeMs };
+    const db0 = await getBookState(page, 'sample-slow-reading');
+    const base = db0.latest;
+    recordCheck(entry, '起始会话为 B6 本次真实会话（同一 session id）', !!base && base.id === read1SessionId && base.activeMs >= 25000, base ? `id=${base.id.slice(0, 8)} activeMs=${base.activeMs}` : 'none');
+    // 真实滚轮交互一次（当前位于章末无法继续下滚，但仍会刷新「最近交互时间」并触发周期落库）
+    await page.mouse.wheel(0, 180);
+    const st0 = await waitBookState(page, 'sample-slow-reading', (st) => {
+      const cur = st.latest;
+      return cur && cur.id === base.id && cur.activeMs >= base.activeMs + 500 ? st : false;
+    }, { timeout: 10000, interval: 250, label: 'save-after-wheel' });
+    const a0 = st0.latest.activeMs;
+    const a0At = Date.now();
+    // 静置 34s（阈值 30s）：期间不产生任何鼠标 / 键盘 / 滚动交互
+    await sleep(34000);
+    const st1 = await getBookState(page, 'sample-slow-reading');
+    const a1 = st1.latest.activeMs;
+    const read1At = Date.now();
+    // 再静置 3s：确认自动暂停期间计时冻结、不再落库增长
+    await sleep(3000);
+    const st2 = await getBookState(page, 'sample-slow-reading');
+    const a2 = st2.latest.activeMs;
+    const delta = a1 - a0;
+    const wallElapsed = read1At - a0At;
+    data.reading1.idle = { snapshotActiveMs: a0, autoPausedActiveMs: a1, frozenActiveMs: a2, idleDeltaMs: delta, wallElapsedMs: wallElapsed };
+    recordCheck(entry, '静置超过 30s 触发自动暂停并落库：activeMs 增量 ≈ 空闲截止点（≥24.5s 且 ≤31s）', st1.latest.id === base.id && delta >= 24500 && delta <= 31000, `基线 ${a0}ms → 自动暂停后 ${a1}ms（Δ${(delta / 1000).toFixed(1)}s）`);
+    // 说明：基线快照取自滚轮交互后首次周期落库（延迟 s ∈ (0,4]s），自动暂停截止点 = 交互 + 30s，因此墙钟等待 34s 与 activeMs 增量之差 ≈ 4s + s ∈ (4s, 8s]
+    recordCheck(entry, '自动暂停结算到空闲截止点：等待的 34s 中至少 4s 超出部分未被计入', wallElapsed - delta >= 3900 && wallElapsed - delta <= 9000, `墙钟等待 ${(wallElapsed / 1000).toFixed(1)}s，activeMs 增量 ${(delta / 1000).toFixed(1)}s，差值 ${((wallElapsed - delta) / 1000).toFixed(1)}s（≈ 4s 额外等待 + 基线落库延迟）`);
+    recordCheck(entry, '自动暂停期间 activeMs 冻结（再等 3s，DB 中 activeMs 不再增长）', a2 === a1, `${a1}ms → ${a2}ms`);
+    // 真实滚动一次 → 自动恢复计时
+    const scR0 = await getScroll(page);
+    await page.mouse.wheel(0, -260);
+    await sleep(600);
+    const scR1 = await getScroll(page);
+    const st3 = await waitBookState(page, 'sample-slow-reading', (st) => (st.latest && st.latest.id === base.id && st.latest.activeMs >= a1 + 1500 ? st : false), { timeout: 12000, interval: 300, label: 'resume-after-idle' });
+    const a3 = st3.latest.activeMs;
+    recordCheck(entry, '自动暂停后滚动一次：恢复计时并继续落库（activeMs 在冻结值基础上增长 ≥1.5s）', a3 >= a1 + 1500 && scR1.scrollTop < scR0.scrollTop, `activeMs ${a1}ms（冻结）→ ${a3}ms（+${((a3 - a1) / 1000).toFixed(1)}s）；scrollTop ${Math.round(scR0.scrollTop)} → ${Math.round(scR1.scrollTop)}`);
+    data.reading1.idle.resumedActiveMs = a3;
     recordCheck(entry, '未触发 console error / pageerror', issues.unexpected.filter((x) => x.phase === 'B7').length === 0, `unexpected=${issues.unexpected.filter((x) => x.phase === 'B7').length}`);
   });
 
@@ -1239,8 +1582,10 @@ async function runDesktop(ctx, page, env) {
     });
     const dbPre = await readDB(page);
     const pPre = dbPre.progress.find((x) => x.bookId === 'sample-slow-reading');
+    const preLatest = dbPre.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
     await sleep(500);
 
+    const reloadAt = Date.now();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitReaderReady(page);
     await sleep(900);
@@ -1255,14 +1600,27 @@ async function runDesktop(ctx, page, env) {
     await sleep(700);
     const dbPost = await readDB(page);
     const pPost = dbPost.progress.find((x) => x.bookId === 'sample-slow-reading');
-    const hudPost = await getHud(page);
     const topDiff = preAnchor.near260 && postAnchor.nearTop !== null ? Math.abs(postAnchor.nearTop - preAnchor.near260.top) : 9999;
-    data.reading1.restore = { pre: { scrollTop: Math.round(pre.scrollTop), chapter: pre.chapterIndex, anchorBlockId: pPre.anchorBlockId, nearBlock: preAnchor.near260?.id, nearTop: Math.round(preAnchor.near260?.top || 0), totalWordsRead: pPre.totalWordsRead }, post: { scrollTop: Math.round(post.scrollTop), chapter: post.chapterIndex, anchorBlockId: pPost.anchorBlockId, nearTop: Math.round(postAnchor.nearTop || 0), totalWordsRead: pPost.totalWordsRead }, hudAfterReload: hudPost?.clock };
 
     recordCheck(entry, '刷新后仍在同一章（第 1 章）', post.chapterIndex === 0 && pPost.chapterIndex === 0, `chapter ${pre.chapterIndex} → ${post.chapterIndex}`);
     recordCheck(entry, '刷新后滚动位置接近刷新前（同一参考段落回到视口相近位置）', topDiff <= 90, `参考段落 #${preAnchor.near260?.id} top ${Math.round(preAnchor.near260?.top || 0)} → ${Math.round(postAnchor.nearTop || 0)}（差 ${Math.round(topDiff)}px）；scrollTop ${Math.round(pre.scrollTop)} → ${Math.round(post.scrollTop)}`);
-    recordCheck(entry, '刷新后恢复定位不产生虚假字数增量（DB totalWordsRead 不变）', pPost.totalWordsRead === pPre.totalWordsRead, `${pPre.totalWordsRead} → ${pPost.totalWordsRead}`);
-    recordCheck(entry, '刷新后新会话从 0 开始（HUD 显示 -- 速度或计时中，sessionWords=0）', hudPost && (hudPost.sessionWords === 0) && parseClock(hudPost.clock) < 4000, JSON.stringify({ clock: hudPost?.clock, speed: hudPost?.speed, sessionWords: hudPost?.sessionWords }));
+
+    // 刷新后：新会话从 0 计（不刷新滚动就不应产生任何新读完字词）；等待新会话首次节流落库（约 4s 保存一次）
+    const reloadedNew = await waitFor(async () => {
+      const st = await getBookState(page, 'sample-slow-reading');
+      const ns = st.sessions.find((s) => s.startedAt >= reloadAt - 400);
+      if (!ns || !(ns.activeMs > 0)) return null;
+      return { st, ns };
+    }, { timeout: 12000, interval: 350, label: 'new-session-after-reload' });
+    const pAfterNew = reloadedNew.st.progress;
+    const newSessions = reloadedNew.st.sessions.filter((s) => s.startedAt >= reloadAt - 400);
+    const anyNewWords = newSessions.some((s) => s.wordsRead > 0);
+    const oldSessionInDb = reloadedNew.st.sessions.find((s) => preLatest && s.id === preLatest.id);
+    data.reading1.restore = { pre: { scrollTop: Math.round(pre.scrollTop), chapter: pre.chapterIndex, anchorBlockId: pPre.anchorBlockId, nearBlock: preAnchor.near260?.id, nearTop: Math.round(preAnchor.near260?.top || 0), totalWordsRead: pPre.totalWordsRead, sessionId: preLatest?.id, sessionWords: preLatest?.wordsRead }, post: { scrollTop: Math.round(post.scrollTop), chapter: post.chapterIndex, anchorBlockId: pPost.anchorBlockId, nearTop: Math.round(postAnchor.nearTop || 0), totalWordsRead: pPost.totalWordsRead, newSession: { id: reloadedNew.ns.id, activeMs: reloadedNew.ns.activeMs, wordsRead: reloadedNew.ns.wordsRead }, newSessionCount: newSessions.length } };
+    recordCheck(entry, '刷新后恢复定位不产生虚假字数增量（DB totalWordsRead 不变 = 刷新前）', pPost.totalWordsRead === pPre.totalWordsRead && pAfterNew.totalWordsRead === pPre.totalWordsRead, `${pPre.totalWordsRead} → ${pPost.totalWordsRead} → ${pAfterNew.totalWordsRead}`);
+    // 旧会话在刷新前离页 flush 时 activeMs 可能再增加 ≤3s（真实计时到离页瞬间），但 wordsRead 不得变化
+    const oldOk = !preLatest || (oldSessionInDb && oldSessionInDb.wordsRead === preLatest.wordsRead && oldSessionInDb.activeMs >= preLatest.activeMs && oldSessionInDb.activeMs <= preLatest.activeMs + 3500);
+    recordCheck(entry, '刷新后新会话从 0 词开始（新 session 落库 activeMs > 0、wordsRead = 0），旧会话 wordsRead 不变（仅离页 flush 的 activeMs 正常结算）', reloadedNew.ns.wordsRead === 0 && reloadedNew.ns.activeMs > 0 && !anyNewWords && oldOk, `新会话 ${reloadedNew.ns.id.slice(0, 8)} activeMs=${reloadedNew.ns.activeMs}ms wordsRead=${reloadedNew.ns.wordsRead}；新会话数=${newSessions.length}；旧会话=${preLatest ? `${preLatest.id.slice(0, 8)} wordsRead ${preLatest.wordsRead}→${oldSessionInDb?.wordsRead} activeMs ${preLatest.activeMs}→${oldSessionInDb?.activeMs}` : 'none'}`);
   });
 
   // -------------------------------------------------------------------------
@@ -1291,9 +1649,7 @@ async function runDesktop(ctx, page, env) {
     const nId = vis[1].id;
 
     // 划线
-    const hSrc = page.locator(`.reader-source[data-block-id="${hId}"]`);
-    await hSrc.locator('.reader-prose').first().hover();
-    await hSrc.locator('[data-action="highlight"]').click();
+    await hoverParagraphAction(page, hId, 'highlight');
     await page.waitForSelector(`.reader-source[data-block-id="${hId}"].is-highlighted`, { timeout: 5000 });
     const hlToast = await waitFor(async () => (await getToasts(page)).find((t) => t.text.includes('已划线')), { timeout: 4000, label: 'highlight-toast' });
     await pollDB(page, (db) => db.annotations.some((a) => a.bookId === 'sample-slow-reading' && a.type === 'highlight' && a.blockId === hId), { label: 'highlight-db' });
@@ -1307,11 +1663,7 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '刷新后划线仍保留（.is-highlighted）', hlAfter === 1, `count=${hlAfter}`);
 
     // 笔记
-    const nSrc = page.locator(`.reader-source[data-block-id="${nId}"]`);
-    await nSrc.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await nSrc.locator('.reader-prose').first().hover();
-    await nSrc.locator('[data-action="note"]').click();
+    await hoverParagraphAction(page, nId, 'note');
     const ta = page.locator(`#reader-note-input-${nId}`);
     await ta.waitFor({ timeout: 4000 });
     const noteText = '慢读笔记：把注意力放回句子本身，别让眼睛替脑子翻页。';
@@ -1397,7 +1749,6 @@ async function runDesktop(ctx, page, env) {
     const slowBook = db0.books.find((b) => b.id === 'sample-slow-reading');
     const p0 = db0.progress.find((x) => x.bookId === 'sample-slow-reading');
     const sess0 = db0.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
-    const hud0 = await getHud(page);
     await dismissToasts(page);
     await openTocAndSelect(page, 2);
     await sleep(900);
@@ -1415,24 +1766,21 @@ async function runDesktop(ctx, page, env) {
       await page.mouse.wheel(0, 310 + (k % 2) * 40);
       k += 1;
     }
-    await sleep(1200);
-    const dbCh = await pollDB(
-      page,
-      (db) => {
-        const p = db.progress.find((x) => x.bookId === 'sample-slow-reading');
-        return (p.chapterWords['2'] ?? 0) > 0 && p.totalWordsRead > p0.totalWordsRead ? db : false;
-      },
-      { timeout: 9000, label: 'chapter2-progress' },
-    );
-    const pCh = dbCh.progress.find((x) => x.bookId === 'sample-slow-reading');
-    const sessCh = dbCh.sessions.filter((x) => x.bookId === 'sample-slow-reading').sort((a, b) => b.startedAt - a.startedAt)[0];
-    const hudCh = await getHud(page);
-    data.reading2 = { chapter2Words: pCh.chapterWords['2'], chapter2Total: slowBook.chapters[2].wordCount, totalBefore: p0.totalWordsRead, totalAfter: pCh.totalWordsRead, sessionBefore: sess0 ? { id: sess0.id, wordsRead: sess0.wordsRead, activeMs: sess0.activeMs } : null, sessionAfter: sessCh ? { id: sessCh.id, wordsRead: sessCh.wordsRead, activeMs: sessCh.activeMs } : null, hudClock: hudCh.clock, hudSpeed: hudCh.speed, scrollTop: (await getScroll(page)).scrollTop };
+    await sleep(800);
+    // 轮询等进度（600ms 节流）与会话（~4s 节流）落库：同一 session 的 wordsRead 与 activeMs 都要增长
+    const stCh = await waitBookState(page, 'sample-slow-reading', (st) => {
+      const p = st.progress;
+      const s = st.latest;
+      return p && (p.chapterWords['2'] ?? 0) > 0 && p.totalWordsRead > p0.totalWordsRead && s && sess0 && s.id === sess0.id && s.wordsRead > sess0.wordsRead && s.activeMs >= sess0.activeMs + 6000 ? st : false;
+    }, { timeout: 14000, interval: 350, label: 'chapter2-progress+session' });
+    const pCh = stCh.progress;
+    const sessCh = stCh.latest;
+    data.reading2 = { chapter2Words: pCh.chapterWords['2'], chapter2Total: slowBook.chapters[2].wordCount, totalBefore: p0.totalWordsRead, totalAfter: pCh.totalWordsRead, sessionBefore: sess0 ? { id: sess0.id, wordsRead: sess0.wordsRead, activeMs: sess0.activeMs } : null, sessionAfter: { id: sessCh.id, wordsRead: sessCh.wordsRead, activeMs: sessCh.activeMs, wpm: Number(sessionWpm(sessCh).toFixed(1)) }, scrollTop: (await getScroll(page)).scrollTop };
     recordCheck(entry, '第 3 章阅读后 totalWordsRead / percent 增加', pCh.totalWordsRead > p0.totalWordsRead && pCh.percent > p0.percent, `${p0.totalWordsRead} → ${pCh.totalWordsRead}（${p0.percent.toFixed(2)}% → ${pCh.percent.toFixed(2)}%）`);
     recordCheck(entry, 'chapterWords[2] 合理（0 < 已读 ≤ 整章字数）', (pCh.chapterWords['2'] ?? 0) > 0 && pCh.chapterWords['2'] <= slowBook.chapters[2].wordCount, `${pCh.chapterWords['2']} / ${slowBook.chapters[2].wordCount}`);
-    recordCheck(entry, '同一会话继续累计（session id 不变、wordsRead 增加、HUD 时长未重置）', !!sess0 && !!sessCh && sessCh.id === sess0.id && sessCh.wordsRead > sess0.wordsRead && parseClock(hudCh.clock) > parseClock(hud0.clock), sessCh ? `session ${sessCh.id.slice(0, 8)} words ${sess0?.wordsRead} → ${sessCh.wordsRead}；HUD ${hud0.clock} → ${hudCh.clock}（${hudCh.speed}）` : 'no session');
+    recordCheck(entry, '同一会话继续累计（session id 不变、wordsRead 增加、activeMs 未重置且继续增长）', !!sess0 && sessCh.id === sess0.id && sessCh.wordsRead > sess0.wordsRead && sessCh.activeMs >= sess0.activeMs + 6000, `session ${sessCh.id.slice(0, 8)}：wordsRead ${sess0?.wordsRead} → ${sessCh.wordsRead}；activeMs ${sess0?.activeMs} → ${sessCh.activeMs}ms（wpm ${sessionWpm(sessCh).toFixed(0)}）`);
 
-    // 回第 1 章：恢复位置后向上滚（已读区域）不重复计字
+    // 回第 1 章：恢复位置后向上滚（已读区域）不重复计字（以 DB progress.totalWordsRead 与 session.wordsRead 对比）
     await openTocAndSelect(page, 0);
     await sleep(1000);
     const scR = await getScroll(page);
@@ -1443,22 +1791,26 @@ async function runDesktop(ctx, page, env) {
       await sleep(350);
       guard += 1;
     }
-    await sleep(900);
-    const dbR0 = await readDB(page);
-    const pR0 = dbR0.progress.find((x) => x.bookId === 'sample-slow-reading');
-    const hudR0 = await getHud(page);
+    // 等一次周期落库（~4s），让 DB 基线包含刚才回第 1 章后的最新前沿与会话字数
     await page.mouse.move(700, 480);
+    await sleep(4700);
+    const stR0 = await getBookState(page, 'sample-slow-reading');
+    const pR0 = stR0.progress;
+    const sR0 = stR0.latest;
+    const scRBefore = await getScroll(page);
     for (let j = 0; j < 3; j += 1) {
       await page.mouse.wheel(0, -300);
       await sleep(450);
     }
-    await sleep(1000);
-    const dbR1 = await readDB(page);
-    const pR1 = dbR1.progress.find((x) => x.bookId === 'sample-slow-reading');
-    const hudR1 = await getHud(page);
-    data.reading2.reread = { before: { totalWordsRead: pR0.totalWordsRead, sessionWords: hudR0.sessionWords, scrollTop: Math.round((await getScroll(page)).scrollTop) }, after: { totalWordsRead: pR1.totalWordsRead, sessionWords: hudR1.sessionWords }, chapterWords0: pR1.chapterWords['0'] };
-    recordCheck(entry, '回看已读段落（向上滚动 3 次）totalWordsRead 不增加', pR1.totalWordsRead === pR0.totalWordsRead, `${pR0.totalWordsRead} → ${pR1.totalWordsRead}`);
-    recordCheck(entry, '回看时本次会话字数 sessionWords 不增加（无异常跳增）', hudR0.sessionWords !== null && hudR1.sessionWords === hudR0.sessionWords, `sessionWords ${hudR0.sessionWords} → ${hudR1.sessionWords}`);
+    // 再等一次周期落库（~4.6s）：若回看被错误计字，此处 DB 会体现
+    await sleep(4700);
+    const stR1 = await getBookState(page, 'sample-slow-reading');
+    const pR1 = stR1.progress;
+    const sR1 = stR1.latest;
+    const scRAfter = await getScroll(page);
+    data.reading2.reread = { before: { totalWordsRead: pR0.totalWordsRead, sessionWords: sR0?.wordsRead, sessionActiveMs: sR0?.activeMs, scrollTop: Math.round(scRBefore.scrollTop) }, after: { totalWordsRead: pR1.totalWordsRead, sessionWords: sR1?.wordsRead, sessionActiveMs: sR1?.activeMs, scrollTop: Math.round(scRAfter.scrollTop) }, chapterWords0: pR1.chapterWords['0'] };
+    recordCheck(entry, '回看已读段落（向上滚动 3 次）：DB progress.totalWordsRead 不增加', scRAfter.scrollTop < scRBefore.scrollTop && pR1.totalWordsRead === pR0.totalWordsRead, `scrollTop ${Math.round(scRBefore.scrollTop)} → ${Math.round(scRAfter.scrollTop)}；totalWordsRead ${pR0.totalWordsRead} → ${pR1.totalWordsRead}`);
+    recordCheck(entry, '回看时本次会话 session.wordsRead 不增加（无异常跳增），activeMs 仍正常累计', !!sR0 && !!sR1 && sR1.id === sR0.id && sR1.wordsRead === sR0.wordsRead && sR1.activeMs > sR0.activeMs, `wordsRead ${sR0?.wordsRead} → ${sR1?.wordsRead}；activeMs ${sR0?.activeMs} → ${sR1?.activeMs}ms`);
     recordCheck(entry, 'chapterWords[0] 不超过历史最大值（不回退）', (pR1.chapterWords['0'] ?? 0) <= slowBook.chapters[0].wordCount, `chapterWords[0]=${pR1.chapterWords['0']} / ${slowBook.chapters[0].wordCount}`);
   });
 
@@ -1471,11 +1823,7 @@ async function runDesktop(ctx, page, env) {
       return el ? Number(el.closest('[data-source-block]').dataset.blockId) : null;
     });
     recordCheck(entry, '找到可翻译段落', pid !== null, `blockId=${pid}`);
-    const src = page.locator(`.reader-source[data-block-id="${pid}"]`);
-    await src.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await src.locator('.reader-prose').first().hover();
-    await src.locator('[data-action="translate"]').click();
+    await hoverParagraphAction(page, pid, 'translate');
     await page.waitForSelector('[data-ai-modal]', { timeout: 5000 });
     const modalInfo = await page.evaluate(() => ({
       dialog: document.querySelector('[data-ai-modal]')?.getAttribute('role'),
@@ -1582,6 +1930,108 @@ async function runDesktop(ctx, page, env) {
   });
 
   // -------------------------------------------------------------------------
+  // C12b 设置页「英语阅读」卡片（英语水平 / 单词透镜开关）—— v1.0.1 新增
+  // -------------------------------------------------------------------------
+  await runStep('C12b', '/settings 英语阅读卡片（CEFR A1–C2）：位于 AI 与阅读统计之间；6 个等级选项且默认 B1+透镜开；切 A1/C2/B1 立即持久化并 toast；方向键循环；关闭透镜刷新保持；恢复开启并截图 settings-english.png', async (entry) => {
+    await dismissToasts(page);
+    const cardState = () =>
+      page.evaluate(() => {
+        const sec = document.querySelector('section.set-english') || document.querySelector('.set-english');
+        if (!sec) return null;
+        const levels = Array.from(sec.querySelectorAll('[data-english-level-option]')).map((b) => ({ id: b.getAttribute('data-english-level-option'), checked: b.getAttribute('aria-checked'), role: b.getAttribute('role'), text: (b.textContent || '').replace(/\s+/g, ' ').trim() }));
+        const toggle = sec.querySelector('[data-word-lens-toggle]');
+        return {
+          title: (sec.querySelector('#set-english-title, .set-card-title')?.textContent || '').trim(),
+          badge: (sec.querySelector('.set-card-title-row .badge')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          levels,
+          toggle: toggle ? { checked: toggle.getAttribute('aria-checked'), role: toggle.getAttribute('role') } : null,
+          sub: (sec.querySelector('.set-card-sub')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          hint: (sec.querySelector('.set-english-foot')?.textContent || '').replace(/\s+/g, ' ').trim(),
+        };
+      });
+    const order = await page.evaluate(() => Array.from(document.querySelectorAll('.settings-stack > section')).map((s) => String(s.className)));
+    const idxEnglish = order.findIndex((c) => /set-english/.test(c));
+    const idxAi = order.findIndex((c) => /set-ai/.test(c));
+    const idxReading = order.findIndex((c) => /set-reading/.test(c));
+    recordCheck(entry, '「英语阅读」卡片位于「AI 翻译」与「阅读与统计」之间（section.panel.set-card.set-english）', idxEnglish > idxAi && idxEnglish < idxReading && idxAi >= 0 && idxReading >= 0, `card order=${order.map((c) => c.replace('panel set-card ', '')).join(' → ')}`);
+    const st0 = await cardState();
+    const CEFR_IDS = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+    const cefrCopy = `${st0?.sub || ''} ${st0?.hint || ''}`;
+    recordCheck(
+      entry,
+      '英语阅读卡片：标题「英语阅读」；CEFR 6 个 role=radio 等级选项（A1/A2/B1/B2/C1/C2，含中文提示）且默认选中 B1；role=switch 透镜开关默认开；徽章「B1 · 单词透镜已开启」；文案含 CEFR',
+      !!st0 && st0.title === '英语阅读' && st0.levels.length === 6 && st0.levels.every((l) => l.role === 'radio') && CEFR_IDS.every((id) => st0.levels.some((l) => l.id === id && l.text.toUpperCase().startsWith(id.toUpperCase()))) && st0.levels.find((l) => l.id === 'b1')?.checked === 'true' && st0.levels.filter((l) => l.checked === 'true').length === 1 && st0.toggle?.role === 'switch' && st0.toggle?.checked === 'true' && st0.badge.includes('B1') && st0.badge.includes('已开启') && /CEFR/.test(cefrCopy),
+      JSON.stringify({ badge: st0?.badge, levels: st0?.levels.map((l) => `${l.id}:${l.text.slice(0, 8)}`), cefr: /CEFR/.test(cefrCopy) }),
+    );
+    const db0 = await readDB(page);
+    recordCheck(entry, 'DB 初始 settings.englishLevel=b1 / wordLensEnabled=true', db0.settings[0]?.englishLevel === 'b1' && db0.settings[0]?.wordLensEnabled === true, JSON.stringify({ englishLevel: db0.settings[0]?.englishLevel, wordLensEnabled: db0.settings[0]?.wordLensEnabled }));
+
+    // 切 A1
+    await page.locator('.set-english [data-english-level-option="a1"]').click();
+    await waitFor(async () => (await readDB(page)).settings[0]?.englishLevel === 'a1', { timeout: 6000, label: 'level-a1-db' });
+    await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('英语水平已切换为「A1」')), { timeout: 5000, label: 'level-a1-toast' });
+    await page.waitForFunction(() => document.querySelector('[data-english-level-option="a1"]')?.getAttribute('aria-checked') === 'true', null, { timeout: 4000 });
+    const stB = await cardState();
+    recordCheck(entry, '切到 A1：立即写 DB、toast「英语水平已切换为「A1」…」、aria-checked 与徽章更新为 A1', stB.badge.includes('A1') && stB.levels.find((l) => l.id === 'a1')?.checked === 'true', stB.badge);
+    await dismissToasts(page);
+
+    // 切 C2
+    await page.locator('.set-english [data-english-level-option="c2"]').click();
+    await waitFor(async () => (await readDB(page)).settings[0]?.englishLevel === 'c2', { timeout: 6000, label: 'level-c2-db' });
+    await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('英语水平已切换为「C2」')), { timeout: 5000, label: 'level-c2-toast' });
+    const stA = await cardState();
+    recordCheck(entry, '切到 C2：立即写 DB、toast、aria-checked 与徽章更新为 C2', stA.badge.includes('C2') && stA.levels.find((l) => l.id === 'c2')?.checked === 'true', stA.badge);
+    await dismissToasts(page);
+
+    // 方向键切换（radiogroup：C2 → ArrowRight → 循环回 A1）
+    await page.locator('.set-english [data-english-level-option="c2"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await waitFor(async () => (await readDB(page)).settings[0]?.englishLevel === 'a1', { timeout: 6000, label: 'level-arrow-db' });
+    await dismissToasts(page);
+    recordCheck(entry, '英语水平 radiogroup 支持方向键切换（C2 → ArrowRight → 循环回 A1）并写入 DB', (await readDB(page)).settings[0]?.englishLevel === 'a1');
+    await page.locator('.set-english [data-english-level-option="b1"]').click();
+    await waitFor(async () => (await readDB(page)).settings[0]?.englishLevel === 'b1', { timeout: 6000, label: 'level-b1-db' });
+    await dismissToasts(page);
+
+    // 关闭单词透镜 + 刷新持久化
+    await page.locator('.set-english [data-word-lens-toggle]').click();
+    await waitFor(async () => (await readDB(page)).settings[0]?.wordLensEnabled === false, { timeout: 6000, label: 'lens-off-db' });
+    await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('单词透镜已关闭')), { timeout: 5000, label: 'lens-off-toast' });
+    const stOff = await cardState();
+    recordCheck(entry, '关闭「显示单词透镜」：aria-checked=false、toast「单词透镜已关闭」、DB=false、徽章含已关闭', stOff.toggle?.checked === 'false' && stOff.badge.includes('已关闭'), JSON.stringify({ badge: stOff.badge, toggle: stOff.toggle?.checked }));
+    await dismissToasts(page);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.set-english [data-word-lens-toggle]', { timeout: 20000 });
+    await sleep(350);
+    const stOffR = await cardState();
+    recordCheck(entry, '刷新后：英语水平仍为 B1、单词透镜仍关闭', stOffR.toggle?.checked === 'false' && stOffR.levels.find((l) => l.id === 'b1')?.checked === 'true' && (await readDB(page)).settings[0]?.wordLensEnabled === false, JSON.stringify({ badge: stOffR.badge, toggle: stOffR.toggle?.checked }));
+
+    // 重新开启 + 刷新保持
+    await page.locator('.set-english [data-word-lens-toggle]').click();
+    await waitFor(async () => (await readDB(page)).settings[0]?.wordLensEnabled === true, { timeout: 6000, label: 'lens-on-db' });
+    await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('单词透镜已开启')), { timeout: 5000, label: 'lens-on-toast' });
+    await dismissToasts(page);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.set-english [data-word-lens-toggle]', { timeout: 20000 });
+    await sleep(350);
+    const stOnR = await cardState();
+    const dbOnR = await readDB(page);
+    recordCheck(entry, '重新开启透镜并刷新：toggle=true、englishLevel=b1 持久化', stOnR.toggle?.checked === 'true' && stOnR.badge.includes('已开启') && dbOnR.settings[0]?.wordLensEnabled === true && dbOnR.settings[0]?.englishLevel === 'b1', JSON.stringify({ badge: stOnR.badge, englishLevel: dbOnR.settings[0]?.englishLevel, wordLensEnabled: dbOnR.settings[0]?.wordLensEnabled }));
+
+    // settings-english.png：英语阅读卡片（卡片区域截图）
+    if (WANT_SCREENSHOTS) {
+      await page.evaluate(() => (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())).catch(() => {});
+      await page.locator('section.set-english').scrollIntoViewIfNeeded();
+      await sleep(600);
+      await dismissToasts(page);
+      await fsp.mkdir(SHOTS_DIR, { recursive: true });
+      await page.locator('section.set-english').screenshot({ path: path.join(SHOTS_DIR, 'settings-english.png') });
+      log('   shot saved: docs/screenshots/settings-english.png (section.set-english)');
+    }
+    data.englishSettings = { order: order.map((c) => c.replace('panel set-card ', '')), defaultState: st0, afterOffReload: stOffR, afterOnReload: stOnR };
+  });
+
+  // -------------------------------------------------------------------------
   // C13 The Lantern Library：单段流式翻译、内联显示、缓存、刷新后不再请求
   // -------------------------------------------------------------------------
   let lanternBookId = 'sample-lantern-library';
@@ -1599,6 +2049,49 @@ async function runDesktop(ctx, page, env) {
     data.lanternMeta = { chapters: lantern.chapters.map((c) => ({ title: c.title, words: c.wordCount })), totalWords: lantern.totalWords };
     recordCheck(entry, '打开英文书：首章标题正确', (await page.locator('.reader-chapter-title').innerText()).trim() === lantern.chapters[0].title, (await page.locator('.reader-chapter-title').innerText()).trim());
 
+    // v1.0.1：英文书默认两端对齐 + 自动断词（data-reader-lang="en" / 正文 lang="en"）
+    const enTypo = await page.evaluate(() => {
+      const root = document.querySelector('[data-reader-root]');
+      const chapter = document.querySelector('.reader-chapter');
+      const prose = document.querySelector('.reader-prose');
+      const cs = getComputedStyle(prose);
+      return {
+        rootLang: root.getAttribute('data-reader-lang'),
+        alignAttr: root.getAttribute('data-reader-align'),
+        chapterLang: chapter?.getAttribute('lang'),
+        proseLang: prose?.getAttribute('lang'),
+        textAlign: cs.textAlign,
+        hyphens: cs.hyphens || '',
+        webkitHyphens: cs.webkitHyphens || '',
+        textJustify: cs.textJustify,
+        overflowWrap: cs.overflowWrap,
+        wordBreak: cs.wordBreak,
+      };
+    });
+    data.enTypo = enTypo;
+    recordCheck(entry, '英文书默认排版：data-reader-lang="en"、章节与正文 lang="en"、text-align=justify、hyphens=auto（自动断词）、text-justify=inter-word、overflow-wrap=normal', enTypo.rootLang === 'en' && enTypo.alignAttr === 'justify' && enTypo.chapterLang === 'en' && enTypo.proseLang === 'en' && enTypo.textAlign === 'justify' && (enTypo.hyphens === 'auto' || enTypo.webkitHyphens === 'auto') && (enTypo.textJustify === 'inter-word' || enTypo.textJustify === 'auto') && enTypo.overflowWrap === 'normal' && enTypo.wordBreak === 'normal', JSON.stringify(enTypo));
+
+    // v1.0.1：单词透镜默认开启（CEFR B1）—— 英文正文单词渲染 ruby.word-lens（上方小号中文释义）
+    const lens0 = await page.evaluate(() => {
+      const rubies = Array.from(document.querySelectorAll('ruby.word-lens'));
+      const CJK = /[\u3400-\u9fff]/;
+      return {
+        count: rubies.length,
+        words: rubies.map((r) => r.getAttribute('data-word') || ''),
+        allRoleButton: rubies.every((r) => r.getAttribute('role') === 'button' && r.getAttribute('tabindex') === '0'),
+        allHaveGloss: rubies.every((r) => CJK.test(r.querySelector('rt')?.textContent || '')),
+        allHaveAria: rubies.every((r) => {
+          const aria = r.getAttribute('aria-label') || '';
+          const w = r.getAttribute('data-word') || '\u0000';
+          return aria.includes('：') && aria.includes(w) && CJK.test(aria);
+        }),
+        inEnProse: rubies.every((r) => !!r.closest('.reader-prose[lang="en"]')),
+        sample: rubies.slice(0, 6).map((r) => `${r.getAttribute('data-word')}=${(r.querySelector('rt')?.textContent || '').trim()}`),
+      };
+    });
+    data.lensChapter0Default = { count: lens0.count, uniqueWords: Array.from(new Set(lens0.words)).sort(), sample: lens0.sample };
+    recordCheck(entry, '单词透镜默认开启（CEFR B1）：英文正文渲染 ruby.word-lens（数量 > 0），均带 data-word / role=button / tabindex=0 / aria-label / 中文 rt 释义且位于 lang="en" 正文内', lens0.count > 0 && lens0.allRoleButton && lens0.allHaveGloss && lens0.allHaveAria && lens0.inEnProse, JSON.stringify({ count: lens0.count, sample: lens0.sample, allRoleButton: lens0.allRoleButton, allHaveGloss: lens0.allHaveGloss, allHaveAria: lens0.allHaveAria, inEnProse: lens0.inEnProse }));
+
     const ids = await page.evaluate(() => {
       const nodes = Array.from(document.querySelectorAll('[data-source-block]'));
       const paras = nodes.filter((n) => n.getAttribute('data-block-type') === 'paragraph' && n.querySelector('[data-action="translate"]'));
@@ -1614,9 +2107,11 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '找到首段与可翻译块数量', firstParaId !== null && totalTranslatable >= 6, `firstParaId=${firstParaId} translatable=${totalTranslatable} blocks=${ids.totalBlocks}`);
 
     // 真实阅读 ~8 秒，产生 The Lantern Library 的真实 session（只滚到约一半，保留未读前沿给后续阅读）
+    // 点击正文左侧空白边距建立交互（避免点中 ruby 弹出词典），再把鼠标移回正文中心滚动
+    await page.mouse.click(150, 480);
     await page.mouse.move(700, 480);
-    await page.mouse.click(700, 480);
     const t0 = Date.now();
+    const preLanternIds = new Set((await getBookState(page, 'sample-lantern-library')).sessions.map((s) => s.id));
     let k = 0;
     while (Date.now() - t0 < 8200) {
       await sleep(1650);
@@ -1627,10 +2122,16 @@ async function runDesktop(ctx, page, env) {
       }
     }
     await sleep(500);
-    const hudRead = await getHud(page);
     const scRead = await getScroll(page);
-    recordCheck(entry, '英文书真实阅读：HUD 计时与速度出现（章节未读完，保留后续阅读空间）', parseClock(hudRead.clock) >= 5000 && /\d+\s*词\/分钟/.test(hudRead.speed) && (hudRead.sessionWords || 0) > 0 && hudRead.sessionWords < 585 && scRead.scrollTop < scRead.maxScroll - 10, `clock=${hudRead.clock} speed=${hudRead.speed} sessionWords=${hudRead.sessionWords}/${lantern.chapters[0].wordCount} scrollTop=${Math.round(scRead.scrollTop)}/${Math.round(scRead.maxScroll)}`);
-    data.lanternRead = { wheels: k, hudClock: hudRead.clock, speed: hudRead.speed, sessionWords: hudRead.sessionWords, scrollTop: Math.round(scRead.scrollTop), maxScroll: Math.round(scRead.maxScroll) };
+    // 轮询等节流落库：本次新会话 activeMs ≥ 5s 且 wordsRead > 0（章节未读完）
+    const stRead = await waitBookState(page, 'sample-lantern-library', (st) => {
+      const cur = st.latest;
+      return cur && !preLanternIds.has(cur.id) && cur.activeMs >= 5000 && cur.wordsRead > 0 ? st : false;
+    }, { timeout: 11000, interval: 350, label: 'lantern-session-save' });
+    const lr = stRead.latest;
+    const lrWpm = sessionWpm(lr);
+    recordCheck(entry, '英文书真实阅读落库：新会话 activeMs ≥ 5s、wordsRead > 0 且 < 整章字数（保留后续阅读空间）', lr.activeMs >= 5000 && lr.wordsRead > 0 && lr.wordsRead < lantern.chapters[0].wordCount && lrWpm > 0 && scRead.scrollTop < scRead.maxScroll - 10, `activeMs=${lr.activeMs}ms wpm=${lrWpm.toFixed(0)} 词/分钟 wordsRead=${lr.wordsRead}/${lantern.chapters[0].wordCount} scrollTop=${Math.round(scRead.scrollTop)}/${Math.round(scRead.maxScroll)}`);
+    data.lanternRead = { wheels: k, session: { id: lr.id, activeMs: lr.activeMs, wordsRead: lr.wordsRead, wpm: Number(lrWpm.toFixed(1)) }, scrollTop: Math.round(scRead.scrollTop), maxScroll: Math.round(scRead.maxScroll) };
     // 回到章首（真实向上滚动）
     for (let j = 0; j < 10; j += 1) {
       const sc = await getScroll(page);
@@ -1641,11 +2142,7 @@ async function runDesktop(ctx, page, env) {
     await sleep(500);
 
     const reqBefore = aiRequests.length;
-    const src = page.locator(`.reader-source[data-block-id="${firstParaId}"]`);
-    await src.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await src.locator('.reader-prose').first().hover();
-    await src.locator('[data-action="translate"]').click();
+    await hoverParagraphAction(page, firstParaId, 'translate');
 
     // 采样流式文本
     const samples = [];
@@ -1867,9 +2364,7 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '模型已切换为 mock-401 并保存', db401.settings[0]?.ai.model === 'mock-401', db401.settings[0]?.ai.model);
 
     const src = page.locator(`.reader-source[data-block-id="${firstParaId}"]`);
-    await src.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await src.locator('.reader-prose').first().hover();
+    await hoverParagraphAction(page, firstParaId, null); // 仅滚到安全位置并 hover 正文
     const errText = await withIntentional(
       'C15',
       (info) => (info.kind === 'http>=400' && info.status === 401) || /401|Unauthorized|Failed to load resource/.test(`${info.text || ''} ${info.url || ''}`),
@@ -1944,11 +2439,7 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '切到 日本語 后：已有中文译文（DB 1 条）不被复用/展示，日语缓存为空', zhCount === 1 && jaCount0 === 0 && shown0 === 0, `zh=${zhCount} ja=${jaCount0} dom=${shown0}`);
 
     const reqBeforeJa = aiRequests.length;
-    const src = page.locator(`.reader-source[data-block-id="${firstParaId}"]`);
-    await src.scrollIntoViewIfNeeded();
-    await sleep(300);
-    await src.locator('.reader-prose').first().hover();
-    await src.locator('[data-action="translate"]').click();
+    await hoverParagraphAction(page, firstParaId, 'translate');
     await page.waitForFunction(
       (id) => {
         const w = document.querySelector(`.reader-block[data-block-wrapper-id="${id}"]`);
@@ -2055,40 +2546,63 @@ async function runDesktop(ctx, page, env) {
     const prefOn = (await readDB(page)).settings[0]?.reader?.showTranslations;
     recordCheck(entry, 'showTranslations=true 刷新后保持：全部译文直接从缓存显示、无骨架、无新 AI 请求', shownState.blocks === totalTranslatable && shownState.eyebrow.includes('AI 译文 · 简体中文') && shownState.firstText === naturalZhText && prefOn === true && aiRequests.length === reqBeforeReload2, `dom=${shownState.blocks} pref=${prefOn} req+${aiRequests.length - reqBeforeReload2}`);
 
-    // 刷新后新会话：以真实阅读产生 HUD 数据（也是 The Lantern Library 的又一条真实会话）
+    // 刷新后新会话：以真实阅读产生新的真实会话（The Lantern Library 的又一条真实会话记录，用于统计与截图）
+    // 点击正文左侧空白边距建立交互（避免点中 ruby 弹出词典导致滚轮落在浮层上），再把鼠标移回正文中心滚动
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.mouse.click(150, 480);
     await page.mouse.move(700, 480);
-    await page.mouse.click(700, 480);
+    const preShotIds = new Set((await getBookState(page, 'sample-lantern-library')).sessions.map((s) => s.id));
     const t0 = Date.now();
     let k = 0;
-    while (Date.now() - t0 < 8600) {
-      await sleep(1650);
-      await page.mouse.wheel(0, 290 + (k % 2) * 30);
-      k += 1;
+    while (Date.now() - t0 < 10000) {
+      await sleep(1600);
+      // 兜底：若意外弹出了单词透镜浮层（固定定位会吞掉滚轮），先 Esc 关闭再滚
+      if (await page.locator('[data-word-lens-popover]').count()) {
+        await page.keyboard.press('Escape');
+        await page.mouse.move(700, 480);
+        await sleep(150);
+      }
+      const sc = await getScroll(page);
+      // 自适应滚动：滚到接近章末（确保越过 C13 已读前沿 ~780px 产生新读完词数），但留出章末余量
+      if (sc.scrollTop < sc.maxScroll - 140) {
+        await page.mouse.wheel(0, 320 + (k % 2) * 30);
+        k += 1;
+      }
     }
-    // 向上滚回章首，让原文首段 + 译文 + HUD 同屏
+    const elapsedShot = Date.now() - t0;
+    // 向上滚回章首，让原文首段 + 内联译文同屏（底部已无 HUD）
     for (let j = 0; j < 12; j += 1) {
       const sc = await getScroll(page);
       if (sc.scrollTop <= 2) break;
       await page.mouse.wheel(0, -640);
       await sleep(200);
     }
-    await sleep(1300);
-    const hudShot = await getHud(page);
+    await sleep(900);
+    const stShot = await waitBookState(page, 'sample-lantern-library', (st) => {
+      const cur = st.latest;
+      return cur && !preShotIds.has(cur.id) && cur.activeMs >= 6000 && cur.wordsRead > 0 ? st : false;
+    }, { timeout: 16000, interval: 350, label: 'lantern-shot-session' });
+    const sessShot = stShot.latest;
+    const sessShotWpm = sessionWpm(sessShot);
     const shotInfo = await page.evaluate((id) => {
       const tr = document.querySelector(`.reader-block[data-block-wrapper-id="${id}"] [data-translation-block]`)?.getBoundingClientRect();
-      const hud = document.querySelector('[data-reading-hud]')?.getBoundingClientRect();
-      return { trTop: tr ? Math.round(tr.top) : null, trBottom: tr ? Math.round(tr.bottom) : null, hudTop: hud ? Math.round(hud.top) : null, hudBottom: hud ? Math.round(hud.bottom) : null, vw: window.innerWidth, vh: window.innerHeight };
+      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect();
+      return { trTop: tr ? Math.round(tr.top) : null, trBottom: tr ? Math.round(tr.bottom) : null, toolbarBottom: tb ? Math.round(tb.bottom) : null, vw: window.innerWidth, vh: window.innerHeight };
     }, firstParaId);
+    const chromeShot = await page.evaluate(inspectReaderChrome);
     await dismissToasts(page);
-    recordCheck(entry, '截图前 HUD 有真实数据（计时>0、速度>0）且首段译文与 HUD 均在视口内', parseClock(hudShot.clock) >= 6000 && /\d+\s*词\/分钟/.test(hudShot.speed) && shotInfo.trTop > 60 && shotInfo.trBottom < shotInfo.hudTop && shotInfo.hudBottom <= shotInfo.vh, JSON.stringify({ hud: { clock: hudShot.clock, speed: hudShot.speed, sessionWords: hudShot.sessionWords }, ...shotInfo }));
-    data.translation.final = { zhCount: totalTranslatable, hud: hudShot, shotInfo };
+    recordCheck(entry, '截图前阅读数据已落库（刷新后新会话 activeMs ≥ 6s、wordsRead > 0、速度 > 0）', sessShot.activeMs >= 6000 && sessShot.activeMs <= elapsedShot + 7000 && sessShot.wordsRead > 0 && sessShotWpm > 0, `activeMs=${sessShot.activeMs}ms（实际阅读 ${(elapsedShot / 1000).toFixed(1)}s）wordsRead=${sessShot.wordsRead} wpm=${sessShotWpm.toFixed(0)} 词/分钟`);
+    recordCheck(entry, 'reader-translation.png 取景：首段译文完整位于顶栏下方与视口内（底部无 HUD/遮挡控件，无 toast）', shotInfo.trTop > shotInfo.toolbarBottom && shotInfo.trTop > 60 && shotInfo.trBottom <= shotInfo.vh - 12 && chromeOk(chromeShot) && (await page.locator('.toast').count()) === 0, JSON.stringify({ ...shotInfo, chrome: chromeBrief(chromeShot) }).slice(0, 320));
+    data.translation.final = { zhCount: totalTranslatable, session: { id: sessShot.id, activeMs: sessShot.activeMs, wordsRead: sessShot.wordsRead, wpm: Number(sessShotWpm.toFixed(1)) }, shotInfo, priorSessionCount: preShotIds.size };
     await shot(page, 'reader-translation.png');
     await shot(page, 'reader-translation.png', { toDocs: false });
 
     // 为移动端截图准备：翻译第 2 章（index 1，简体中文，mock 返回【模拟译文】）+ 真实阅读几秒（保留未读前沿）；
-    // 移动端打开本书会恢复到第 2 章，触摸滑动可产生新的真实词数（HUD 速度 > 0）
+    // 移动端打开本书会恢复到第 2 章，触摸滑动可产生新的真实词数
     await openTocAndSelect(page, 1);
-    await sleep(600);
+    await sleep(900);
+    const stCh1Pre = await getBookState(page, 'sample-lantern-library');
+    const ch1SessionBefore = stCh1Pre.latest; // 切章会 flush 当前会话，作为第 2 章阅读前的基线
     await page.locator('[data-toolbar-action="ai"]').click();
     await page.waitForSelector('[data-ai-popover]');
     const ch1Translatable = await page.locator('[data-action="translate"]').count();
@@ -2100,12 +2614,19 @@ async function runDesktop(ctx, page, env) {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-ai-popover]', { state: 'detached' });
     await dismissToasts(page);
+    // 点击左侧空白边距建立交互（避免点中 ruby 弹出词典浮层吞掉滚轮），再把鼠标移到正文中心
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.mouse.click(150, 480);
     await page.mouse.move(700, 480);
-    await page.mouse.click(700, 480);
     const t1 = Date.now();
     let k1 = 0;
-    while (Date.now() - t1 < 8400) {
+    while (Date.now() - t1 < 8800) {
       await sleep(1650);
+      if (await page.locator('[data-word-lens-popover]').count()) {
+        await page.keyboard.press('Escape');
+        await page.mouse.move(700, 480);
+        await sleep(150);
+      }
       const sc = await getScroll(page);
       if (sc.scrollTop < sc.maxScroll * 0.35) {
         await page.mouse.wheel(0, 240 + (k1 % 2) * 30);
@@ -2113,12 +2634,467 @@ async function runDesktop(ctx, page, env) {
       }
     }
     await sleep(900);
-    const hudCh1 = await getHud(page);
     const scCh1 = await getScroll(page);
-    const dbCh1 = await readDB(page);
-    const ch1Zh = dbCh1.translations.filter((t) => t.bookId === lanternBookId && t.chapterIndex === 1 && t.targetLanguage === '简体中文').length;
-    data.translation.chapter2 = { translatable: ch1Translatable, zhCached: ch1Zh, hudClock: hudCh1.clock, speed: hudCh1.speed, sessionWords: hudCh1.sessionWords, scrollTop: Math.round(scCh1.scrollTop), maxScroll: Math.round(scCh1.maxScroll) };
-    recordCheck(entry, '第 2 章整章翻译完成且真实阅读产生新词数（为移动端截图保留未读内容）', ch1Zh === ch1Translatable && ch1Zh >= 6 && hudCh1.sessionWords > 0 && /\d+\s*词\/分钟/.test(hudCh1.speed) && scCh1.scrollTop < scCh1.maxScroll - 8, JSON.stringify(data.translation.chapter2));
+    const stCh1 = await waitBookState(page, 'sample-lantern-library', (st) => {
+      const cur = st.latest;
+      return cur && cur.id === ch1SessionBefore.id && cur.wordsRead > ch1SessionBefore.wordsRead && cur.activeMs >= ch1SessionBefore.activeMs + 6000 ? st : false;
+    }, { timeout: 16000, interval: 350, label: 'ch1-read-session' });
+    const sessCh1 = stCh1.latest;
+    const ch1Zh = stCh1.db.translations.filter((t) => t.bookId === lanternBookId && t.chapterIndex === 1 && t.targetLanguage === '简体中文').length;
+    const ch1WordsDelta = sessCh1.wordsRead - ch1SessionBefore.wordsRead;
+    data.translation.chapter2 = { translatable: ch1Translatable, zhCached: ch1Zh, sessionBefore: { id: ch1SessionBefore.id, activeMs: ch1SessionBefore.activeMs, wordsRead: ch1SessionBefore.wordsRead }, sessionAfter: { id: sessCh1.id, activeMs: sessCh1.activeMs, wordsRead: sessCh1.wordsRead, wpm: Number(sessionWpm(sessCh1).toFixed(1)) }, wordsDelta: ch1WordsDelta, scrollTop: Math.round(scCh1.scrollTop), maxScroll: Math.round(scCh1.maxScroll) };
+    recordCheck(entry, '第 2 章整章翻译完成且真实阅读产生新词数（为移动端截图保留未读内容）', ch1Zh === ch1Translatable && ch1Zh >= 6 && ch1WordsDelta > 0 && sessCh1.activeMs >= ch1SessionBefore.activeMs + 6000 && sessionWpm(sessCh1) > 0 && scCh1.scrollTop < scCh1.maxScroll - 8, JSON.stringify(data.translation.chapter2));
+  });
+
+  // -------------------------------------------------------------------------
+  // C18 单词透镜 + 英语水平 + 英文两端对齐/断词（v1.0.1 新增）
+  // -------------------------------------------------------------------------
+  await runStep('C18', '单词透镜与英文排版：默认 justify/hyphens auto；ruby.word-lens 随 CEFR 英语水平（A1/B2/C2/B1）变化且词集互斥、徽章对应当前级别；词典浮层（词/音标/级别/中文释义/例句）点击/切换/外部/Esc/滚动/抽屉关闭；关闭透镜后 0 个 ruby 且刷新保持；截图 reader-word-lens.png', async (entry) => {
+    const CJK_RE = /[\u3400-\u9fff]/;
+    const setEnglishLevel = async (lvl, label) => {
+      await page.goto(`${base}/#/settings`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.set-english [data-english-level-option]', { timeout: 20000 });
+      await page.waitForFunction(() => !document.querySelector('.settings-page[aria-busy="true"]'), null, { timeout: 15000 });
+      await dismissToasts(page);
+      const cur = (await readDB(page)).settings[0]?.englishLevel;
+      if (cur !== lvl) {
+        await page.locator(`.set-english [data-english-level-option="${lvl}"]`).click();
+        await waitFor(async () => (await readDB(page)).settings[0]?.englishLevel === lvl, { timeout: 6000, label: `set-level-${lvl}` });
+        await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes(`英语水平已切换为「${label}」`)), { timeout: 5000, label: `set-level-toast-${lvl}` });
+        await dismissToasts(page);
+      }
+    };
+    const openEnglishBook = async () => {
+      await page.goto(`${base}/#/read/sample-lantern-library`, { waitUntil: 'domcontentloaded' });
+      await waitReaderReady(page);
+      await sleep(1000);
+    };
+    const readLens = () =>
+      page.evaluate(() => {
+        const rubies = Array.from(document.querySelectorAll('ruby.word-lens'));
+        const CJK = /[\u3400-\u9fff]/;
+        return {
+          count: rubies.length,
+          words: rubies.map((r) => r.getAttribute('data-word') || ''),
+          allHaveGloss: rubies.every((r) => CJK.test(r.querySelector('rt')?.textContent || '')),
+          allInProse: rubies.every((r) => !!r.closest('.reader-prose')),
+          chapter: (document.querySelector('.reader-chapter-title')?.textContent || '').trim(),
+        };
+      });
+    const readPopover = () =>
+      page.evaluate(() => {
+        const p = document.querySelector('[data-word-lens-popover]');
+        if (!p) return null;
+        const r = p.getBoundingClientRect();
+        const cs = getComputedStyle(p);
+        return {
+          role: p.getAttribute('role'),
+          ariaLabel: p.getAttribute('aria-label'),
+          dataWord: p.getAttribute('data-word'),
+          word: (p.querySelector('.word-lens-word')?.textContent || '').trim(),
+          phonetic: (p.querySelector('.word-lens-phonetic')?.textContent || '').trim(),
+          levelBadge: (p.querySelector('.word-lens-level')?.textContent || '').trim(),
+          senses: Array.from(p.querySelectorAll('.word-lens-senses li')).map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim()),
+          exampleEn: (p.querySelector('.word-lens-example-en')?.textContent || '').trim(),
+          exampleZh: (p.querySelector('.word-lens-example-zh')?.textContent || '').trim(),
+          rect: { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) },
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          visibility: cs.visibility,
+        };
+      });
+    const popoverVisible = () => page.locator('[data-word-lens-popover]').count();
+    // 计算某个 ruby 词当前在视口内可点击的坐标（用 elementFromPoint 校验命中该 ruby，避免点到 rt 之外或被遮挡处）
+    const rubyPoint = (word) =>
+      page.evaluate((w) => {
+        const rubies = Array.from(document.querySelectorAll('ruby.word-lens')).filter((r) => r.getAttribute('data-word') === w);
+        for (const el of rubies) {
+          const r = el.getBoundingClientRect();
+          for (const fy of [0.68, 0.6, 0.76, 0.52, 0.86]) {
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height * fy;
+            if (x < 2 || y < 2 || x > window.innerWidth - 2 || y > window.innerHeight - 2) continue;
+            const hit = document.elementFromPoint(x, y);
+            const ruby = hit && hit.closest ? hit.closest('ruby.word-lens') : null;
+            if (ruby && ruby.getAttribute('data-word') === w) return { x, y, top: Math.round(r.top), bottom: Math.round(r.bottom) };
+          }
+        }
+        return null;
+      }, word);
+    // 把目标词的 ruby 瞬时滚动到视口中上部，等滚动事件稳定后再用鼠标点击（避免 click 自动滚动触发「滚动关闭浮层」）
+    const clickRubyWord = async (word) => {
+      if (!word) return false;
+      // 若已有浮层打开（上一子步骤遗留），先 Esc 关闭：产品设计中再次点击同一个词会「关闭」浮层，直接点会导致后续等待超时
+      if ((await popoverVisible()) > 0) {
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[data-word-lens-popover]', { state: 'detached', timeout: 2500 }).catch(() => {});
+        await sleep(180);
+      }
+      let pt = await rubyPoint(word);
+      if (!pt || pt.top < 96 || pt.bottom > 930) {
+        await page.evaluate((w) => {
+          const el = Array.from(document.querySelectorAll('ruby.word-lens')).find((r) => r.getAttribute('data-word') === w);
+          if (!el) return;
+          const sc = document.querySelector('[data-reader-scroll]');
+          const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+          const r = el.getBoundingClientRect();
+          const target = tb + Math.max(90, Math.min(320, (sc.clientHeight - tb) * 0.34));
+          sc.scrollTo({ top: Math.max(0, sc.scrollTop + (r.top - target)), behavior: 'auto' });
+        }, word);
+        await sleep(650);
+        pt = await rubyPoint(word);
+      }
+      if (!pt) return false;
+      await page.mouse.click(pt.x, pt.y);
+      await page.waitForSelector('[data-word-lens-popover]', { timeout: 4000 });
+      await sleep(240);
+      return true;
+    };
+
+    // 1) 回到第 1 章章首（C17 结束于第 2 章）
+    await dismissToasts(page);
+    await openTocAndSelect(page, 0);
+    await sleep(800);
+    await page.mouse.move(700, 480);
+    for (let j = 0; j < 12; j += 1) {
+      const sc = await getScroll(page);
+      if (sc.scrollTop <= 2) break;
+      await page.mouse.wheel(0, -700);
+      await sleep(180);
+    }
+    await sleep(700);
+    const alignState = await page.evaluate(() => {
+      const root = document.querySelector('[data-reader-root]');
+      const prose = document.querySelector('.reader-prose');
+      const cs = getComputedStyle(prose);
+      return {
+        rootLang: root.getAttribute('data-reader-lang'),
+        alignAttr: root.getAttribute('data-reader-align'),
+        chapterLang: document.querySelector('.reader-chapter')?.getAttribute('lang'),
+        proseLang: prose?.getAttribute('lang'),
+        textAlign: cs.textAlign,
+        hyphens: cs.hyphens || '',
+        textJustify: cs.textJustify,
+        overflowWrap: cs.overflowWrap,
+        wordBreak: cs.wordBreak,
+        chapter: (document.querySelector('.reader-chapter-title')?.textContent || '').trim(),
+      };
+    });
+    data.englishAlign = alignState;
+    recordCheck(entry, '英文书第 1 章：两端对齐 + 自动断词（data-reader-lang="en" / lang="en" / text-align=justify / hyphens=auto / text-justify=inter-word / overflow-wrap=normal）', alignState.chapter === 'The Lamp on the Quay' && alignState.rootLang === 'en' && alignState.alignAttr === 'justify' && alignState.chapterLang === 'en' && alignState.proseLang === 'en' && alignState.textAlign === 'justify' && alignState.hyphens === 'auto' && (alignState.textJustify === 'inter-word' || alignState.textJustify === 'auto') && alignState.overflowWrap === 'normal' && alignState.wordBreak === 'normal', JSON.stringify(alignState));
+
+    // 2) 默认（CEFR B1）单词透镜
+    const lensInt = await readLens();
+    const intSet = Array.from(new Set(lensInt.words)).sort();
+    data.wordLens = { b1: { count: lensInt.count, unique: intSet.length, words: intSet } };
+    recordCheck(entry, '默认（CEFR B1）单词透镜：ruby.word-lens 数量 > 0，全部含中文 rt 释义且位于正文内', lensInt.count > 0 && lensInt.allHaveGloss && lensInt.allInProse, `count=${lensInt.count} unique=${intSet.length} sample=${intSet.slice(0, 8).join(', ')}`);
+
+    // 3) 点击第一个 ruby → 词典浮层字段
+    const firstWordAttr = await page.evaluate(() => document.querySelector('ruby.word-lens')?.getAttribute('data-word') || null);
+    const opened1 = await clickRubyWord(firstWordAttr);
+    if (!opened1) throw new Error(`无法点击 ruby 打开词典：${firstWordAttr}`);
+    const pop1 = await readPopover();
+    const pop1Ok = !!pop1 && pop1.role === 'dialog' && pop1.ariaLabel === '单词透镜' && pop1.dataWord === firstWordAttr && pop1.word === pop1.dataWord && pop1.phonetic.length > 0 && pop1.levelBadge === 'B1 词汇' && pop1.senses.length >= 1 && pop1.senses.every((s) => CJK_RE.test(s)) && pop1.exampleEn.length > 10 && pop1.exampleZh.length > 0 && pop1.rect.l >= 0 && pop1.rect.t >= 0 && pop1.rect.r <= pop1.vw + 1 && pop1.rect.b <= pop1.vh + 1 && pop1.visibility === 'visible';
+    recordCheck(entry, '点击 .word-lens 弹出词典浮层 [data-word-lens-popover]（role=dialog aria-label="单词透镜"）：含单词、音标、级别徽章「B1 词汇」、中文释义、英文例句与中文例句，且完整位于视口内', pop1Ok, JSON.stringify({ ...(pop1 || {}), senses: pop1 ? pop1.senses.slice(0, 2) : [] }));
+    data.wordLens.popover1 = pop1;
+
+    // 4) 浮层保持打开时点击视口内另一个不同的词 → 切换为该词（不触发滚动/关闭）
+    const secondVisible = await page.evaluate((w1) => {
+      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+      const vh = window.innerHeight;
+      const rubies = Array.from(document.querySelectorAll('ruby.word-lens')).filter((r) => {
+        const w = r.getAttribute('data-word') || '';
+        if (!w || w === w1) return false;
+        const b = r.getBoundingClientRect();
+        return b.top > tb + 16 && b.bottom < vh - 24 && b.left > 120 && b.right < window.innerWidth - 120;
+      });
+      for (const el of rubies) {
+        const r = el.getBoundingClientRect();
+        for (const fy of [0.68, 0.6, 0.76, 0.52, 0.86]) {
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height * fy;
+          const hit = document.elementFromPoint(x, y);
+          const ruby = hit && hit.closest ? hit.closest('ruby.word-lens') : null;
+          if (ruby && ruby.getAttribute('data-word') === el.getAttribute('data-word')) return { word: el.getAttribute('data-word'), x, y };
+        }
+      }
+      return null;
+    }, firstWordAttr);
+    if (secondVisible) {
+      await page.mouse.click(secondVisible.x, secondVisible.y);
+      await page.waitForFunction((w) => document.querySelector('[data-word-lens-popover]')?.getAttribute('data-word') === w, secondVisible.word, { timeout: 4000 });
+      await sleep(240);
+      const pop2 = await readPopover();
+      recordCheck(entry, '浮层打开时点击视口内另一个 ruby（页面不滚动）：词典直接切换为新词（data-word / 单词 / 释义更新）', !!pop2 && pop2.dataWord === secondVisible.word && pop2.word === secondVisible.word && pop2.dataWord !== pop1.dataWord && pop2.senses.length >= 1 && pop2.levelBadge.length > 0, JSON.stringify({ word: pop2?.dataWord, badge: pop2?.levelBadge, zh: pop2?.senses?.[0] }));
+    } else {
+      // 视口内没有第二个不同的 ruby 时：关闭后滚到另一个词再点击
+      await page.keyboard.press('Escape');
+      await sleep(200);
+      const secondWordAttr = await page.evaluate((w1) => Array.from(document.querySelectorAll('ruby.word-lens')).map((r) => r.getAttribute('data-word')).find((w) => w && w !== w1) || null, firstWordAttr);
+      const opened2 = secondWordAttr ? await clickRubyWord(secondWordAttr) : false;
+      const pop2 = opened2 ? await readPopover() : null;
+      recordCheck(entry, '点击另一个 ruby：词典切换为新词（data-word / 单词 / 释义更新；视口内无第二个不同词时滚动后点击）', opened2 && !!pop2 && pop2.dataWord === secondWordAttr && pop2.word === secondWordAttr && pop2.dataWord !== pop1.dataWord && pop2.senses.length >= 1 && pop2.levelBadge.length > 0, JSON.stringify({ word: pop2?.dataWord, badge: pop2?.levelBadge, fallbackScrolled: true }));
+    }
+
+    // 5) 点击外部关闭
+    await page.mouse.click(120, 520);
+    await sleep(350);
+    recordCheck(entry, '点击浮层外部关闭词典', (await popoverVisible()) === 0);
+
+    // 6) 键盘 Enter / Space 打开、Esc 关闭
+    const kbRuby = page.locator('ruby.word-lens').first();
+    await kbRuby.scrollIntoViewIfNeeded();
+    await sleep(500); // 等滚动事件稳定后再聚焦并按 Enter/Space（滚动会自动关闭浮层）
+    await kbRuby.focus();
+    await sleep(150);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('[data-word-lens-popover]', { timeout: 3000 });
+    const kbOpen1 = await page.evaluate(() => document.querySelector('[data-word-lens-popover]')?.getAttribute('data-word'));
+    await page.keyboard.press('Escape');
+    await sleep(250);
+    const kbClosed1 = (await popoverVisible()) === 0;
+    await kbRuby.focus();
+    await page.keyboard.press('Space');
+    await page.waitForSelector('[data-word-lens-popover]', { timeout: 3000 });
+    const kbOpen2 = await page.evaluate(() => document.querySelector('[data-word-lens-popover]')?.getAttribute('data-word'));
+    await page.keyboard.press('Escape');
+    await sleep(250);
+    const kbClosed2 = (await popoverVisible()) === 0;
+    const kbExpected = await kbRuby.getAttribute('data-word');
+    recordCheck(entry, '键盘可用：聚焦 ruby 按 Enter 或 Space 打开词典（词一致），Esc 关闭', !!kbOpen1 && kbOpen1 === kbExpected && kbClosed1 && !!kbOpen2 && kbOpen2 === kbExpected && kbClosed2, JSON.stringify({ kbOpen1, kbOpen2, kbExpected, kbClosed1, kbClosed2 }));
+
+    // 7) 滚动正文 / 打开目录抽屉时浮层自动关闭
+    const opened7 = await clickRubyWord(firstWordAttr);
+    // 注意：浮层固定定位在正文列内（覆盖 700,480 附近），把鼠标移到右侧空白边距（仍在阅读容器内）再滚动，才会滚动正文
+    await page.mouse.move(1180, 600);
+    await page.mouse.wheel(0, 160);
+    await sleep(500);
+    const closedByScroll = (await popoverVisible()) === 0;
+    for (let j = 0; j < 4; j += 1) {
+      const sc = await getScroll(page);
+      if (sc.scrollTop <= 2) break;
+      await page.mouse.wheel(0, -700);
+      await sleep(180);
+    }
+    await sleep(500);
+    const opened7b = await clickRubyWord(firstWordAttr);
+    let closedByDrawer = false;
+    if (opened7b) {
+      await page.locator('[data-toolbar-action="toc"]').click();
+      await page.waitForSelector('[data-toc-drawer]');
+      await sleep(300);
+      closedByDrawer = (await popoverVisible()) === 0;
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-toc-drawer]', { state: 'detached' });
+      await sleep(250);
+    }
+    recordCheck(entry, '滚动正文或打开目录抽屉时词典浮层自动关闭', opened7 && opened7b && closedByScroll && closedByDrawer, JSON.stringify({ opened7, opened7b, closedByScroll, closedByDrawer }));
+
+    // 8) 开启透镜时英文段落划线（高亮）仍正常，且不破坏 ruby 标注
+    const hlBlockId = await page.evaluate(() => Number(document.querySelector('.reader-source[data-block-type="paragraph"]')?.dataset.blockId ?? 0));
+    await hoverParagraphAction(page, hlBlockId, 'highlight');
+    await page.waitForSelector('.reader-source.is-highlighted', { timeout: 5000 });
+    const hlWithLens = await readLens();
+    await page.locator(`.reader-source[data-block-id="${hlBlockId}"]`).locator('[data-action="highlight"]').click();
+    await page.waitForFunction(() => !document.querySelector('.reader-source.is-highlighted'), null, { timeout: 5000 });
+    recordCheck(entry, '开启单词透镜时英文段落划线操作仍正常（高亮可加可取消，ruby 数量不变）', hlWithLens.count === lensInt.count && hlWithLens.count > 0, `highlighted rubies=${hlWithLens.count}/${lensInt.count}（翻译流程见 C13–C17，均在透镜开启状态下完成）`);
+    await dismissToasts(page);
+
+    // 9) 截图 reader-word-lens.png：第 1 章正文 ruby 标注 + 词典浮层
+    await page.mouse.move(700, 480);
+    for (let j = 0; j < 6; j += 1) {
+      const sc = await getScroll(page);
+      if (sc.scrollTop <= 2) break;
+      await page.mouse.wheel(0, -700);
+      await sleep(180);
+    }
+    await sleep(600);
+    const chromeBeforePop = await page.evaluate(inspectReaderChrome);
+    const shotRubyWord = await page.evaluate(() => {
+      const rubies = Array.from(document.querySelectorAll('ruby.word-lens'));
+      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+      const cand = rubies.find((r) => {
+        const b = r.getBoundingClientRect();
+        return b.top > tb + 110 && b.bottom < window.innerHeight - 320 && b.left > 200 && b.right < window.innerWidth - 200;
+      });
+      return cand ? cand.getAttribute('data-word') : null;
+    });
+    let shotPop = null;
+    let shotOk = false;
+    if (shotRubyWord) {
+      const shotPt = await rubyPoint(shotRubyWord);
+      if (shotPt) {
+        await page.mouse.click(shotPt.x, shotPt.y);
+        await page.waitForSelector('[data-word-lens-popover]', { timeout: 3000 });
+        await sleep(420);
+        shotPop = await readPopover();
+        await dismissToasts(page);
+        shotOk = !!shotPop && shotPop.visibility === 'visible' && shotPop.rect.l >= 0 && shotPop.rect.t >= 0 && shotPop.rect.r <= shotPop.vw && shotPop.rect.b <= shotPop.vh;
+      }
+    }
+    if (shotOk) {
+      recordCheck(entry, 'reader-word-lens.png 取景：ruby 标注正文 + 词典浮层完整位于视口内、无底部计时 HUD / toast', chromeOk(chromeBeforePop), JSON.stringify({ pop: { word: shotPop.word, rect: shotPop.rect, vw: shotPop.vw, vh: shotPop.vh }, chrome: chromeBrief(chromeBeforePop) }).slice(0, 320));
+      await shot(page, 'reader-word-lens.png');
+      data.wordLens.shot = { word: shotPop?.word, rect: shotPop?.rect, chapter: 'The Lamp on the Quay', rubyCount: lensInt.count };
+    } else {
+      recordCheck(entry, 'reader-word-lens.png 取景：找到视口内上部的 ruby 并打开词典、无 HUD/toast', false, JSON.stringify({ shotRubyWord, shotPop: shotPop ? { visibility: shotPop.visibility, rect: shotPop.rect } : null, chrome: chromeBrief(chromeBeforePop) }).slice(0, 300));
+    }
+    await page.keyboard.press('Escape');
+    await sleep(250);
+
+    // 10) 切换 CEFR 英语水平（A1 → B2 → C2 → B1）：词集随级别变化、两两互斥，抽样词典徽章精确对应当前级别
+    const ensureChapter0 = async () => {
+      const title = (await page.locator('.reader-chapter-title').innerText()).trim();
+      if (title === 'The Lamp on the Quay') return;
+      await openTocAndSelect(page, 0);
+      await page.mouse.move(700, 480);
+      for (let j = 0; j < 12; j += 1) {
+        const sc = await getScroll(page);
+        if (sc.scrollTop <= 2) break;
+        await page.mouse.wheel(0, -700);
+        await sleep(150);
+      }
+      await sleep(700);
+    };
+    const collectLevel = async (lvl, label) => {
+      await setEnglishLevel(lvl, label);
+      await openEnglishBook();
+      await ensureChapter0();
+      let lens = await readLens();
+      let chapterUsed = lens.chapter;
+      if (lens.count === 0) {
+        // 第 1 章没有该级别词时（例如 CEFR C2 覆盖较少）：用目录依次查看其余章节，取首个有标注的章节
+        for (let ci = 1; ci < 5; ci += 1) {
+          await openTocAndSelect(page, ci);
+          await sleep(900);
+          const l2 = await readLens();
+          if (l2.count > 0) {
+            lens = l2;
+            chapterUsed = l2.chapter;
+            break;
+          }
+        }
+      }
+      const set = Array.from(new Set(lens.words)).sort();
+      const badgeSamples = [];
+      for (const w of set.slice(0, 3)) {
+        const opened = await clickRubyWord(w);
+        if (!opened) {
+          badgeSamples.push({ word: w, badge: '(open-failed)' });
+          continue;
+        }
+        const badge = (await page.locator('[data-word-lens-popover] .word-lens-level').innerText()).trim();
+        badgeSamples.push({ word: w, badge });
+        await page.keyboard.press('Escape');
+        await sleep(220);
+      }
+      return { lens, set, badgeSamples, chapterUsed };
+    };
+    const lvlA1 = await collectLevel('a1', 'A1');
+    const lvlB2 = await collectLevel('b2', 'B2');
+    const lvlC2 = await collectLevel('c2', 'C2');
+    const lvlB1 = await collectLevel('b1', 'B1');
+    data.wordLens.levels = {
+      a1: { count: lvlA1.lens.count, unique: lvlA1.set.length, words: lvlA1.set, badges: lvlA1.badgeSamples, chapterUsed: lvlA1.chapterUsed },
+      b2: { count: lvlB2.lens.count, unique: lvlB2.set.length, words: lvlB2.set, badges: lvlB2.badgeSamples, chapterUsed: lvlB2.chapterUsed },
+      c2: { count: lvlC2.lens.count, unique: lvlC2.set.length, words: lvlC2.set, badges: lvlC2.badgeSamples, chapterUsed: lvlC2.chapterUsed },
+      b1: { count: lvlB1.lens.count, unique: lvlB1.set.length, words: lvlB1.set, badges: lvlB1.badgeSamples, chapterUsed: lvlB1.chapterUsed },
+    };
+    const a1Set = lvlA1.set;
+    const b2Set = lvlB2.set;
+    const c2Set = lvlC2.set;
+    const b1Set = lvlB1.set;
+    const setEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const inter = (a, b) => a.filter((x) => b.includes(x));
+    const sets = [a1Set, b2Set, c2Set, b1Set];
+    let pairwiseDisjoint = true;
+    for (let i = 0; i < sets.length; i += 1) {
+      for (let j = i + 1; j < sets.length; j += 1) {
+        if (inter(sets[i], sets[j]).length > 0) pairwiseDisjoint = false;
+      }
+    }
+    const distinctSets = !setEq(a1Set, b1Set) && !setEq(b2Set, b1Set) && !setEq(c2Set, b1Set) && !setEq(a1Set, b2Set) && !setEq(a1Set, c2Set) && !setEq(b2Set, c2Set);
+    const badgeOk = (res, label) => res.lens.count > 0 && res.badgeSamples.length === Math.min(3, res.set.length) && res.badgeSamples.length > 0 && res.badgeSamples.every((x) => x.badge === `${label} 词汇`);
+    const a1Ok = badgeOk(lvlA1, 'A1');
+    const b2Ok = badgeOk(lvlB2, 'B2');
+    const c2Ok = badgeOk(lvlC2, 'C2');
+    const b1Ok = badgeOk(lvlB1, 'B1');
+    recordCheck(
+      entry,
+      '切换 CEFR 英语水平（A1 → B2 → C2 → B1）：各档 ruby 非空且词集互不相同、两两互斥（同一词不会出现在两个级别），抽样词典级别徽章分别精确为「A1 词汇」「B2 词汇」「C2 词汇」「B1 词汇」',
+      distinctSets && pairwiseDisjoint && a1Ok && b2Ok && c2Ok && b1Ok,
+      JSON.stringify({ counts: { a1: lvlA1.lens.count, b2: lvlB2.lens.count, c2: lvlC2.lens.count, b1: lvlB1.lens.count }, unique: { a1: a1Set.length, b2: b2Set.length, c2: c2Set.length, b1: b1Set.length }, chapters: { a1: lvlA1.chapterUsed, b2: lvlB2.chapterUsed, c2: lvlC2.chapterUsed, b1: lvlB1.chapterUsed }, pairwiseDisjoint, distinctSets, badges: { a1: lvlA1.badgeSamples, b2: lvlB2.badgeSamples, c2: lvlC2.badgeSamples, b1: lvlB1.badgeSamples } }).slice(0, 760),
+    );
+    recordCheck(entry, '切回 B1 后第 1 章词集与最初默认 B1 完全一致（同章同 level 稳定）', setEq(b1Set, intSet) && lvlB1.lens.count === lensInt.count && lvlB1.chapterUsed === 'The Lamp on the Quay', `initial=${intSet.length}词/${lensInt.count}处 → 切回=${b1Set.length}词/${lvlB1.lens.count}处`);
+
+    // 11) 关闭单词透镜：设置关闭 → 英文书 0 个 ruby；刷新仍 0；重新开启恢复
+    await page.goto(`${base}/#/settings`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.set-english [data-word-lens-toggle]', { timeout: 20000 });
+    await page.waitForFunction(() => !document.querySelector('.settings-page[aria-busy="true"]'), null, { timeout: 15000 });
+    await dismissToasts(page);
+    if ((await page.locator('.set-english [data-word-lens-toggle]').getAttribute('aria-checked')) !== 'false') {
+      await page.locator('.set-english [data-word-lens-toggle]').click();
+      await waitFor(async () => (await readDB(page)).settings[0]?.wordLensEnabled === false, { timeout: 6000, label: 'lens-off-c18' });
+      await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('单词透镜已关闭')), { timeout: 5000, label: 'lens-off-toast-c18' });
+      await dismissToasts(page);
+    }
+    await openEnglishBook();
+    await sleep(700);
+    const offState = await page.evaluate(() => ({
+      rubies: document.querySelectorAll('ruby.word-lens').length,
+      paragraphs: document.querySelectorAll('[data-source-block][data-block-type="paragraph"]').length,
+      proseLen: Array.from(document.querySelectorAll('.reader-prose--paragraph')).reduce((a, p) => a + (p.textContent || '').length, 0),
+      lang: document.querySelector('.reader-prose')?.getAttribute('lang'),
+      textAlign: getComputedStyle(document.querySelector('.reader-prose')).textAlign,
+      chapter: (document.querySelector('.reader-chapter-title')?.textContent || '').trim(),
+    }));
+    recordCheck(entry, '关闭单词透镜后打开英文书：0 个 ruby.word-lens，正文完整（英文书仍两端对齐、lang=en）', offState.rubies === 0 && offState.paragraphs >= 6 && offState.proseLen > 1500 && offState.lang === 'en' && offState.textAlign === 'justify' && offState.chapter === 'The Lamp on the Quay', JSON.stringify(offState));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitReaderReady(page);
+    await sleep(900);
+    const offReload = await page.evaluate(() => ({ rubies: document.querySelectorAll('ruby.word-lens').length, paragraphs: document.querySelectorAll('[data-source-block][data-block-type="paragraph"]').length }));
+    recordCheck(entry, '关闭透镜后刷新英文书仍为 0 个 ruby（开关持久化）', offReload.rubies === 0 && offReload.paragraphs >= 6, JSON.stringify(offReload));
+
+    // 重新开启（B1）：英文书 lens 恢复
+    await page.goto(`${base}/#/settings`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.set-english [data-word-lens-toggle]', { timeout: 20000 });
+    await page.waitForFunction(() => !document.querySelector('.settings-page[aria-busy="true"]'), null, { timeout: 15000 });
+    await dismissToasts(page);
+    await page.locator('.set-english [data-word-lens-toggle]').click();
+    await waitFor(async () => {
+      const s = (await readDB(page)).settings[0];
+      return s?.wordLensEnabled === true && s?.englishLevel === 'b1' ? s : false;
+    }, { timeout: 6000, label: 'lens-on-c18' });
+    await waitFor(async () => (await getToasts(page)).some((t) => t.text.includes('单词透镜已开启')), { timeout: 5000, label: 'lens-on-toast-c18' });
+    await dismissToasts(page);
+    await openEnglishBook();
+    await sleep(600);
+    const onAgain = await readLens();
+    const finalSet = await readDB(page);
+    recordCheck(entry, '重新开启后再次打开英文书：单词透镜恢复（ruby 数量与默认 B1 一致；englishLevel=b1、wordLensEnabled=true）', onAgain.count === lensInt.count && onAgain.count > 0 && finalSet.settings[0]?.englishLevel === 'b1' && finalSet.settings[0]?.wordLensEnabled === true, `rubies=${onAgain.count}/${lensInt.count}；englishLevel=${finalSet.settings[0]?.englishLevel} wordLensEnabled=${finalSet.settings[0]?.wordLensEnabled}`);
+    data.wordLens.finalState = { englishLevel: finalSet.settings[0]?.englishLevel, wordLensEnabled: finalSet.settings[0]?.wordLensEnabled };
+
+    // 结束状态（供 D18 统计与 E21 移动端续读）：切到第 2 章章首 A Catalogue of Rain
+    // —— 该章已有整章简体中文译文缓存、单词透镜可见，且 chapterWords[1] 尚未读满（保留未读前沿，移动端滑动可产生新的真实词数）
+    await openTocAndSelect(page, 1);
+    await page.mouse.move(700, 480);
+    for (let j = 0; j < 12; j += 1) {
+      const sc = await getScroll(page);
+      if (sc.scrollTop <= 2) break;
+      await page.mouse.wheel(0, -700);
+      await sleep(180);
+    }
+    await sleep(800);
+    const ch1Final = await page.evaluate(() => ({
+      chapter: (document.querySelector('.reader-chapter-title')?.textContent || '').trim(),
+      rubies: document.querySelectorAll('ruby.word-lens').length,
+      textAlign: getComputedStyle(document.querySelector('.reader-prose')).textAlign,
+      scrollTop: Math.round(document.querySelector('[data-reader-scroll]')?.scrollTop || 0),
+    }));
+    const stCh1Final = await getBookState(page, 'sample-lantern-library');
+    const ch1WordsRead = stCh1Final.progress?.chapterWords?.['1'] ?? 0;
+    data.wordLens.finalChapter = { ...ch1Final, progressChapterIndex: stCh1Final.progress?.chapterIndex, chapterWords1: ch1WordsRead };
+    recordCheck(entry, '结束状态：位于第 2 章章首（A Catalogue of Rain，整章简中译文已缓存、单词透镜可见且两端对齐、保留未读前沿供移动端续读）', ch1Final.chapter === 'A Catalogue of Rain' && ch1Final.rubies > 0 && ch1Final.textAlign === 'justify' && ch1Final.scrollTop <= 4 && stCh1Final.progress?.chapterIndex === 1 && ch1WordsRead < 686, JSON.stringify(data.wordLens.finalChapter));
   });
 
   // -------------------------------------------------------------------------
@@ -2273,10 +3249,38 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '书籍明细 The Lantern Library 数值与 DB 分组一致', !!lanternRow && lanternAgg && lanternRow.metrics.includes(`累计时长=${fmtDuration(lanternAgg.activeMs)}`) && lanternRow.metrics.includes(`读完字词=${fmtCompact(lanternAgg.wordsRead)}`) && lanternRow.metrics.some((m) => m === `阅读次数=${lanternAgg.sessions} 次`), JSON.stringify(lanternRow));
     data.stats.byBookUi = pageInfo.bookRows;
 
-    // 最近阅读记录
-    const recentTimes = pageInfo.recent.map((r) => r[2]);
-    recordCheck(entry, '最近阅读记录包含真实 session（行数 = min(10, sessions 数)）且含两本书与真实速度', pageInfo.recent.length === Math.min(10, sessions.length) && pageInfo.recent.some((r) => r[1].includes('慢读的艺术')) && pageInfo.recent.some((r) => r[1].includes('The Lantern Library')) && pageInfo.recent.every((r) => /\d+ (字|词)\/分|--/.test(r[4])), `rows=${pageInfo.recent.length}；${pageInfo.recentSub}；示例=${JSON.stringify(pageInfo.recent[0])}`);
-    data.stats.recent = pageInfo.recent;
+    // 最近阅读记录：与 DB 最新 10 条 session 逐行核对（行数 = min(10, sessions)，按 startedAt 倒序；书名 / 字词 / 时长 / 速度；0 字词或不足 1s 显示 --；至少 1 行真实正速度；无 NaN）
+    const expectedRecent = sessions.slice().sort((a, b) => b.startedAt - a.startedAt).slice(0, 10);
+    const recentRows = pageInfo.recent;
+    const recentRowCheck = recentRows.map((r, i) => {
+      const s = expectedRecent[i];
+      if (!s) return { ok: false, why: 'extra-row' };
+      const titleOk = r[1].includes(s.bookTitle);
+      const wordsOk = r[3].replace(/\s+/g, '') === `${fmtCompact(s.wordsRead)}字词`;
+      const durOk = r[2].replace(/\s+/g, ' ').trim() === fmtDuration(s.activeMs);
+      const wpm = sessionWpm(s);
+      let speedOk;
+      if (wpm <= 0) {
+        speedOk = r[4] === '--';
+      } else {
+        const m = /^([\d,]+)\s*(字|词)\/分$/.exec(r[4]);
+        const shown = m ? Number(m[1].replace(/,/g, '')) : NaN;
+        const unitOk = !!m && m[2] === (s.language === 'en' ? '词' : '字');
+        speedOk = !!m && unitOk && Math.abs(shown - wpm) <= Math.max(2, wpm * 0.01);
+      }
+      return { ok: titleOk && wordsOk && durOk && speedOk, book: s.bookTitle, wordsOk, durOk, speedOk };
+    });
+    const positiveSpeedRows = expectedRecent.filter((s) => sessionWpm(s) > 0).length;
+    const zeroSpeedRows = expectedRecent.filter((s) => sessionWpm(s) <= 0).length;
+    const recentTitles = Array.from(new Set(expectedRecent.map((s) => s.bookTitle)));
+    recordCheck(
+      entry,
+      '最近阅读记录与 DB 最新 10 条 session 逐行一致：行数 = min(10, sessions)、按开始时间倒序、书名/字词/时长/速度（wordsRead÷(activeMs/60000)）吻合、0 字词或不足 1s 显示 --、至少 1 行真实正速度、无 NaN',
+      recentRows.length === expectedRecent.length && recentRowCheck.every((x) => x.ok) && positiveSpeedRows >= 1 && recentRows.every((r) => !/NaN|undefined|Infinity/.test(r.join(' '))),
+      `rows=${recentRows.length}/${expectedRecent.length} 正速度行=${positiveSpeedRows} 0值行=${zeroSpeedRows} 涉及书=${recentTitles.join('/')}；不一致=${JSON.stringify(recentRowCheck.filter((x) => !x.ok).slice(0, 2))}；示例=${JSON.stringify(recentRows[0])}`,
+    );
+    data.stats.recent = recentRows;
+    data.stats.recentCheck = { positiveSpeedRows, zeroSpeedRows, titles: recentTitles };
 
     // 范围切换 7 / 14 / 30
     const rangeResults = {};
@@ -2401,8 +3405,14 @@ async function runDesktop(ctx, page, env) {
     const dbBefore = await readDB(page);
     const badge = (await page.locator('.set-ai [data-ai-status-badge]').innerText()).trim();
     recordCheck(entry, '设置页 AI 面板显示「已配置」', badge === '已配置', badge);
-    const kbd = await page.evaluate(() => Array.from(document.querySelectorAll('.kbd-list li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    const kbdInfo = await page.evaluate(() => ({
+      items: Array.from(document.querySelectorAll('.kbd-list li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+      keys: Array.from(document.querySelectorAll('.kbd-list kbd')).map((k) => (k.textContent || '').trim()),
+    }));
+    const kbd = kbdInfo.items;
     recordCheck(entry, '快捷键小抄列出手机音量键映射（音量下/音量上 → 下一页/上一页，Android App 阅读器内）', kbd.some((k) => k.includes('音量下') && k.includes('音量上') && k.includes('下一页') && k.includes('上一页') && k.includes('Android')), kbd[0] || 'missing');
+    recordCheck(entry, '快捷键小抄已移除「暂停/继续阅读计时」与 P 行（底部计时控件移除），保留 音量键/方向键/Space/B/T/Esc 共 6 项', kbd.length === 6 && !kbd.some((k) => k.includes('暂停') || k.includes('继续阅读计时')) && !kbdInfo.keys.includes('P') && kbd.some((k) => k.includes('上一章')) && kbd.some((k) => k.includes('向下')) && kbd.some((k) => k.includes('添加书签')) && kbd.some((k) => k.includes('翻译')) && kbd.some((k) => k.includes('Esc')), `count=${kbd.length} keys=[${kbdInfo.keys.join(',')}]`);
+    data.kbd = kbd;
     const aboutInfo = await page.evaluate(() => ({
       text: (document.querySelector('.set-about')?.textContent || '').replace(/\s+/g, ' ').trim(),
       version: (document.querySelector('.set-about-foot')?.textContent || '').replace(/\s+/g, ' ').trim(),
@@ -2412,8 +3422,8 @@ async function runDesktop(ctx, page, env) {
     }));
     recordCheck(
       entry,
-      '设置页关于区与全页使用新品牌 Read I.N.G（关于 Read I.N.G / Read I.N.G v1.0.0），可见文本无旧品牌 Readest',
-      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.version.includes('Read I.N.G v1.0.0') && aboutInfo.sidebar.startsWith('Read I.N.G') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
+      '设置页关于区与全页使用新品牌 Read I.N.G v1.0.1（关于 Read I.N.G / v1.0.1 / Read I.N.G v1.0.1），可见文本无旧品牌 Readest',
+      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.0.1') && aboutInfo.version.includes('Read I.N.G v1.0.1') && aboutInfo.sidebar.startsWith('Read I.N.G v1.0.1') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
       `brand=${aboutInfo.brand}｜version=${aboutInfo.version.slice(0, 40)}｜oldBrandVisible=${/Readest/.test(aboutInfo.pageText)}`,
     );
     const exp2Text = await fsp.readFile(path.join(TEMP_DIR, 'export-settings.json'), 'utf8');
@@ -2518,7 +3528,8 @@ async function runDesktop(ctx, page, env) {
     await dismissToasts(page);
     await openBookFromLibrary(page, '慢读的艺术');
     await openTocAndSelect(page, 3);
-    await sleep(500);
+    await sleep(600);
+    const preFinalIds = new Set((await getBookState(page, 'sample-slow-reading')).sessions.map((s) => s.id));
     await page.mouse.move(700, 480);
     await page.mouse.click(700, 480);
     const t0 = Date.now();
@@ -2528,26 +3539,33 @@ async function runDesktop(ctx, page, env) {
       await page.mouse.wheel(0, 310 + (k % 2) * 30);
       k += 1;
     }
-    // 向上滚回章首，让章节标题与 HUD 同屏
+    const elapsedFinal = Date.now() - t0;
+    // 向上滚回章首，让章节标题与正文首屏可见（底部已无 HUD）
     for (let j = 0; j < 12; j += 1) {
       const sc = await getScroll(page);
       if (sc.scrollTop <= 2) break;
       await page.mouse.wheel(0, -620);
       await sleep(190);
     }
-    await sleep(1300);
-    const hudFinal = await getHud(page);
+    await sleep(1000);
     const scFinal = await getScroll(page);
+    const stFinal = await waitBookState(page, 'sample-slow-reading', (st) => {
+      const cur = st.latest;
+      return cur && !preFinalIds.has(cur.id) && cur.activeMs >= 8000 && cur.wordsRead > 0 ? st : false;
+    }, { timeout: 11000, interval: 350, label: 'final-read-session' });
+    const sessFinal = stFinal.latest;
+    const finalWpm = sessionWpm(sessFinal);
     await dismissToasts(page);
-    recordCheck(entry, '重置后在第 4 章「重读的勇气」真实阅读 ~10.5s：HUD 有真实计时与速度', scFinal.chapterIndex === 3 && parseClock(hudFinal.clock) >= 8000 && /\d+\s*字\/分钟/.test(hudFinal.speed) && hudFinal.status === '阅读中', JSON.stringify({ chapter: scFinal.chapterIndex, clock: hudFinal.clock, speed: hudFinal.speed, sessionWords: hudFinal.sessionWords }));
-    data.finalRead = { chapter: 3, hudClock: hudFinal.clock, activeMsHud: parseClock(hudFinal.clock), sessionWords: hudFinal.sessionWords, speed: hudFinal.speed };
-    // reader.png（纸感 + 章节正文 + HUD 真实数据）
+    recordCheck(entry, '重置后在第 4 章「重读的勇气」真实阅读 ~10.5s：新会话落库 activeMs ≥ 8s、wordsRead > 0、速度 > 0', scFinal.chapterIndex === 3 && sessFinal.activeMs >= 8000 && sessFinal.activeMs <= elapsedFinal + 7000 && sessFinal.wordsRead > 0 && finalWpm > 0, JSON.stringify({ chapter: scFinal.chapterIndex, activeMs: sessFinal.activeMs, elapsedMs: elapsedFinal, wordsRead: sessFinal.wordsRead, wpm: Number(finalWpm.toFixed(1)) }));
+    data.finalRead = { chapter: 3, sessionId: sessFinal.id, activeMs: sessFinal.activeMs, elapsedMs: elapsedFinal, wordsRead: sessFinal.wordsRead, wpm: Number(finalWpm.toFixed(1)), progress: { totalWordsRead: stFinal.progress.totalWordsRead, percent: Number(stFinal.progress.percent.toFixed(2)), chapterWords: stFinal.progress.chapterWords } };
+    // reader.png（纸感 + 章节正文首屏；底部无计时 HUD、无遮挡控件）
     const boxInfo = await page.evaluate(() => {
       const h1 = document.querySelector('.reader-chapter-title')?.getBoundingClientRect();
-      const hud = document.querySelector('[data-reading-hud]')?.getBoundingClientRect();
-      return { h1Top: Math.round(h1?.top || 0), h1Bottom: Math.round(h1?.bottom || 0), hudTop: Math.round(hud?.top || 0), hudBottom: Math.round(hud?.bottom || 0), vh: window.innerHeight, viewportScroll: window.scrollY };
+      return { h1Top: Math.round(h1?.top || 0), h1Bottom: Math.round(h1?.bottom || 0), vh: window.innerHeight, viewportScroll: window.scrollY };
     });
-    recordCheck(entry, 'reader.png 截图取景：章节标题可见、HUD 在视口内、无弹层/toast', boxInfo.h1Top > 60 && boxInfo.h1Bottom < 420 && boxInfo.hudBottom <= boxInfo.vh && (await page.locator('.toast').count()) === 0 && (await page.locator('[data-toc-drawer], [data-appearance-drawer], [data-ai-popover]').count()) === 0, JSON.stringify(boxInfo));
+    const chromeFinal = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, 'reader.png 截图取景：章节标题可见、底部无计时/暂停控件且无遮挡、无弹层/toast', boxInfo.h1Top > 60 && boxInfo.h1Bottom < 420 && chromeOk(chromeFinal) && (await page.locator('.toast').count()) === 0 && (await page.locator('[data-toc-drawer], [data-appearance-drawer], [data-ai-popover]').count()) === 0, JSON.stringify({ ...boxInfo, chrome: chromeBrief(chromeFinal) }).slice(0, 320));
+    data.noHud.final = chromeFinal;
     await shot(page, 'reader.png');
 
     // reader-dark.png：切夜间主题截图后恢复纸感
@@ -2559,7 +3577,8 @@ async function runDesktop(ctx, page, env) {
     await page.waitForSelector('[data-appearance-drawer]', { state: 'detached' });
     await sleep(450);
     const darkState = await page.evaluate(() => ({ theme: document.querySelector('[data-reader-root]').getAttribute('data-reader-theme'), bg: getComputedStyle(document.querySelector('[data-reader-root]')).backgroundColor }));
-    recordCheck(entry, '夜间主题切换成功（#15171A）用于 reader-dark.png', darkState.theme === 'dark' && darkState.bg === 'rgb(21, 23, 26)', JSON.stringify(darkState));
+    const chromeDark = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, '夜间主题切换成功（#15171A）且底部仍无计时/暂停控件（用于 reader-dark.png）', darkState.theme === 'dark' && darkState.bg === 'rgb(21, 23, 26)' && chromeOk(chromeDark), JSON.stringify({ darkState, chrome: chromeBrief(chromeDark) }).slice(0, 280));
     await shot(page, 'reader-dark.png');
     await page.locator('[data-toolbar-action="appearance"]').click();
     await page.waitForSelector('[data-appearance-drawer]');
@@ -2575,7 +3594,7 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   // E22 键盘可用性
   // -------------------------------------------------------------------------
-  await runStep('E22', '键盘：焦点样式、Space/j/k 滚动、p 暂停、b 书签、←/→ 与 [ ] 换章、Esc 关闭抽屉、弹层打开时不误触发、输入框聚焦时不触发快捷键', async (entry) => {
+  await runStep('E22', '键盘：焦点样式、Space/j/k 滚动、b 书签、←/→ 与 [ ] 换章、t 开关 AI 面板、p 不再触发暂停、Esc 关闭抽屉、弹层打开时不误触发、输入框聚焦时不触发快捷键', async (entry) => {
     // 焦点可见
     const active0 = await page.evaluate(() => {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -2608,14 +3627,21 @@ async function runDesktop(ctx, page, env) {
     const sc3 = await getScroll(page);
     recordCheck(entry, 'j 向下 / k 向上滚动', sc2.scrollTop > sc1.scrollTop && sc3.scrollTop < sc2.scrollTop, `${Math.round(sc1.scrollTop)} → j:${Math.round(sc2.scrollTop)} → k:${Math.round(sc3.scrollTop)}`);
 
-    // p 暂停 / 继续
+    // v1.0.1：p 暂停快捷键与底部计时 HUD 已移除 —— 按 p 不应改变滚动位置/章节，也不应出现任何计时或暂停控件
+    const pBefore = await getScroll(page);
     await page.keyboard.press('p');
-    await sleep(350);
-    const hp = await getHud(page);
-    await page.keyboard.press('p');
-    await sleep(300);
-    const hp2 = await getHud(page);
-    recordCheck(entry, 'p 切换暂停 / 继续（HUD 已暂停 ↔ 阅读中）', hp.status === '已暂停' && hp.toggleLabel === '继续计时' && hp2.status === '阅读中' && hp2.toggleLabel === '暂停计时', `${hp.status} → ${hp2.status}`);
+    await sleep(450);
+    const pAfter = await getScroll(page);
+    const chromeAfterP = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, '按 p 不再触发暂停/继续：滚动位置与章节不变，页面无任何计时/暂停控件或提示', pAfter.scrollTop === pBefore.scrollTop && pAfter.chapterIndex === pBefore.chapterIndex && chromeOk(chromeAfterP) && (await page.locator('.toast').count()) === 0, JSON.stringify({ scrollTop: Math.round(pBefore.scrollTop), chapter: pBefore.chapterIndex, chrome: chromeBrief(chromeAfterP) }).slice(0, 280));
+
+    // t 开关 AI 双语面板（Esc 关闭）
+    await page.keyboard.press('t');
+    await page.waitForSelector('[data-ai-popover]', { timeout: 4000 });
+    const aiOpenByT = (await page.locator('[data-ai-popover]').count()) === 1;
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-ai-popover]', { state: 'detached', timeout: 4000 });
+    recordCheck(entry, 't 打开 AI 双语面板，Esc 关闭', aiOpenByT && (await page.locator('[data-ai-popover]').count()) === 0, `opened=${aiOpenByT}`);
 
     // b 添加 / 移除书签
     const bmBefore = (await readDB(page)).annotations.filter((a) => a.bookId === 'sample-slow-reading' && a.type === 'bookmark').length;
@@ -2663,7 +3689,7 @@ async function runDesktop(ctx, page, env) {
           const r = b.closest('[data-source-block]').getBoundingClientRect();
           return { id: Number(b.closest('[data-source-block]').dataset.blockId), top: r.top, bottom: r.bottom };
         })
-        .filter((x) => x.top > 150 && x.bottom < window.innerHeight - 190);
+        .filter((x) => x.top > 150 && x.bottom < window.innerHeight - 70);
       return cands.length ? cands[Math.floor(cands.length / 2)] : null;
     };
     let notePick = await page.evaluate(pickNotePara);
@@ -2674,7 +3700,7 @@ async function runDesktop(ctx, page, env) {
       await sleep(900);
       notePick = await page.evaluate(pickNotePara);
     }
-    recordCheck(entry, '找到视口内可写笔记的段落（整段位于顶栏与 HUD 之间）', !!notePick, notePick ? `blockId=${notePick.id} top=${Math.round(notePick.top)} bottom=${Math.round(notePick.bottom)}` : 'none');
+    recordCheck(entry, '找到视口内可写笔记的段落（整段位于顶栏下方、视口内）', !!notePick, notePick ? `blockId=${notePick.id} top=${Math.round(notePick.top)} bottom=${Math.round(notePick.bottom)}` : 'none');
     const notePid = notePick ? notePick.id : 0;
     const nsrc = page.locator(`.reader-source[data-block-id="${notePid}"]`);
     // 段落已在视口内完整可见：hover 后等待段落操作条过渡结束（180ms）再点击，避免元素移动导致点击不稳定
@@ -2686,18 +3712,19 @@ async function runDesktop(ctx, page, env) {
     const ta = page.locator(`#reader-note-input-${notePid}`);
     await ta.waitFor({ timeout: 4000 });
     const focusedType = await page.evaluate(() => document.activeElement?.tagName);
+    const scAtEdit = await getScroll(page);
     const typed = 'p b [ ] Space 不会被当成快捷键';
     await page.keyboard.type(typed);
     await sleep(350);
     const guard = await page.evaluate((id) => ({
       value: document.querySelector(`#reader-note-input-${id}`)?.value || '',
-      status: (document.querySelector('.reader-hud-status-text')?.textContent || '').trim(),
       chapter: Number(document.querySelector('[data-chapter-index]')?.getAttribute('data-chapter-index')),
-      bookmarks: null,
+      hudNodes: document.querySelectorAll('.reading-hud, [data-reading-hud], [data-hud-toggle], .reader-hud').length,
     }), notePid);
     const dbGuard = await readDB(page);
     const guardBm = dbGuard.annotations.filter((a) => a.bookId === 'sample-slow-reading' && a.type === 'bookmark').length;
-    recordCheck(entry, '输入框聚焦时快捷键不误触发（文本完整输入、未暂停、未换章、未加书签）', focusedType === 'TEXTAREA' && guard.value === typed && guard.status === '阅读中' && guard.chapter === ch0 && guardBm === bmBefore, JSON.stringify({ focusedType, value: guard.value.slice(0, 24), status: guard.status, chapter: guard.chapter, bookmarks: guardBm }));
+    const guardScroll = await getScroll(page);
+    recordCheck(entry, '输入框聚焦时快捷键不误触发（文本完整输入、未换章、未加书签、未滚动、无计时/暂停控件）', focusedType === 'TEXTAREA' && guard.value === typed && guard.chapter === ch0 && guardBm === bmBefore && guardScroll.chapterIndex === ch0 && Math.abs(guardScroll.scrollTop - scAtEdit.scrollTop) < 2 && guard.hudNodes === 0, JSON.stringify({ focusedType, value: guard.value.slice(0, 24), chapter: guard.chapter, scrollTop: Math.round(guardScroll.scrollTop), bookmarks: guardBm, hudNodes: guard.hudNodes }));
     await page.keyboard.press('Escape');
     await ta.waitFor({ state: 'detached', timeout: 3000 });
     recordCheck(entry, '笔记编辑框内 Esc 取消编辑（不保存）', (await page.locator(`#reader-note-input-${notePid}`).count()) === 0);
@@ -2706,9 +3733,10 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   // E22b 手机音量键翻页（浏览器派发 readest:volume-key 事件）
   // -------------------------------------------------------------------------
-  await runStep('E22b', '手机音量键翻页：next/prev 滚动、章末/章顶切章、TOC/AI 弹层打开时不翻页且不误计字数、自动暂停后事件恢复计时', async (entry) => {
-    // 确保在章节顶部、无弹层、非暂停
+  await runStep('E22b', '手机音量键翻页：next/prev 滚动、章末/章顶切章、TOC/AI 弹层打开时不翻页且不误计字数、自动暂停后事件翻页并恢复计时（IndexedDB 验证）', async (entry) => {
+    // 确保在章节顶部、无弹层；阅读器无 HUD / 暂停按钮
     await page.keyboard.press('Escape').catch(() => {});
+    await page.mouse.move(700, 480);
     for (let j = 0; j < 14; j += 1) {
       const sc = await getScroll(page);
       if (sc.scrollTop <= 2) break;
@@ -2716,14 +3744,10 @@ async function runDesktop(ctx, page, env) {
       await sleep(160);
     }
     await sleep(600);
-    let hud = await getHud(page);
-    if (hud.paused || hud.status === '已暂停') {
-      await page.locator('[data-hud-toggle]').click();
-      await sleep(300);
-    }
     const start = await getScroll(page);
     const startChapter = start.chapterIndex;
-    recordCheck(entry, '起始位置：章节顶部、无弹层、计时中', start.scrollTop <= 2 && start.maxScroll > 800 && (await page.locator('[data-toc-drawer], [data-ai-popover], [data-ai-modal]').count()) === 0 && (await getHud(page)).status === '阅读中', JSON.stringify({ chapter: startChapter, top: start.scrollTop, max: start.maxScroll }));
+    const chromeStart = await page.evaluate(inspectReaderChrome);
+    recordCheck(entry, '起始位置：章节顶部、无弹层、无任何计时/暂停控件（底部 HUD 已移除）', start.scrollTop <= 2 && start.maxScroll > 800 && (await page.locator('[data-toc-drawer], [data-ai-popover], [data-ai-modal]').count()) === 0 && chromeOk(chromeStart), JSON.stringify({ chapter: startChapter, top: start.scrollTop, max: start.maxScroll, chrome: chromeBrief(chromeStart) }).slice(0, 300));
 
     // next：向下滚一屏（0.85 视口高）
     await dispatchVolumeKey(page, 'next');
@@ -2830,7 +3854,8 @@ async function runDesktop(ctx, page, env) {
     await page.waitForSelector('[data-ai-popover]', { state: 'detached' });
     await sleep(250);
 
-    // 手动暂停状态：先回到章节顶部（确保 next 只是往下滚动一屏，不会触发章末切章），再验证派发音量键仍可翻页但计时保持暂停
+    // 自动暂停后：派发音量键事件翻页并恢复计时（无手动暂停控件；空闲阈值 45s，全程以 IndexedDB sessions.activeMs 验证）
+    // 1) 回到章节顶部，做一次真实滚轮交互；等本次交互后的首次周期落库（≤4s）作为自动暂停前的 activeMs 基线
     await page.mouse.move(700, 480);
     for (let j = 0; j < 10; j += 1) {
       const sc = await getScroll(page);
@@ -2839,39 +3864,38 @@ async function runDesktop(ctx, page, env) {
       await sleep(180);
     }
     await sleep(500);
-    let hNow = await getHud(page);
-    if (hNow.status !== '已暂停') {
-      await page.locator('[data-hud-toggle]').click();
-      await sleep(350);
-      hNow = await getHud(page);
-    }
-    const manualPaused0 = await getHud(page);
-    const scM0 = await getScroll(page);
-    await sleep(900);
-    await dispatchVolumeKey(page, 'next');
-    await sleep(950);
-    const manualPaused1 = await getHud(page);
-    const scM1 = await getScroll(page);
-    recordCheck(entry, '手动暂停时：音量键仍翻页，但计时保持暂停（不自动解除显式暂停）', manualPaused1.status === '已暂停' && parseClock(manualPaused1.clock) === parseClock(manualPaused0.clock) && scM1.scrollTop > scM0.scrollTop, `status=${manualPaused0.status}→${manualPaused1.status}，clock ${manualPaused0.clock}→${manualPaused1.clock}，scrollTop ${Math.round(scM0.scrollTop)}→${Math.round(scM1.scrollTop)}`);
-    data.volumeManualPause = { statusBefore: manualPaused0.status, statusAfter: manualPaused1.status, clockBefore: manualPaused0.clock, clockAfter: manualPaused1.clock, scrolled: scM1.scrollTop > scM0.scrollTop };
-
-    // 自动暂停后：派发音量键事件恢复计时（空闲阈值 45s，静置 46.5s）
-    await page.locator('[data-hud-toggle]').click(); // 继续计时
-    await sleep(400);
-    const resumed = await getHud(page);
-    recordCheck(entry, '点击继续后恢复「阅读中」', resumed.status === '阅读中', resumed.status);
-    await sleep(46500); // 无任何交互，等待 45s 空闲阈值触发自动暂停
-    const auto0 = await getHud(page);
-    recordCheck(entry, '静置 45s 后进入自动暂停（提示「已自动暂停计时，滚动后继续」）', auto0.status === '自动暂停' && auto0.note.includes('已自动暂停计时，滚动后继续'), JSON.stringify({ status: auto0.status, note: auto0.note, clock: auto0.clock }));
+    const preIdle = await getBookState(page, 'sample-slow-reading');
+    const preIdleBase = preIdle.latest;
+    await page.mouse.wheel(0, 160);
+    const stA0 = await waitBookState(page, 'sample-slow-reading', (st) => {
+      const cur = st.latest;
+      return cur && preIdleBase && cur.id === preIdleBase.id && cur.activeMs >= preIdleBase.activeMs + 500 ? st : false;
+    }, { timeout: 10000, interval: 250, label: 'save-before-idle' });
+    const a0 = stA0.latest.activeMs;
+    const a0At = Date.now();
+    // 2) 静置 49s（阈值 45s，多出的 ~4s 不应被计时）：期间无任何交互
+    await sleep(49000);
+    const stA1 = await getBookState(page, 'sample-slow-reading');
+    const a1 = stA1.latest.activeMs;
+    const read1At = Date.now();
+    const idleDelta = a1 - a0;
+    const wallElapsed = read1At - a0At;
+    recordCheck(entry, '静置超过 45s 触发自动暂停并落库：activeMs 增量 ≈ 空闲截止点（≥39.5s 且 ≤46.5s）', stA1.latest.id === stA0.latest.id && idleDelta >= 39500 && idleDelta <= 46500, `基线 ${a0}ms → 自动暂停后 ${a1}ms（Δ${(idleDelta / 1000).toFixed(1)}s）`);
+    recordCheck(entry, '自动暂停结算到空闲截止点：等待的 49s 中至少 4s 超出部分未被计入', wallElapsed - idleDelta >= 3900 && wallElapsed - idleDelta <= 9000, `墙钟等待 ${(wallElapsed / 1000).toFixed(1)}s，activeMs 增量 ${(idleDelta / 1000).toFixed(1)}s，差值 ${((wallElapsed - idleDelta) / 1000).toFixed(1)}s（≈ 4s 额外等待 + 基线落库延迟）`);
+    // 3) 自动暂停期间再等 2.5s：DB activeMs 冻结（无增长）
+    await sleep(2500);
+    const stA2 = await getBookState(page, 'sample-slow-reading');
+    const a2 = stA2.latest.activeMs;
+    recordCheck(entry, '自动暂停期间 activeMs 冻结（再等 2.5s，DB 中 activeMs 不再增长）', a2 === a1, `${a1}ms → ${a2}ms`);
+    // 4) 派发音量键 next：翻页并恢复计时（会话继续节流落库，activeMs 在冻结值基础上增长）
     const scAuto0 = await getScroll(page);
     await dispatchVolumeKey(page, 'next');
-    await sleep(1000);
-    const auto1 = await getHud(page);
+    await sleep(950);
     const scAuto1 = await getScroll(page);
-    await sleep(2300);
-    const auto2 = await getHud(page);
-    recordCheck(entry, '自动暂停时派发音量键 next：翻页并恢复计时（「阅读中」，activeMs 继续增长）', auto1.status === '阅读中' && auto1.note === '' && scAuto1.scrollTop > scAuto0.scrollTop && parseClock(auto2.clock) > parseClock(auto0.clock) + 1500, `status ${auto0.status} → ${auto1.status}；clock ${auto0.clock} → ${auto1.clock} → ${auto2.clock}；scrollTop ${Math.round(scAuto0.scrollTop)} → ${Math.round(scAuto1.scrollTop)}`);
-    data.volumeAutoResume = { autoPausedClock: auto0.clock, afterKeyClock: auto1.clock, after2sClock: auto2.clock, statusAfter: auto1.status, scrolled: scAuto1.scrollTop > scAuto0.scrollTop };
+    const stA3 = await waitBookState(page, 'sample-slow-reading', (st) => (st.latest && st.latest.id === stA0.latest.id && st.latest.activeMs >= a1 + 1500 ? st : false), { timeout: 12000, interval: 300, label: 'volume-resume-timing' });
+    const a3 = stA3.latest.activeMs;
+    recordCheck(entry, '自动暂停时派发音量键 next：翻页（约 0.85 视口高）并恢复计时（DB activeMs 在冻结值基础上增长 ≥1.5s）', scAuto1.chapterIndex === scAuto0.chapterIndex && scAuto1.scrollTop > scAuto0.scrollTop + 200 && a3 >= a1 + 1500, `scrollTop ${Math.round(scAuto0.scrollTop)} → ${Math.round(scAuto1.scrollTop)}；activeMs ${a1}ms（冻结）→ ${a3}ms（+${((a3 - a1) / 1000).toFixed(1)}s）`);
+    data.volumeAutoResume = { snapshotActiveMs: a0, autoPausedActiveMs: a1, frozenActiveMs: a2, resumedActiveMs: a3, idleDeltaMs: idleDelta, wallElapsedMs: wallElapsed, scrollBefore: Math.round(scAuto0.scrollTop), scrollAfter: Math.round(scAuto1.scrollTop) };
 
     // 非法 detail 安全忽略
     const scBad0 = await getScroll(page);
@@ -2915,7 +3939,7 @@ async function runMobile(ctx, page, env) {
   const base = env.previewUrl;
   const cdp = await ctx.newCDPSession(page);
 
-  await runStep('E21', '移动端 390×844（isMobile+hasTouch）：书库 / 阅读器（译文+HUD+AI 面板）/ 报告 / 设置无横向溢出、HUD 不越界、顶部不裁切；截取 3 张移动截图', async (entry) => {
+  await runStep('E21', '移动端 390×844（isMobile+hasTouch）：书库 / 阅读器（译文、无底部计时控件、AI 面板）/ 报告 / 设置无横向溢出、顶部不裁切；截取 3 张移动截图', async (entry) => {
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
     await waitLibraryReady(page);
     await page.waitForFunction(() => document.querySelectorAll('article.book-card').length === 3, null, { timeout: 15000 });
@@ -2945,14 +3969,15 @@ async function runMobile(ctx, page, env) {
     recordCheck(entry, '移动端书库显示真实阅读进度（至少 1 本在读）', m1.progressText.some((t) => t.includes('已读')), m1.progressText.join(' | '));
     await shot(page, 'mobile-library.png');
 
-    // 打开 The Lantern Library：译文 + HUD
+    // 打开 The Lantern Library：译文 + 无底部计时控件
     await page.locator('article.book-card .book-card-title a').filter({ hasText: 'The Lantern Library' }).first().tap();
     await waitReaderReady(page);
-    await page.waitForFunction(() => document.querySelectorAll('[data-translation-block]').length > 0, null, { timeout: 8000 });
+    const readerOpenAt = Date.now();
+    // 第 2 章整章译文已缓存在 C17：等缓存加载完成并渲染（放宽到 15s，兼容 CEFR ruby 增高的行高）
+    await page.waitForFunction(() => document.querySelectorAll('[data-translation-block]').length > 0, null, { timeout: 15000 });
     await sleep(600);
     const readTop = await page.evaluate(() => {
       const tb = document.querySelector('[data-reader-toolbar]').getBoundingClientRect();
-      const hud = document.querySelector('[data-reading-hud]').getBoundingClientRect();
       const btns = Array.from(document.querySelectorAll('[data-reader-toolbar] .reader-tool-btn')).map((b) => { const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; });
       const titles = document.querySelector('.reader-toolbar-titles')?.getBoundingClientRect();
       return {
@@ -2961,58 +3986,165 @@ async function runMobile(ctx, page, env) {
         scrollSw: (() => { const s = document.querySelector('[data-reader-scroll]'); return s.scrollWidth - s.clientWidth; })(),
         tbTop: Math.round(tb.top), tbm: Math.round(tb.bottom), titlesVisible: titles ? titles.width > 30 && titles.left >= 0 : false,
         btnOut: btns.filter((b) => b.l < -1 || b.r > window.innerWidth + 1 || b.w < 28 || b.h < 28),
-        hud: { l: Math.round(hud.left), r: Math.round(hud.right), t: Math.round(hud.top), b: Math.round(hud.bottom), w: Math.round(hud.width), h: Math.round(hud.height) },
-        hudInViewport: hud.left >= 0 && hud.right <= window.innerWidth && hud.top >= tb.bottom && hud.bottom <= window.innerHeight + 1,
         translations: document.querySelectorAll('[data-translation-block]').length,
         firstTransText: (document.querySelector('[data-translation-block] .reader-translation-text')?.textContent || '').slice(0, 24),
+        rubies: document.querySelectorAll('ruby.word-lens').length,
+        rubiesInProse: Array.from(document.querySelectorAll('ruby.word-lens')).every((r) => !!r.closest('.reader-prose')),
+        lang: document.querySelector('.reader-prose')?.getAttribute('lang'),
+        textAlign: getComputedStyle(document.querySelector('.reader-prose')).textAlign,
+        hyphens: getComputedStyle(document.querySelector('.reader-prose')).hyphens || '',
       };
     });
+    const chromeM = await page.evaluate(inspectReaderChrome);
     recordCheck(entry, '移动端阅读器：无横向溢出（文档与正文滚动容器）', readTop.sw <= readTop.vw + 1 && readTop.scrollSw <= 1, `docScrollWidth=${readTop.sw}/${readTop.vw} contentOverflowX=${readTop.scrollSw}`);
     recordCheck(entry, '移动端阅读器：顶栏完整不裁切、按钮均在视口内且可点尺寸', readTop.tbTop >= 0 && readTop.titlesVisible && readTop.btnOut.length === 0, JSON.stringify({ tbTop: readTop.tbTop, titlesVisible: readTop.titlesVisible, btnOut: readTop.btnOut }));
-    recordCheck(entry, '移动端阅读器：HUD 在视口内且不与顶栏重叠', readTop.hudInViewport, JSON.stringify(readTop.hud));
+    recordCheck(entry, '移动端阅读器：无底部计时/暂停 HUD 或固定悬浮控件，底部可视区域无遮挡', chromeOk(chromeM), chromeBrief(chromeM));
     recordCheck(entry, '移动端阅读器：缓存译文已渲染（简体中文）', readTop.translations >= 1 && readTop.firstTransText.length > 4, `blocks=${readTop.translations} first="${readTop.firstTransText}"`);
+    recordCheck(entry, '移动端英文书：单词透镜 ruby 标注可见（>0，均在正文内）且两端对齐 + 自动断词（lang=en / justify / hyphens=auto）', readTop.rubies > 0 && readTop.rubiesInProse && readTop.lang === 'en' && readTop.textAlign === 'justify' && readTop.hyphens === 'auto', JSON.stringify({ rubies: readTop.rubies, lang: readTop.lang, textAlign: readTop.textAlign, hyphens: readTop.hyphens }));
 
-    // 真实触摸滑动阅读几屏（新会话从恢复锚点开始，滑动越过历史前沿才会产生新读完词数 → HUD 速度 > 0）
+    // 移动端单词透镜浮层：点按可见 ruby → 词典浮层位于 390×844 视口内；点关闭按钮关闭
+    const findVisibleRubyWord = () =>
+      page.evaluate(() => {
+        const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 56;
+        const r = Array.from(document.querySelectorAll('ruby.word-lens')).find((x) => {
+          const b = x.getBoundingClientRect();
+          return b.top > tb + 16 && b.bottom < window.innerHeight - 80 && b.left > 16 && b.right < window.innerWidth - 16;
+        });
+        return r ? r.getAttribute('data-word') : null;
+      });
+    let mobileRuby = await findVisibleRubyWord();
+    if (!mobileRuby) {
+      // 章首视口内没有 ruby 时：瞬时滚动到第一个 ruby 附近再找
+      await page.evaluate(() => {
+        const r = document.querySelector('ruby.word-lens');
+        const sc = document.querySelector('[data-reader-scroll]');
+        if (r && sc) sc.scrollTo({ top: Math.max(0, sc.scrollTop + r.getBoundingClientRect().top - 330), behavior: 'auto' });
+      });
+      await sleep(650);
+      mobileRuby = await findVisibleRubyWord();
+    }
+    let mobilePop = null;
+    let mobilePopClosed = false;
+    if (mobileRuby) {
+      await page.locator(`ruby.word-lens[data-word="${mobileRuby}"]`).first().tap();
+      await page.waitForSelector('[data-word-lens-popover]', { timeout: 4000 });
+      await sleep(300);
+      mobilePop = await page.evaluate(() => {
+        const p = document.querySelector('[data-word-lens-popover]');
+        if (!p) return null;
+        const r = p.getBoundingClientRect();
+        return {
+          role: p.getAttribute('role'),
+          ariaLabel: p.getAttribute('aria-label'),
+          dataWord: p.getAttribute('data-word'),
+          word: (p.querySelector('.word-lens-word')?.textContent || '').trim(),
+          phonetic: (p.querySelector('.word-lens-phonetic')?.textContent || '').trim(),
+          levelBadge: (p.querySelector('.word-lens-level')?.textContent || '').trim(),
+          senses: Array.from(p.querySelectorAll('.word-lens-senses li')).map((li) => (li.textContent || '').replace(/\s+/g, ' ').trim()),
+          exampleEn: (p.querySelector('.word-lens-example-en')?.textContent || '').trim(),
+          rect: { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) },
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          visibility: getComputedStyle(p).visibility,
+        };
+      });
+      await page.locator('[data-word-lens-popover] [aria-label="关闭单词释义"]').tap();
+      await page.waitForSelector('[data-word-lens-popover]', { state: 'detached', timeout: 3000 });
+      mobilePopClosed = (await page.locator('[data-word-lens-popover]').count()) === 0;
+    }
+    recordCheck(entry, '移动端单词透镜：点按 ruby 弹出词典浮层，完整位于 390×844 视口内且含词/音标/级别徽章/中文释义/例句；点关闭按钮关闭', !!mobileRuby && !!mobilePop && mobilePop.role === 'dialog' && mobilePop.ariaLabel === '单词透镜' && mobilePop.word.length > 1 && mobilePop.phonetic.length > 0 && mobilePop.levelBadge.length > 0 && mobilePop.senses.length >= 1 && mobilePop.exampleEn.length > 8 && mobilePop.rect.l >= 0 && mobilePop.rect.t >= 0 && mobilePop.rect.r <= mobilePop.vw && mobilePop.rect.b <= mobilePop.vh && mobilePopClosed, JSON.stringify({ mobileRuby, pop: mobilePop ? { word: mobilePop.word, badge: mobilePop.levelBadge, rect: mobilePop.rect, vw: mobilePop.vw, vh: mobilePop.vh } : null, mobilePopClosed }));
+    data.mobilePopover = { ruby: mobileRuby, pop: mobilePop, closed: mobilePopClosed };
+
+    // 真实触摸滑动阅读几屏（新会话从恢复锚点开始，滑动越过历史前沿才会产生新读完词数；计时/字数/速度以 IndexedDB sessions 验证）
     const sc0 = await getScroll(page);
     let swipeCount = 0;
-    let hudM = await getHud(page);
-    for (let s = 0; s < 6; s += 1) {
-      await cdpSwipe(cdp, { fromY: 580, toY: 300 });
+    let mobileSession = null;
+    const findMobileSession = (st) => st.sessions.find((s) => s.startedAt >= readerOpenAt - 1500 && s.wordsRead > 0 && s.activeMs >= 2500) || null;
+    // 第 2 章已有历史已读前沿（C17 读过约 35%）：持续触摸滑动（每屏约 500px，最多 22 次）直到越过旧前沿进入未读段落并触底，
+    // 并轮询 IndexedDB：新会话 wordsRead > 0 且 activeMs ≥ 2.5s（会话每 ~4s 节流落库；到章末触底时整章计为读完）
+    for (let s = 0; s < 22; s += 1) {
+      await cdpSwipe(cdp, { fromY: 700, toY: 200, steps: 12 });
       swipeCount += 1;
-      await sleep(1650);
-      hudM = await getHud(page);
-      if ((hudM.sessionWords || 0) > 0 && /\d+\s*词\/分钟/.test(hudM.speed) && parseClock(hudM.clock) >= 2500) break;
+      await sleep(1000);
+      const st = await getBookState(page, 'sample-lantern-library');
+      mobileSession = findMobileSession(st);
+      if (mobileSession) break;
+      const scNow = await getScroll(page);
+      if (scNow.scrollTop >= scNow.maxScroll - 24) {
+        // 已到章末（触底整章读完），跳出滑动循环等待节流会话落库
+        break;
+      }
+    }
+    if (!mobileSession) {
+      // 会话每 ~4s 节流落库：放宽轮询到 20s，仍要求 activeMs ≥ 2.5s 且 wordsRead > 0（不放宽为仅 activeMs）
+      const st = await waitBookState(page, 'sample-lantern-library', (x) => (findMobileSession(x) ? x : false), { timeout: 20000, interval: 400, label: 'mobile-session-save' });
+      mobileSession = findMobileSession(st);
     }
     const sc1 = await getScroll(page);
+    const mobileWpm = sessionWpm(mobileSession);
     recordCheck(
       entry,
-      '移动端触摸滑动可滚动正文并推动 HUD 计时/速度（真实交互产生 词/分钟）',
-      sc1.scrollTop > sc0.scrollTop + 150 && (hudM.sessionWords || 0) > 0 && /\d+\s*词\/分钟/.test(hudM.speed) && parseClock(hudM.clock) >= 2500,
-      `滑动 ${swipeCount} 次；scrollTop ${Math.round(sc0.scrollTop)} → ${Math.round(sc1.scrollTop)}；clock=${hudM.clock} speed=${hudM.speed} sessionWords=${hudM.sessionWords}`,
+      '移动端触摸滑动可滚动正文并触发真实计时/读完词数落库（IndexedDB：activeMs ≥ 2.5s、wordsRead > 0、速度 > 0 词/分钟）',
+      sc1.scrollTop > sc0.scrollTop + 150 && !!mobileSession && mobileSession.activeMs >= 2500 && mobileSession.wordsRead > 0 && mobileWpm > 0,
+      `滑动 ${swipeCount} 次；scrollTop ${Math.round(sc0.scrollTop)} → ${Math.round(sc1.scrollTop)}；新会话 activeMs=${mobileSession?.activeMs}ms wordsRead=${mobileSession?.wordsRead} wpm=${mobileWpm.toFixed(0)} 词/分钟`,
     );
 
-    // 用真实触摸滑动调整位置，让「完整的内联译文卡片」落在顶栏与 HUD 之间（随后截图）
+    // 用真实触摸滑动调整位置，让「完整的内联译文卡片 + 可见的单词透镜 ruby」同屏落在顶栏下方与视口底部之间（底部已无 HUD，随后截图）
+    // 1) 优先定位到「同段含 ruby 标注且译文卡片较矮」的段落：把其译文卡片贴到视口底部上方，使上方原文区域的 ruby 与整张译文卡片同时完整可见
+    const placedShot = await page.evaluate(() => {
+      const sc = document.querySelector('[data-reader-scroll]');
+      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 56;
+      const vh = window.innerHeight;
+      const options = [];
+      document.querySelectorAll('.reader-block[data-block-wrapper-id]').forEach((w) => {
+        const tr = w.querySelector('[data-translation-block]');
+        if (!tr) return;
+        const rubies = Array.from(w.querySelectorAll('ruby.word-lens'));
+        if (!rubies.length) return;
+        const rtr = tr.getBoundingClientRect();
+        const h = rtr.height;
+        if (h > vh - tb - 80) return;
+        const transTopFinal = vh - 14 - h >= tb + 36 ? vh - 14 - h : tb + 36;
+        const visRubies = rubies.filter((rb) => {
+          const rr = rb.getBoundingClientRect();
+          const nt = transTopFinal + (rr.top - rtr.top);
+          return nt > tb + 8 && nt < transTopFinal - 10;
+        }).length;
+        if (visRubies > 0) options.push({ blockId: Number(w.getAttribute('data-block-wrapper-id')), h: Math.round(h), visRubies, deltaY: Math.round(rtr.top - transTopFinal) });
+      });
+      if (!options.length) return null;
+      options.sort((a, b) => b.visRubies - a.visRubies || a.h - b.h);
+      const pick = options[0];
+      sc.scrollTo({ top: Math.max(0, sc.scrollTop + pick.deltaY), behavior: 'auto' });
+      return pick;
+    });
+    if (placedShot) await sleep(800);
+    // 2) 若视口内仍没有完整译文卡片，用真实触摸滑动微调
     const readShotState = () =>
       page.evaluate(() => {
         const el = document.querySelector('[data-reader-scroll]');
         const toolbar = document.querySelector('[data-reader-toolbar]').getBoundingClientRect();
-        const hud = document.querySelector('[data-reading-hud]').getBoundingClientRect();
+        const vh = window.innerHeight;
         const blocks = Array.from(document.querySelectorAll('[data-translation-block]')).map((b) => {
           const r = b.getBoundingClientRect();
           const head = (b.querySelector('.reader-translation-eyebrow')?.textContent || '').replace(/\s+/g, ' ').trim();
           const text = (b.querySelector('.reader-translation-text')?.textContent || '').trim();
           return { blockId: Number(b.getAttribute('data-block-id')), t: Math.round(r.top), b: Math.round(r.bottom), head, textLen: text.length };
         });
-        const visible = blocks.filter((x) => x.t > toolbar.bottom + 4 && x.b <= hud.top - 6 && x.b - x.t > 20);
+        const visible = blocks.filter((x) => x.t > toolbar.bottom + 4 && x.b <= vh - 12 && x.b - x.t > 20);
         const first = blocks.find((x) => x.b > toolbar.bottom + 40) || null;
         const chapter = (document.querySelector('.reader-chapter-title')?.textContent || '').trim();
-        return { scrollTop: Math.round(el.scrollTop), chapter, visible, first, hudTop: Math.round(hud.top), toolbarBottom: Math.round(toolbar.bottom), vh: window.innerHeight };
+        const rubiesVisible = Array.from(document.querySelectorAll('ruby.word-lens')).filter((rb) => {
+          const b = rb.getBoundingClientRect();
+          return b.top > toolbar.bottom + 4 && b.bottom < vh - 8;
+        }).length;
+        return { scrollTop: Math.round(el.scrollTop), chapter, visible, first, toolbarBottom: Math.round(toolbar.bottom), vh, rubiesVisible };
       });
     let shotState = await readShotState();
     for (let j = 0; j < 14 && shotState.visible.length === 0; j += 1) {
-      if (shotState.first && shotState.first.b > shotState.hudTop - 6) {
-        // 第一段译文被 HUD 遮挡或在屏幕下方 → 上滑适量（内容上移）
-        const delta = Math.min(230, Math.max(80, shotState.first.b - (shotState.hudTop - 30)));
+      if (shotState.first && shotState.first.b > shotState.vh - 12) {
+        // 第一段译文在屏幕下方 → 上滑适量（内容上移）
+        const delta = Math.min(230, Math.max(80, shotState.first.b - (shotState.vh - 36)));
         await cdpSwipe(cdp, { fromY: 560, toY: 560 - delta });
       } else {
         // 译文在顶栏上方 → 下滑回到更靠前的位置（内容下移）
@@ -3023,15 +4155,15 @@ async function runMobile(ctx, page, env) {
     }
     await sleep(600);
     shotState = await readShotState();
-    const hudShotM = await getHud(page);
+    const chromeShotM = await page.evaluate(inspectReaderChrome);
     const fullTrOnScreen = shotState.visible.some((v) => v.head.includes('AI 译文 · 简体中文') && v.textLen > 4);
     recordCheck(
       entry,
-      'mobile-reader.png 取景：完整内联译文卡片与 HUD 同屏、位于顶栏与 HUD 之间、无遮挡，HUD 有真实计时与速度',
-      fullTrOnScreen && shotState.hudTop < shotState.vh && parseClock(hudShotM.clock) >= 3000 && /\d+\s*词\/分钟/.test(hudShotM.speed),
-      JSON.stringify({ chapter: shotState.chapter, visible: shotState.visible, hudTop: shotState.hudTop, vh: shotState.vh, clock: hudShotM.clock, speed: hudShotM.speed, sessionWords: hudShotM.sessionWords }),
+      'mobile-reader.png 取景：完整内联译文卡片 + 可见的单词透镜 ruby 同屏位于顶栏下方与视口底部之间（底部无 HUD/遮挡控件），且已有真实计时/字数落库',
+      fullTrOnScreen && shotState.rubiesVisible >= 1 && chromeOk(chromeShotM) && !!mobileSession && mobileSession.activeMs >= 2500 && mobileWpm > 0,
+      JSON.stringify({ chapter: shotState.chapter, visible: shotState.visible, rubiesVisible: shotState.rubiesVisible, placed: placedShot, vh: shotState.vh, chrome: chromeBrief(chromeShotM), session: { activeMs: mobileSession?.activeMs, wordsRead: mobileSession?.wordsRead, wpm: Number(mobileWpm.toFixed(1)) } }).slice(0, 420),
     );
-    data.mobileReaderShot = { chapter: shotState.chapter, visible: shotState.visible, hud: { clock: hudShotM.clock, speed: hudShotM.speed, sessionWords: hudShotM.sessionWords } };
+    data.mobileReaderShot = { chapter: shotState.chapter, visible: shotState.visible, rubiesVisible: shotState.rubiesVisible, placed: placedShot, chrome: chromeBrief(chromeShotM), session: { id: mobileSession?.id, activeMs: mobileSession?.activeMs, wordsRead: mobileSession?.wordsRead, wpm: Number(mobileWpm.toFixed(1)) } };
     await dismissToasts(page);
     await shot(page, 'mobile-reader.png');
 
@@ -3070,7 +4202,7 @@ async function runMobile(ctx, page, env) {
     });
     recordCheck(entry, '移动端阅读报告：无横向溢出、无 NaN/Infinity/undefined、Tab 栏可见', sM.sw <= sM.vw + 1 && sM.bodySw <= sM.vw + 2 && !sM.badText && sM.tabDisplay !== 'none', `scrollWidth=${sM.sw}/${sM.vw} badText=${sM.badText} wideEls=${JSON.stringify(sM.wide)}`);
     recordCheck(entry, '移动端阅读报告显示重置后再次阅读的真实数据（目标环/速度/字词非空，图表已绘制）', !sM.ring.includes('完成度 0%') && /\d[\d,]*\s*字\/分/.test(sM.speed) && !/^0(\D|$)/.test(sM.words) && sM.charts >= 3 && !sM.sessionsSub.includes('还没有阅读记录'), JSON.stringify({ ring: sM.ring, speed: sM.speed, words: sM.words, charts: sM.charts, durationSub: sM.sessionsSub }));
-    data.mobile = { library: { sw: m1.sw, innerW: m1.innerW }, reader: { sw: readTop.sw, innerW: readTop.vw, hud: readTop.hud, translations: readTop.translations, hudClock: hudShotM.clock, hudSpeed: hudShotM.speed }, stats: { sw: sM.sw, innerW: sM.vw, ring: sM.ring, speed: sM.speed, words: sM.words, charts: sM.charts, durationSub: sM.sessionsSub } };
+    data.mobile = { library: { sw: m1.sw, innerW: m1.innerW }, reader: { sw: readTop.sw, innerW: readTop.vw, translations: readTop.translations, rubies: readTop.rubies, lang: readTop.lang, textAlign: readTop.textAlign, hyphens: readTop.hyphens, chrome: chromeBrief(chromeM), session: { activeMs: mobileSession?.activeMs, wordsRead: mobileSession?.wordsRead, wpm: Number(mobileWpm.toFixed(1)) }, shotSession: data.mobileReaderShot.session }, stats: { sw: sM.sw, innerW: sM.vw, ring: sM.ring, speed: sM.speed, words: sM.words, charts: sM.charts, durationSub: sM.sessionsSub } };
     await dismissToasts(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await sleep(300);
@@ -3080,14 +4212,20 @@ async function runMobile(ctx, page, env) {
     await page.locator('.mobile-tabbar a', { hasText: '设置' }).tap();
     await page.waitForSelector('[data-ai-panel]', { timeout: 15000 });
     await sleep(900);
-    const setM = await page.evaluate(() => ({
-      vw: window.innerWidth, sw: document.documentElement.scrollWidth,
-      badge: (document.querySelector('.set-ai [data-ai-status-badge]')?.textContent || '').trim(),
-      goal: document.querySelector('#set-goal')?.value, idle: document.querySelector('#set-idle')?.value,
-      kbd: Array.from(document.querySelectorAll('.kbd-list li')).some((li) => li.textContent.includes('音量下')),
-      aiPanelWidth: Math.round(document.querySelector('[data-ai-panel]')?.getBoundingClientRect().width || 0),
-    }));
-    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
+    const setM = await page.evaluate(() => {
+      const kbdItems = Array.from(document.querySelectorAll('.kbd-list li')).map((li) => li.textContent.replace(/\s+/g, ' ').trim());
+      return {
+        vw: window.innerWidth, sw: document.documentElement.scrollWidth,
+        badge: (document.querySelector('.set-ai [data-ai-status-badge]')?.textContent || '').trim(),
+        goal: document.querySelector('#set-goal')?.value, idle: document.querySelector('#set-idle')?.value,
+        kbd: kbdItems.some((k) => k.includes('音量下') && k.includes('音量上') && k.includes('Android')),
+        kbdCount: kbdItems.length,
+        kbdHasPause: kbdItems.some((k) => k.includes('暂停') || k.includes('继续阅读计时')),
+        version: (document.querySelector('.set-about-foot')?.textContent || '').replace(/\s+/g, ' ').trim().match(/v\d+\.\d+\.\d+/)?.[0] || '',
+        aiPanelWidth: Math.round(document.querySelector('[data-ai-panel]')?.getBoundingClientRect().width || 0),
+      };
+    });
+    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.0.1', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.0.1' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
     data.mobile.settings = setM;
     await shot(page, 'mobile-settings.png', { toDocs: false });
   });
@@ -3106,7 +4244,7 @@ async function main() {
     }
   }
   logStream = fs.createWriteStream(path.join(TEMP_DIR, 'run.log'), { flags: 'w' });
-  log(`Readest E2E · ${nowIso()} · node ${process.version} · ${process.platform}`);
+  log(`Read I.N.G E2E · ${nowIso()} · node ${process.version} · ${process.platform}`);
 
   // 构建产物检查
   if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {

@@ -83,6 +83,20 @@ export const AI_PROVIDERS: AIProvider[] = [
     hint: '本地运行，无需 API Key',
   },
   {
+    id: 'commandcode',
+    name: 'Command Code',
+    baseUrl: 'https://api.commandcode.ai/provider/v1',
+    models: [
+      'deepseek/deepseek-v4-flash',
+      'deepseek/deepseek-v4.1-flash',
+      'deepseek/deepseek-v4.1-flash-fast',
+      'moonshotai/Kimi-K3',
+      'z-ai/glm-5.3-flash',
+      'gpt-5.6-sol',
+    ],
+    hint: 'GOAT / Pro / Max / Team 支持 Provider API；自动附带会话 ID；Claude 模型仅支持 Anthropic 协议（/v1/messages），请选其他模型',
+  },
+  {
     id: 'custom',
     name: '自定义',
     baseUrl: '',
@@ -121,6 +135,29 @@ export function isLocalBaseUrl(baseUrl: string): boolean {
   } catch {
     return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(\/|$)/i.test(raw);
   }
+}
+
+/** baseUrl 是否指向 Command Code Provider API（hostname === api.commandcode.ai） */
+export function isCommandCodeBaseUrl(baseUrl: string): boolean {
+  const raw = (baseUrl || '').trim();
+  if (!raw) return false;
+  try {
+    return new URL(raw).hostname.toLowerCase() === 'api.commandcode.ai';
+  } catch {
+    return false;
+  }
+}
+
+/** 生成 CommandCode-Session-Id：read-ing- 前缀 + UUID，保证可打印 ASCII 且 ≤256 字符 */
+export function createCommandCodeSessionId(): string {
+  const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  let id: string;
+  if (c && typeof c.randomUUID === 'function') {
+    id = c.randomUUID();
+  } else {
+    id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+  return `read-ing-${id.replace(/[^\x20-\x7e]/g, '').slice(0, 240)}`;
 }
 
 /**
@@ -320,10 +357,16 @@ export function describeHttpError(status: number, bodyText = ''): string {
   const detail = apiErrorDetail(bodyText);
   switch (status) {
     case 400:
+      if (/session_id_required/i.test(bodyText)) {
+        return '缺少会话 ID（400 session_id_required）：Command Code 需要 CommandCode-Session-Id 请求头，请更新到最新版本后重试。';
+      }
       return `请求参数有误（400）${detail ? `：${detail}` : '，请检查模型名称与 Base URL。'}`;
     case 401:
       return '认证失败（401）：API Key 无效、已过期或未正确填写，请检查密钥。';
     case 403:
+      if (/upgrade_required/i.test(bodyText)) {
+        return 'Command Code 当前套餐不支持 Provider API（403 upgrade_required）：需要 GOAT / Pro / Max / Team 或按量付费，Go 套餐仅限 Command Code 内使用。';
+      }
       return `没有访问权限（403）${detail ? `：${detail}` : '：请检查该 API Key 是否有权使用所选模型。'}`;
     case 404:
       return '接口地址不存在（404）：请检查 Base URL 是否为 OpenAI 兼容地址（通常以 /v1 结尾）以及模型名称是否正确。';
@@ -399,6 +442,7 @@ export async function translateText(ai: AIConfig, text: string, opts: TranslateO
   };
   const apiKey = (ai.apiKey || '').trim();
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (isCommandCodeBaseUrl(ai.baseUrl)) headers['CommandCode-Session-Id'] = createCommandCodeSessionId();
 
   const rawTemp = typeof ai.temperature === 'number' && Number.isFinite(ai.temperature) ? ai.temperature : 0.2;
   const temperature = Math.min(2, Math.max(0, rawTemp));
@@ -605,6 +649,7 @@ export async function testAIConnection(ai: AIConfig): Promise<AIConnectionTestRe
     const timer = setTimeout(() => controller.abort(), 15_000);
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    if (isCommandCodeBaseUrl(baseUrl)) headers['CommandCode-Session-Id'] = createCommandCodeSessionId();
 
     let res: Response;
     let raw = '';

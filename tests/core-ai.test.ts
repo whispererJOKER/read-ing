@@ -5,10 +5,12 @@ import {
   TARGET_LANGUAGES,
   buildTranslationMessages,
   chatCompletionsUrl,
+  createCommandCodeSessionId,
   describeHttpError,
   getProvider,
   isAIConfigured,
   isAbortError,
+  isCommandCodeBaseUrl,
   isLocalBaseUrl,
   parseSSE,
   parseSSEData,
@@ -30,6 +32,26 @@ function makeAi(overrides: Partial<AIConfig> = {}): AIConfig {
     enabled: true,
     ...overrides,
   };
+}
+
+const COMMAND_CODE_BASE_URL = 'https://api.commandcode.ai/provider/v1';
+
+function makeCommandCodeAi(overrides: Partial<AIConfig> = {}): AIConfig {
+  return makeAi({
+    provider: 'commandcode',
+    baseUrl: COMMAND_CODE_BASE_URL,
+    model: 'deepseek/deepseek-v4.1-flash',
+    ...overrides,
+  });
+}
+
+function expectValidSessionId(value: unknown): void {
+  expect(typeof value).toBe('string');
+  const id = value as string;
+  expect(id.length).toBeGreaterThan(0);
+  expect(id.length).toBeLessThanOrEqual(256);
+  expect(/^[\x20-\x7e]+$/.test(id)).toBe(true);
+  expect(id.startsWith('read-ing-')).toBe(true);
 }
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -84,7 +106,8 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('AI 预设与常量', () => {
-  it('包含 9 个服务商预设，baseUrl 与推荐模型符合契约', () => {
+  it('包含 10 个服务商预设，baseUrl 与推荐模型符合契约', () => {
+    expect(AI_PROVIDERS).toHaveLength(10);
     expect(AI_PROVIDERS.map((p) => p.id)).toEqual([
       'deepseek',
       'openai',
@@ -94,6 +117,7 @@ describe('AI 预设与常量', () => {
       'siliconflow',
       'openrouter',
       'ollama',
+      'commandcode',
       'custom',
     ]);
     expect(getProvider('deepseek')).toMatchObject({
@@ -132,8 +156,76 @@ describe('AI 预设与常量', () => {
       models: ['qwen2.5:7b', 'llama3.1:8b'],
       local: true,
     });
+    expect(getProvider('commandcode')).toMatchObject({
+      name: 'Command Code',
+      baseUrl: 'https://api.commandcode.ai/provider/v1',
+      models: [
+        'deepseek/deepseek-v4-flash',
+        'deepseek/deepseek-v4.1-flash',
+        'deepseek/deepseek-v4.1-flash-fast',
+        'moonshotai/Kimi-K3',
+        'z-ai/glm-5.3-flash',
+        'gpt-5.6-sol',
+      ],
+    });
     expect(getProvider('custom')).toMatchObject({ name: '自定义', baseUrl: '', models: [] });
     expect(getProvider('nope')).toBeUndefined();
+  });
+
+  it('Command Code 预设字段与提示完整', () => {
+    const cc = getProvider('commandcode')!;
+    expect(cc).toBeDefined();
+    expect(cc.id).toBe('commandcode');
+    expect(cc.name).toBe('Command Code');
+    expect(cc.baseUrl).toBe(COMMAND_CODE_BASE_URL);
+    expect(cc.local).toBeUndefined();
+    for (const model of [
+      'deepseek/deepseek-v4-flash',
+      'deepseek/deepseek-v4.1-flash',
+      'deepseek/deepseek-v4.1-flash-fast',
+      'moonshotai/Kimi-K3',
+      'z-ai/glm-5.3-flash',
+      'gpt-5.6-sol',
+    ]) {
+      expect(cc.models).toContain(model);
+    }
+    // 推荐模型都应支持 /chat/completions（不能是仅支持 Anthropic 协议的 Claude 模型）
+    expect(cc.models.some((m) => /claude/i.test(m))).toBe(false);
+    expect(cc.hint).toContain('GOAT');
+    expect(cc.hint).toContain('Pro');
+    expect(cc.hint).toContain('Max');
+    expect(cc.hint).toContain('Team');
+    expect(cc.hint).toContain('Provider API');
+    expect(cc.hint).toContain('会话 ID');
+    expect(cc.hint).toContain('Claude');
+    expect(cc.hint).toContain('Anthropic');
+    // 位于 custom 之前
+    const ids = AI_PROVIDERS.map((p) => p.id);
+    expect(ids.indexOf('commandcode')).toBe(ids.indexOf('custom') - 1);
+  });
+
+  it('isCommandCodeBaseUrl 仅匹配 api.commandcode.ai 主机', () => {
+    expect(isCommandCodeBaseUrl('https://api.commandcode.ai/provider/v1')).toBe(true);
+    expect(isCommandCodeBaseUrl('https://api.commandcode.ai/provider/v1/chat/completions')).toBe(true);
+    expect(isCommandCodeBaseUrl('  HTTPS://API.COMMANDCODE.AI/provider/v1  ')).toBe(true);
+    expect(isCommandCodeBaseUrl('https://api.commandcode.ai/provider/v1?x=1')).toBe(true);
+    expect(isCommandCodeBaseUrl('https://api.deepseek.com/v1')).toBe(false);
+    expect(isCommandCodeBaseUrl('https://api.commandcode.ai.evil.example/provider/v1')).toBe(false);
+    expect(isCommandCodeBaseUrl('https://evil.example/api.commandcode.ai/provider/v1')).toBe(false);
+    expect(isCommandCodeBaseUrl('http://localhost:8788/v1')).toBe(false);
+    expect(isCommandCodeBaseUrl('')).toBe(false);
+    expect(isCommandCodeBaseUrl('not a url')).toBe(false);
+    expect(isCommandCodeBaseUrl(undefined as unknown as string)).toBe(false);
+  });
+
+  it('createCommandCodeSessionId 生成可打印 ASCII、≤256 字符、带前缀且不重复', () => {
+    const a = createCommandCodeSessionId();
+    const b = createCommandCodeSessionId();
+    expectValidSessionId(a);
+    expectValidSessionId(b);
+    expect(a).not.toBe(b);
+    expect(a.length).toBeLessThanOrEqual(256);
+    expect(/^read-ing-[0-9a-z-]+$/i.test(a)).toBe(true);
   });
 
   it('TARGET_LANGUAGES 与默认配置', () => {
@@ -189,6 +281,142 @@ describe('AI 预设与常量', () => {
     expect(chatCompletionsUrl('https://x.example/v1/chat/completions/')).toBe('https://x.example/v1/chat/completions');
     expect(chatCompletionsUrl('  http://127.0.0.1:8788/v1  ')).toBe('http://127.0.0.1:8788/v1/chat/completions');
     expect(chatCompletionsUrl('')).toBe('');
+  });
+
+  it('chatCompletionsUrl 对 Command Code 预设地址得到官方端点', () => {
+    expect(chatCompletionsUrl(getProvider('commandcode')!.baseUrl)).toBe(
+      'https://api.commandcode.ai/provider/v1/chat/completions',
+    );
+    expect(chatCompletionsUrl(COMMAND_CODE_BASE_URL)).toBe('https://api.commandcode.ai/provider/v1/chat/completions');
+    expect(chatCompletionsUrl(`${COMMAND_CODE_BASE_URL}/chat/completions`)).toBe(
+      'https://api.commandcode.ai/provider/v1/chat/completions',
+    );
+    expect(chatCompletionsUrl(`${COMMAND_CODE_BASE_URL}/`)).toBe(
+      'https://api.commandcode.ai/provider/v1/chat/completions',
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Command Code Provider（自定义会话 ID 请求头 + 套餐错误映射）
+// ---------------------------------------------------------------------------
+
+describe('Command Code 请求头与错误映射', () => {
+  it('translateText 发往 api.commandcode.ai 时附带合法且每次新生成的 CommandCode-Session-Id', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion('译文', 'deepseek/deepseek-v4.1-flash')));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(translateText(makeCommandCodeAi({ stream: false }), 'Hello')).resolves.toBe('译文');
+    await expect(translateText(makeCommandCodeAi({ stream: false }), 'World')).resolves.toBe('译文');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const ids: string[] = [];
+    for (const call of fetchMock.mock.calls as unknown as Array<[string, RequestInit]>) {
+      const [url, init] = call;
+      expect(url).toBe('https://api.commandcode.ai/provider/v1/chat/completions');
+      const headers = init.headers as Record<string, string>;
+      expect(headers.Authorization).toBe('Bearer sk-test-secret');
+      expect(headers['Content-Type']).toBe('application/json');
+      expectValidSessionId(headers['CommandCode-Session-Id']);
+      ids.push(headers['CommandCode-Session-Id']);
+    }
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it('translateText 发往自定义的 api.commandcode.ai 完整端点 / 大写主机时同样附带会话 ID', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion('ok')));
+    vi.stubGlobal('fetch', fetchMock);
+    await translateText(
+      makeCommandCodeAi({ provider: 'custom', baseUrl: 'https://API.COMMANDCODE.AI/provider/v1/chat/completions', stream: false }),
+      'Hi',
+    );
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://API.COMMANDCODE.AI/provider/v1/chat/completions');
+    expectValidSessionId((init.headers as Record<string, string>)['CommandCode-Session-Id']);
+  });
+
+  it('translateText 流式请求同样附带会话 ID，且不影响 SSE 解析', async () => {
+    const chunks = [sseEvent(chunkEvent('流式')), sseEvent(chunkEvent('译文')), 'data: [DONE]\n\n'];
+    const fetchMock = vi.fn(async () => streamResponse(chunks));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(translateText(makeCommandCodeAi({ stream: true }), 'Hello')).resolves.toBe('流式译文');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expectValidSessionId((init.headers as Record<string, string>)['CommandCode-Session-Id']);
+  });
+
+  it('translateText 对其他服务商绝不添加 CommandCode-Session-Id', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion('ok')));
+    vi.stubGlobal('fetch', fetchMock);
+    await translateText(makeAi({ stream: false }), 'Hello');
+    await translateText(makeAi({ provider: 'openai', baseUrl: 'https://api.openai.com/v1', stream: false }), 'Hello');
+    await translateText(
+      makeAi({ provider: 'ollama', baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'qwen2.5:7b', stream: false }),
+      'Hello',
+    );
+    await translateText(
+      makeAi({ provider: 'custom', baseUrl: 'https://api.commandcode.ai.evil.example/provider/v1', stream: false }),
+      'Hello',
+    );
+    for (const call of fetchMock.mock.calls as unknown as Array<[string, RequestInit]>) {
+      const headers = call[1].headers as Record<string, string>;
+      expect(headers['CommandCode-Session-Id']).toBeUndefined();
+      expect(Object.keys(headers).some((k) => k.toLowerCase() === 'commandcode-session-id')).toBe(false);
+    }
+  });
+
+  it('testAIConnection 发往 api.commandcode.ai 时附带合法会话 ID，发往 deepseek 时不附带', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion('pong', 'deepseek/deepseek-v4.1-flash')));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const ccResult = await testAIConnection(makeCommandCodeAi());
+    expect(ccResult.ok).toBe(true);
+    const [ccUrl, ccInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(ccUrl).toBe('https://api.commandcode.ai/provider/v1/chat/completions');
+    const ccHeaders = ccInit.headers as Record<string, string>;
+    expectValidSessionId(ccHeaders['CommandCode-Session-Id']);
+    expect(ccHeaders.Authorization).toBe('Bearer sk-test-secret');
+
+    const dsResult = await testAIConnection(makeAi());
+    expect(dsResult.ok).toBe(true);
+    const [, dsInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const dsHeaders = dsInit.headers as Record<string, string>;
+    expect(dsHeaders['CommandCode-Session-Id']).toBeUndefined();
+    expect(dsHeaders.Authorization).toBe('Bearer sk-test-secret');
+  });
+
+  it('403 upgrade_required 映射为清晰的 Command Code 套餐提示（translateText 与 testAIConnection）', async () => {
+    const body = JSON.stringify({
+      error: { message: 'Provider API requires an upgraded plan', code: 'upgrade_required', type: 'upgrade_required' },
+    });
+    const message = describeHttpError(403, body);
+    expect(message).toContain('Command Code');
+    expect(message).toContain('upgrade_required');
+    expect(message).toContain('403');
+    expect(message).toContain('Provider API');
+    expect(message).toContain('GOAT / Pro / Max / Team');
+    expect(message).toContain('Go 套餐');
+    // 其他 403 文案不回归
+    expect(describeHttpError(403, '{"error":{"message":"forbidden model"}}')).toContain('没有访问权限（403）');
+    expect(describeHttpError(403, '{"error":{"message":"forbidden model"}}')).toContain('forbidden model');
+    expect(describeHttpError(403)).toContain('没有访问权限（403）');
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 403 })));
+    await expect(translateText(makeCommandCodeAi({ stream: false }), 'Hello')).rejects.toThrow(/upgrade_required.*GOAT \/ Pro \/ Max \/ Team/);
+    const testResult = await testAIConnection(makeCommandCodeAi());
+    expect(testResult.ok).toBe(false);
+    expect(testResult.message).toContain('upgrade_required');
+    expect(testResult.message).toContain('Go 套餐');
+  });
+
+  it('400 session_id_required 映射为缺少会话 ID 的提示，其他 400 文案不回归', () => {
+    const message = describeHttpError(400, '{"error":{"message":"session_id_required","code":"session_id_required"}}');
+    expect(message).toContain('缺少会话 ID');
+    expect(message).toContain('400');
+    expect(message).toContain('session_id_required');
+    expect(message).toContain('CommandCode-Session-Id');
+    expect(describeHttpError(400, '{"error":{"message":"model not found"}}')).toContain('请求参数有误（400）');
+    expect(describeHttpError(400, '{"error":{"message":"model not found"}}')).toContain('model not found');
+    expect(describeHttpError(400)).toContain('请求参数有误（400）');
   });
 });
 

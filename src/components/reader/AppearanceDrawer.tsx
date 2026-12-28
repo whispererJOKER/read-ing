@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import clsx from 'clsx';
-import { Check, Minus, Plus, Sparkles, X } from 'lucide-react';
-import type { ReaderFont, ReaderPreferences, ReaderTheme } from '../../types';
+import { AlignJustify, AlignLeft, Check, Minus, Plus, Sparkles, X } from 'lucide-react';
+import type { ReaderFont, ReaderPreferences, ReaderTextAlign, ReaderTheme } from '../../types';
 import { READER_LIMITS } from '../../lib/defaults';
 import { useDialog } from './useDialog';
 
@@ -19,9 +19,28 @@ const THEME_OPTIONS: Array<{ id: ReaderTheme; label: string; hint: string }> = [
   { id: 'dark', label: '夜间', hint: '深墨低光' },
 ];
 
-const FONT_OPTIONS: Array<{ id: ReaderFont; label: string }> = [
-  { id: 'serif', label: '衬线' },
-  { id: 'sans', label: '无衬线' },
+const FONT_OPTIONS: Array<{ id: ReaderFont; name: string; desc: string; glyph: string; sub: string }> = [
+  { id: 'serif', name: '思源宋体', desc: '中文衬线', glyph: '永', sub: 'Aa' },
+  { id: 'sans', name: '思源黑体', desc: '中文无衬线', glyph: '永', sub: 'Aa' },
+  { id: 'kai', name: '霞鹜文楷', desc: '中文楷体', glyph: '永', sub: 'Aa' },
+  { id: 'system', name: '系统默认', desc: '跟随系统', glyph: '永', sub: 'Aa' },
+  { id: 'lora', name: 'Lora', desc: '英文衬线', glyph: 'Ag', sub: 'Aa' },
+  { id: 'inter', name: 'Inter', desc: '英文无衬线', glyph: 'Ag', sub: 'Aa' },
+  { id: 'instrument', name: 'Instrument', desc: '英文展示', glyph: 'Ag', sub: 'Aa' },
+  { id: 'mono', name: 'JetBrains Mono', desc: '等宽', glyph: '{a}', sub: '01' },
+];
+
+const WEIGHT_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 300, label: '细' },
+  { value: 400, label: '常规' },
+  { value: 500, label: '中等' },
+  { value: 600, label: '半粗' },
+  { value: 700, label: '粗' },
+];
+
+const ALIGN_OPTIONS: Array<{ id: ReaderTextAlign; label: string; Icon: typeof AlignLeft }> = [
+  { id: 'left', label: '左对齐', Icon: AlignLeft },
+  { id: 'justify', label: '两端对齐', Icon: AlignJustify },
 ];
 
 const LIMITS = READER_LIMITS;
@@ -36,10 +55,11 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/**
- * 排版抽屉（桌面右侧滑出，移动端底部 sheet）：
- * 主题三卡片、字体、字号、行距、版心宽度、显示 AI 译文开关，修改即时生效并持久化。
- */
+function fmt2(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(2) : '0.00';
+}
+
+/** 排版抽屉：主题、字体、字号/字重/间距、对齐、缩进、版心与译文开关，即时生效并持久化。 */
 export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCommit }: AppearanceDrawerProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useDialog(open, panelRef, onClose, { trapFocus: true, initialFocusPanel: true });
@@ -53,6 +73,26 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
   const changeLineHeight = (next: number) => {
     onChange(
       { lineHeight: clamp(roundTo(next, 1), LIMITS.lineHeight.min, LIMITS.lineHeight.max) },
+      { debounce: true },
+    );
+  };
+
+  const changeLetterSpacing = (next: number) => {
+    onChange(
+      { letterSpacing: clamp(roundTo(next, 2), LIMITS.letterSpacing.min, LIMITS.letterSpacing.max) },
+      { debounce: true },
+    );
+  };
+
+  const changeParagraphSpacing = (next: number) => {
+    onChange(
+      {
+        paragraphSpacing: clamp(
+          roundTo(next, 2),
+          LIMITS.paragraphSpacing.min,
+          LIMITS.paragraphSpacing.max,
+        ),
+      },
       { debounce: true },
     );
   };
@@ -137,7 +177,7 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
           {/* 字体 */}
           <section className="reader-pref-section" aria-label="正文字体">
             <h3 className="reader-pref-label">正文字体</h3>
-            <div className="reader-segment" role="radiogroup" aria-label="正文字体">
+            <div className="reader-font-grid" role="radiogroup" aria-label="正文字体">
               {FONT_OPTIONS.map((font) => {
                 const active = prefs.fontFamily === font.id;
                 return (
@@ -146,15 +186,28 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    className={clsx('reader-segment-btn', active && 'is-active')}
+                    aria-label={`${font.name} ${font.desc}字体`}
+                    title={`${font.name} · ${font.desc}`}
+                    className={clsx('reader-font-card', active && 'is-active')}
                     data-font-option={font.id}
                     onClick={() => onChange({ fontFamily: font.id })}
-                    aria-label={`${font.label}字体`}
                   >
-                    <span className={clsx('reader-seg-glyph', `reader-seg-glyph--${font.id}`)} aria-hidden="true">
-                      Aa
+                    <span
+                      className={clsx('reader-font-preview', `reader-font--${font.id}`)}
+                      aria-hidden="true"
+                    >
+                      <span className="reader-font-preview-zh">{font.glyph}</span>
+                      <span className="reader-font-preview-latin">{font.sub}</span>
                     </span>
-                    {font.label}
+                    <span className="reader-font-meta">
+                      <span className="reader-font-name">{font.name}</span>
+                      <span className="reader-font-desc">{font.desc}</span>
+                    </span>
+                    {active ? (
+                      <span className="reader-font-check" aria-hidden="true">
+                        <Check size={10} strokeWidth={3} />
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -188,7 +241,14 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
                 max={LIMITS.fontSize.max}
                 step={1}
                 value={prefs.fontSize}
-                onChange={(event) => onChange({ fontSize: clamp(Number(event.target.value), LIMITS.fontSize.min, LIMITS.fontSize.max) }, { debounce: true })}
+                onChange={(event) =>
+                  onChange(
+                    {
+                      fontSize: clamp(Number(event.target.value), LIMITS.fontSize.min, LIMITS.fontSize.max),
+                    },
+                    { debounce: true },
+                  )
+                }
                 onPointerUp={onCommit}
                 onKeyUp={onCommit}
                 onBlur={onCommit}
@@ -213,6 +273,73 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
             </div>
           </section>
 
+          {/* 字重 */}
+          <section className="reader-pref-section" aria-label="字重">
+            <div className="reader-pref-row">
+              <h3 className="reader-pref-label">字重</h3>
+              <output className="reader-pref-value" data-pref-value="fontWeight">
+                {prefs.fontWeight}
+              </output>
+            </div>
+            <div className="reader-weight-grid" role="radiogroup" aria-label="字重">
+              {WEIGHT_OPTIONS.map((option) => {
+                const active = prefs.fontWeight === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={`字重 ${option.value} ${option.label}`}
+                    title={`${option.value} · ${option.label}`}
+                    className={clsx('reader-weight-btn', active && 'is-active')}
+                    data-weight-option={option.value}
+                    onClick={() =>
+                      onChange({
+                        fontWeight: clamp(option.value, LIMITS.fontWeight.min, LIMITS.fontWeight.max),
+                      })
+                    }
+                  >
+                    <span className="reader-weight-name" style={{ fontWeight: option.value }}>
+                      {option.label}
+                    </span>
+                    <span className="reader-weight-num">{option.value}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 字间距 */}
+          <section className="reader-pref-section" aria-label="字间距">
+            <div className="reader-pref-row">
+              <h3 className="reader-pref-label">字间距</h3>
+              <output className="reader-pref-value" data-pref-value="letterSpacing">
+                {fmt2(prefs.letterSpacing)} em
+              </output>
+            </div>
+            <div className="reader-stepper reader-stepper--plain">
+              <input
+                type="range"
+                className="reader-range"
+                min={LIMITS.letterSpacing.min}
+                max={LIMITS.letterSpacing.max}
+                step={0.01}
+                value={prefs.letterSpacing}
+                onChange={(event) => changeLetterSpacing(Number(event.target.value))}
+                onPointerUp={onCommit}
+                onKeyUp={onCommit}
+                onBlur={onCommit}
+                aria-label="字间距"
+                data-range="letterSpacing"
+              />
+            </div>
+            <div className="reader-range-extremes reader-range-extremes--plain" aria-hidden="true">
+              <span>紧凑 {LIMITS.letterSpacing.min}</span>
+              <span>舒展 {LIMITS.letterSpacing.max}</span>
+            </div>
+          </section>
+
           {/* 行距 */}
           <section className="reader-pref-section" aria-label="行距">
             <div className="reader-pref-row">
@@ -225,7 +352,11 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
               <button
                 type="button"
                 className="reader-step-btn"
-                onClick={() => onChange({ lineHeight: clamp(roundTo(prefs.lineHeight - 0.1, 1), LIMITS.lineHeight.min, LIMITS.lineHeight.max) })}
+                onClick={() =>
+                  onChange({
+                    lineHeight: clamp(roundTo(prefs.lineHeight - 0.1, 1), LIMITS.lineHeight.min, LIMITS.lineHeight.max),
+                  })
+                }
                 disabled={prefs.lineHeight <= LIMITS.lineHeight.min + 0.001}
                 aria-label="减小行距"
                 title="减小行距"
@@ -250,7 +381,11 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
               <button
                 type="button"
                 className="reader-step-btn"
-                onClick={() => onChange({ lineHeight: clamp(roundTo(prefs.lineHeight + 0.1, 1), LIMITS.lineHeight.min, LIMITS.lineHeight.max) })}
+                onClick={() =>
+                  onChange({
+                    lineHeight: clamp(roundTo(prefs.lineHeight + 0.1, 1), LIMITS.lineHeight.min, LIMITS.lineHeight.max),
+                  })
+                }
                 disabled={prefs.lineHeight >= LIMITS.lineHeight.max - 0.001}
                 aria-label="增大行距"
                 title="增大行距"
@@ -265,6 +400,83 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
             </div>
           </section>
 
+          {/* 段间距 */}
+          <section className="reader-pref-section" aria-label="段间距">
+            <div className="reader-pref-row">
+              <h3 className="reader-pref-label">段间距</h3>
+              <output className="reader-pref-value" data-pref-value="paragraphSpacing">
+                {fmt2(prefs.paragraphSpacing)} em
+              </output>
+            </div>
+            <div className="reader-stepper reader-stepper--plain">
+              <input
+                type="range"
+                className="reader-range"
+                min={LIMITS.paragraphSpacing.min}
+                max={LIMITS.paragraphSpacing.max}
+                step={0.05}
+                value={prefs.paragraphSpacing}
+                onChange={(event) => changeParagraphSpacing(Number(event.target.value))}
+                onPointerUp={onCommit}
+                onKeyUp={onCommit}
+                onBlur={onCommit}
+                aria-label="段间距"
+                data-range="paragraphSpacing"
+              />
+            </div>
+            <div className="reader-range-extremes reader-range-extremes--plain" aria-hidden="true">
+              <span>紧凑 {LIMITS.paragraphSpacing.min}</span>
+              <span>宽松 {LIMITS.paragraphSpacing.max}</span>
+            </div>
+          </section>
+
+          {/* 对齐方式 */}
+          <section className="reader-pref-section" aria-label="对齐方式">
+            <h3 className="reader-pref-label">对齐方式</h3>
+            <div className="reader-segment" role="radiogroup" aria-label="对齐方式">
+              {ALIGN_OPTIONS.map(({ id, label, Icon }) => {
+                const active = prefs.textAlign === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={clsx('reader-segment-btn', active && 'is-active')}
+                    data-align-option={id}
+                    onClick={() => onChange({ textAlign: id })}
+                    aria-label={label}
+                    title={label}
+                  >
+                    <Icon size={15} strokeWidth={1.9} aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 首行缩进 */}
+          <section className="reader-pref-section" aria-label="首行缩进">
+            <div className="reader-toggle-row">
+              <div className="reader-toggle-copy">
+                <span className="reader-toggle-label">首行缩进</span>
+                <p className="reader-toggle-desc">段首空两格（2 字符）；开启时自动隐藏首字下沉。</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={prefs.firstLineIndent}
+                aria-label="首行缩进"
+                className={clsx('reader-switch', prefs.firstLineIndent && 'is-on')}
+                data-indent-toggle
+                onClick={() => onChange({ firstLineIndent: !prefs.firstLineIndent })}
+              >
+                <span className="reader-switch-thumb" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+
           {/* 版心宽度 */}
           <section className="reader-pref-section" aria-label="版心宽度">
             <div className="reader-pref-row">
@@ -276,8 +488,13 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
             <div className="reader-stepper">
               <button
                 type="button"
-                className="reader-step-btn reader-step-btn--narrow"
-                onClick={() => onChange({ contentWidth: clamp(prefs.contentWidth - 20, LIMITS.contentWidth.min, LIMITS.contentWidth.max) }, { debounce: true })}
+                className="reader-step-btn"
+                onClick={() =>
+                  onChange(
+                    { contentWidth: clamp(prefs.contentWidth - 20, LIMITS.contentWidth.min, LIMITS.contentWidth.max) },
+                    { debounce: true },
+                  )
+                }
                 disabled={prefs.contentWidth <= LIMITS.contentWidth.min}
                 aria-label="收窄版心"
                 title="收窄版心"
@@ -301,8 +518,13 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
               />
               <button
                 type="button"
-                className="reader-step-btn reader-step-btn--narrow"
-                onClick={() => onChange({ contentWidth: clamp(prefs.contentWidth + 20, LIMITS.contentWidth.min, LIMITS.contentWidth.max) }, { debounce: true })}
+                className="reader-step-btn"
+                onClick={() =>
+                  onChange(
+                    { contentWidth: clamp(prefs.contentWidth + 20, LIMITS.contentWidth.min, LIMITS.contentWidth.max) },
+                    { debounce: true },
+                  )
+                }
                 disabled={prefs.contentWidth >= LIMITS.contentWidth.max}
                 aria-label="加宽版心"
                 title="加宽版心"

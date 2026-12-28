@@ -178,7 +178,21 @@ describe('AppContext · 启动与首次 seed', () => {
     expect(ctx.sessions).toEqual([]);
     expect(ctx.annotations).toEqual([]);
     expect(ctx.settings.seeded).toBe(true);
-    expect(ctx.settings.reader.fontSize).toBe(19);
+    expect(ctx.settings.reader).toEqual({
+      theme: 'paper',
+      fontFamily: 'serif',
+      fontSize: 19,
+      lineHeight: 1.9,
+      contentWidth: 720,
+      showTranslations: true,
+      fontWeight: 400,
+      letterSpacing: 0,
+      paragraphSpacing: 1.25,
+      firstLineIndent: false,
+      textAlign: 'justify',
+    });
+    expect(ctx.settings.englishLevel).toBe('b1');
+    expect(ctx.settings.wordLensEnabled).toBe(true);
 
     // 已持久化
     expect((await getSettings()).seeded).toBe(true);
@@ -327,20 +341,111 @@ describe('AppContext · 设置、进度、会话、标注、译文', () => {
     expect((await getSettings()).ai.apiKey).toBe('sk-super-secret-key');
 
     await act(async () => {
-      await app().saveReaderPrefs({ theme: 'dark', fontSize: 24 });
+      await app().saveReaderPrefs({
+        theme: 'dark',
+        fontSize: 24,
+        fontFamily: 'kai',
+        fontWeight: 600,
+        letterSpacing: 0.02,
+        paragraphSpacing: 1.5,
+        firstLineIndent: true,
+        textAlign: 'justify',
+      });
     });
     await flush();
-    expect(app().settings.reader).toMatchObject({ theme: 'dark', fontSize: 24, fontFamily: 'serif', lineHeight: 1.9 });
-    expect((await getSettings()).reader.theme).toBe('dark');
+    const expectedReader = {
+      theme: 'dark',
+      fontFamily: 'kai',
+      fontSize: 24,
+      lineHeight: 1.9,
+      contentWidth: 720,
+      showTranslations: true,
+      fontWeight: 600,
+      letterSpacing: 0.02,
+      paragraphSpacing: 1.5,
+      firstLineIndent: true,
+      textAlign: 'justify',
+    };
+    expect(app().settings.reader).toEqual(expectedReader);
+    const persistedReader = (await getSettings()).reader;
+    expect(persistedReader).toEqual(expectedReader);
+
+    // 切换为 system 字体与 left 对齐（显式 left 保持），其余排版字段保留
+    await act(async () => {
+      await app().saveReaderPrefs({ fontFamily: 'system', textAlign: 'left' });
+    });
+    await flush();
+    expect(app().settings.reader).toEqual({ ...expectedReader, fontFamily: 'system', textAlign: 'left' });
+    expect((await getSettings()).reader).toEqual({ ...expectedReader, fontFamily: 'system', textAlign: 'left' });
+
+    // 新增英文 / 等宽 / 衬线字体均被接受并持久化
+    await act(async () => {
+      await app().saveReaderPrefs({ fontFamily: 'lora' });
+    });
+    await flush();
+    expect(app().settings.reader.fontFamily).toBe('lora');
+    expect((await getSettings()).reader.fontFamily).toBe('lora');
+    await act(async () => {
+      await app().saveReaderPrefs({ fontFamily: 'mono', textAlign: 'justify' });
+    });
+    await flush();
+    expect(app().settings.reader).toMatchObject({ fontFamily: 'mono', textAlign: 'justify' });
+    expect((await getSettings()).reader).toMatchObject({ fontFamily: 'mono', textAlign: 'justify' });
+
+    // 英语水平（CEFR）与单词透镜开关持久化；非法值回退当前值
+    await act(async () => {
+      await app().updateSettings({ englishLevel: 'c2', wordLensEnabled: false });
+    });
+    await flush();
+    expect(app().settings.englishLevel).toBe('c2');
+    expect(app().settings.wordLensEnabled).toBe(false);
+    expect((await getSettings()).englishLevel).toBe('c2');
+    expect((await getSettings()).wordLensEnabled).toBe(false);
+    await act(async () => {
+      await app().updateSettings({ englishLevel: 'expert' as never, wordLensEnabled: 'yes' as never });
+    });
+    await flush();
+    expect(app().settings.englishLevel).toBe('c2');
+    expect(app().settings.wordLensEnabled).toBe(false);
+    // 旧别名 beginner/intermediate/advanced 自动映射到 CEFR
+    await act(async () => {
+      await app().updateSettings({ englishLevel: 'beginner' as never });
+    });
+    await flush();
+    expect(app().settings.englishLevel).toBe('a2');
+    expect((await getSettings()).englishLevel).toBe('a2');
+    await act(async () => {
+      await app().updateSettings({ englishLevel: 'advanced' as never, wordLensEnabled: true });
+    });
+    await flush();
+    expect(app().settings.englishLevel).toBe('c1');
+    expect((await getSettings()).englishLevel).toBe('c1');
+    expect(app().settings.wordLensEnabled).toBe(true);
+    expect((await getSettings()).wordLensEnabled).toBe(true);
+    await act(async () => {
+      await app().updateSettings({ englishLevel: 'b2' });
+    });
+    await flush();
+    expect(app().settings.englishLevel).toBe('b2');
+    expect((await getSettings()).englishLevel).toBe('b2');
 
     // 越界值会被钳制
     await act(async () => {
-      await app().saveReaderPrefs({ fontSize: 99, lineHeight: 0.2 });
+      await app().saveReaderPrefs({
+        fontSize: 99,
+        lineHeight: 0.2,
+        fontWeight: 999,
+        letterSpacing: 1,
+        paragraphSpacing: 9,
+      });
       await app().updateSettings((s) => ({ ...s, idleTimeoutSeconds: 5 }));
     });
     await flush();
     expect(app().settings.reader.fontSize).toBe(30);
     expect(app().settings.reader.lineHeight).toBe(1.4);
+    expect(app().settings.reader.fontWeight).toBe(700);
+    expect(app().settings.reader.letterSpacing).toBe(0.2);
+    expect(app().settings.reader.paragraphSpacing).toBe(2.4);
     expect(app().settings.idleTimeoutSeconds).toBe(30);
   });
 
@@ -472,6 +577,9 @@ describe('AppContext · 重置统计与导出', () => {
     expect(data.settings.ai.baseUrl).toBe('https://api.openai.com/v1');
     expect(data.settings.ai.model).toBe('gpt-4o-mini');
     expect(data.settings.seeded).toBe(true);
+    expect(data.settings.englishLevel).toBe('b1');
+    expect(data.settings.wordLensEnabled).toBe(true);
+    expect(data.settings.reader.textAlign).toBe('justify');
 
     expect(data.app).toBe('Read I.N.G');
     expect(text).not.toContain('"app": "Readest"');

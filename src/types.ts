@@ -18,7 +18,9 @@ export type BlockType =
   | 'divider'
   | 'code';
 export type ReaderTheme = 'paper' | 'sepia' | 'dark';
-export type ReaderFont = 'serif' | 'sans';
+export type ReaderFont = 'serif' | 'sans' | 'kai' | 'system' | 'lora' | 'inter' | 'instrument' | 'mono';
+export type ReaderTextAlign = 'left' | 'justify';
+export type EnglishLevel = 'a1' | 'a2' | 'b1' | 'b2' | 'c1' | 'c2';
 export type AnnotationType = 'highlight' | 'note' | 'bookmark';
 
 export interface Block {
@@ -147,6 +149,14 @@ export interface ReaderPreferences {
   /** px，默认 720，范围 560..900 */
   contentWidth: number;
   showTranslations: boolean;
+  /** 默认 400，范围 300..700（步进 100） */
+  fontWeight: number;
+  /** em，默认 0，范围 0..0.2（步进 0.01） */
+  letterSpacing: number;
+  /** em，默认 1.25，范围 0.4..2.4（步进 0.05） */
+  paragraphSpacing: number;
+  firstLineIndent: boolean;
+  textAlign: ReaderTextAlign;
 }
 
 export interface AppSettings {
@@ -156,6 +166,10 @@ export interface AppSettings {
   dailyGoalMinutes: number;
   /** 默认 90，范围 30..600 */
   idleTimeoutSeconds: number;
+  /** 英语水平（CEFR），默认 'b1' */
+  englishLevel: EnglishLevel;
+  /** 单词透镜开关，默认 true */
+  wordLensEnabled: boolean;
   seeded: boolean;
 }
 

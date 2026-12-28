@@ -148,6 +148,212 @@
   color: var(--ink-soft);
 }
 
+/* ---- 英语阅读 ---- */
+
+.set-card-icon--navy {
+  background: var(--navy-soft);
+  color: var(--navy-ink);
+}
+
+.set-english-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.set-english-head {
+  min-width: 0;
+}
+
+.set-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+.set-level {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 13px 14px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  text-align: left;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
+}
+
+.set-level:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.set-level.is-active {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-wash) 0%, #fffaf5 100%);
+  box-shadow: 0 0 0 3px rgba(195, 90, 58, 0.12), var(--shadow-sm);
+}
+
+.set-level-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.set-level-label {
+  font-family: var(--font-num);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.set-level-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: transparent;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.set-level-check svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.set-level.is-active .set-level-check {
+  border-color: var(--accent-button);
+  background: var(--accent-button);
+  color: #fffdf9;
+}
+
+.set-level-hint {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.set-level.is-active .set-level-hint {
+  color: var(--ink-soft);
+}
+
+.set-lens-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 18px;
+  padding: 13px 15px;
+  border-radius: 16px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+}
+
+.set-lens-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.set-lens-label {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.set-lens-desc {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.set-switch-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.set-switch-state {
+  min-width: 40px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.set-switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(34, 31, 26, 0.18);
+  transition: background-color var(--dur-mid) ease;
+}
+
+.set-switch[aria-checked='true'] {
+  background: var(--accent-button);
+}
+
+.set-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fffdf9;
+  box-shadow: 0 1px 3px rgba(34, 31, 26, 0.32);
+  transition: transform var(--dur-mid) var(--ease-spring);
+}
+
+.set-switch[aria-checked='true'] .set-switch-thumb {
+  transform: translateX(20px);
+}
+
+.set-switch[aria-busy='true'] {
+  opacity: 0.72;
+}
+
+.set-switch:focus-visible {
+  outline-offset: 3px;
+}
+
+.set-english-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.set-english-foot svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  color: var(--success-ink);
+}
+
 /* ---- 阅读与统计 ---- */
 
 .set-fields {
@@ -825,6 +1031,27 @@
 
   .set-number {
     margin-left: 0;
+  }
+
+  .set-levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .set-level {
+    padding: 11px 12px 10px;
+  }
+
+  .set-level-label {
+    font-size: 23px;
+  }
+
+  .set-level-hint {
+    font-size: 12px;
+  }
+
+  .set-lens-row {
+    padding: 12px 13px;
   }
 
   .set-save-bar {

@@ -1,4 +1,5 @@
 import type { AIConfig, AppSettings, ReaderPreferences } from '../types';
+import { normalizeEnglishLevel } from './wordLens';
 
 /** 默认 AI 翻译配置（预填 DeepSeek 预设，但未填写 Key，因此 isAIConfigured 为 false） */
 export const DEFAULT_AI_CONFIG: AIConfig = {
@@ -20,6 +21,11 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   lineHeight: 1.9,
   contentWidth: 720,
   showTranslations: true,
+  fontWeight: 400,
+  letterSpacing: 0,
+  paragraphSpacing: 1.25,
+  firstLineIndent: false,
+  textAlign: 'justify',
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -27,16 +33,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reader: { ...DEFAULT_READER_PREFERENCES },
   dailyGoalMinutes: 30,
   idleTimeoutSeconds: 90,
+  englishLevel: 'b1',
+  wordLensEnabled: true,
   seeded: false,
 };
 
 export const READER_THEMES = ['paper', 'sepia', 'dark'] as const;
-export const READER_FONTS = ['serif', 'sans'] as const;
+export const READER_FONTS = ['serif', 'sans', 'kai', 'system', 'lora', 'inter', 'instrument', 'mono'] as const;
+export const READER_TEXT_ALIGNS = ['left', 'justify'] as const;
 
 export const READER_LIMITS = {
   fontSize: { min: 15, max: 30, default: 19 },
   lineHeight: { min: 1.4, max: 2.4, default: 1.9 },
   contentWidth: { min: 560, max: 900, default: 720 },
+  fontWeight: { min: 300, max: 700, default: 400 },
+  letterSpacing: { min: 0, max: 0.2, default: 0 },
+  paragraphSpacing: { min: 0.4, max: 2.4, default: 1.25 },
   idleTimeoutSeconds: { min: 30, max: 600, default: 90 },
   dailyGoalMinutes: { min: 5, max: 240, default: 30 },
   temperature: { min: 0, max: 1, default: 0.2 },
@@ -67,6 +79,8 @@ export function createDefaultSettings(): AppSettings {
     reader: { ...DEFAULT_READER_PREFERENCES },
     dailyGoalMinutes: DEFAULT_SETTINGS.dailyGoalMinutes,
     idleTimeoutSeconds: DEFAULT_SETTINGS.idleTimeoutSeconds,
+    englishLevel: 'b1',
+    wordLensEnabled: true,
     seeded: false,
   };
 }
@@ -94,7 +108,16 @@ export function normalizeReaderPreferences(
 ): ReaderPreferences {
   const src = isRecord(raw) ? raw : {};
   const theme = src.theme === 'paper' || src.theme === 'sepia' || src.theme === 'dark' ? src.theme : base.theme;
-  const fontFamily = src.fontFamily === 'serif' || src.fontFamily === 'sans' ? src.fontFamily : base.fontFamily;
+  const fontFamily = (READER_FONTS as readonly unknown[]).includes(src.fontFamily)
+    ? (src.fontFamily as ReaderPreferences['fontFamily'])
+    : base.fontFamily;
+  const textAlign = (READER_TEXT_ALIGNS as readonly unknown[]).includes(src.textAlign)
+    ? (src.textAlign as ReaderPreferences['textAlign'])
+    : base.textAlign;
+  const roundTo = (value: number, digits: number): number => {
+    const factor = 10 ** digits;
+    return Math.round(value * factor) / factor;
+  };
   return {
     theme,
     fontFamily,
@@ -102,6 +125,24 @@ export function normalizeReaderPreferences(
     lineHeight: num(src.lineHeight, base.lineHeight, READER_LIMITS.lineHeight.min, READER_LIMITS.lineHeight.max),
     contentWidth: num(src.contentWidth, base.contentWidth, READER_LIMITS.contentWidth.min, READER_LIMITS.contentWidth.max),
     showTranslations: bool(src.showTranslations, base.showTranslations),
+    fontWeight: Math.round(
+      num(src.fontWeight, base.fontWeight, READER_LIMITS.fontWeight.min, READER_LIMITS.fontWeight.max),
+    ),
+    letterSpacing: roundTo(
+      num(src.letterSpacing, base.letterSpacing, READER_LIMITS.letterSpacing.min, READER_LIMITS.letterSpacing.max),
+      2,
+    ),
+    paragraphSpacing: roundTo(
+      num(
+        src.paragraphSpacing,
+        base.paragraphSpacing,
+        READER_LIMITS.paragraphSpacing.min,
+        READER_LIMITS.paragraphSpacing.max,
+      ),
+      2,
+    ),
+    firstLineIndent: bool(src.firstLineIndent, base.firstLineIndent),
+    textAlign,
   };
 }
 
@@ -132,6 +173,8 @@ export function mergeSettings(raw: unknown, base: AppSettings = DEFAULT_SETTINGS
         READER_LIMITS.idleTimeoutSeconds.max,
       ),
     ),
+    englishLevel: normalizeEnglishLevel(src.englishLevel, base.englishLevel),
+    wordLensEnabled: bool(src.wordLensEnabled, base.wordLensEnabled),
     seeded: bool(src.seeded, base.seeded),
   };
 }

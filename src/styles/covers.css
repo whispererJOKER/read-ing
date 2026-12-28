@@ -922,8 +922,19 @@
 .book-card:hover .book-card-overlay,
 .book-card:focus-within .book-card-overlay {
   opacity: 1;
-  pointer-events: auto;
   transform: translateY(0);
+}
+
+.book-card-read,
+.book-card-del {
+  pointer-events: none;
+}
+
+.book-card:hover .book-card-read,
+.book-card:focus-within .book-card-read,
+.book-card:hover .book-card-del,
+.book-card:focus-within .book-card-del {
+  pointer-events: auto;
 }
 
 .book-card-read {
