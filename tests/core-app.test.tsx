@@ -2,7 +2,15 @@ import 'fake-indexeddb/auto';
 import { Component, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Annotation, AIConfig, ExportData, ReadingProgress, ReadingSession, TranslationEntry } from '../src/types';
+import type {
+  Annotation,
+  AIConfig,
+  ExportData,
+  ReadingProgress,
+  ReadingSession,
+  SelectionAnnotation,
+  TranslationEntry,
+} from '../src/types';
 import { AppProvider, useApp, type AppContextValue } from '../src/store/AppContext';
 import {
   DB_NAME,
@@ -11,6 +19,7 @@ import {
   getAllSessions,
   getAnnotationsByBook,
   getProgress,
+  getSelectionAnnotationsByBook,
   getSettings,
   getTranslations,
 } from '../src/lib/db';
@@ -184,6 +193,7 @@ describe('AppContext · 启动与首次 seed', () => {
       fontSize: 19,
       lineHeight: 1.9,
       contentWidth: 720,
+      layout: 'scroll',
       showTranslations: true,
       fontWeight: 400,
       letterSpacing: 0,
@@ -345,6 +355,7 @@ describe('AppContext · 设置、进度、会话、标注、译文', () => {
         theme: 'dark',
         fontSize: 24,
         fontFamily: 'kai',
+        layout: 'page',
         fontWeight: 600,
         letterSpacing: 0.02,
         paragraphSpacing: 1.5,
@@ -359,6 +370,7 @@ describe('AppContext · 设置、进度、会话、标注、译文', () => {
       fontSize: 24,
       lineHeight: 1.9,
       contentWidth: 720,
+      layout: 'page',
       showTranslations: true,
       fontWeight: 600,
       letterSpacing: 0.02,
@@ -558,6 +570,19 @@ describe('AppContext · 重置统计与导出', () => {
       await app().saveProgress(demoProgress(lantern.id, lantern.totalWords));
       await app().saveSession(demoSession('s-export', lantern.id, lantern.title, { activeMs: 60_000, wordsRead: 300 }));
       await app().addAnnotation(demoAnnotation('an-export', lantern.id, { type: 'note', text: '原文', note: '我的笔记' }));
+      await app().saveSelectionAnnotation({
+        id: 'sel-export',
+        bookId: lantern.id,
+        chapterIndex: 0,
+        ranges: [{ blockId: 0, start: 2, end: 9 }],
+        quote: 'The lantern',
+        contextBefore: 'In the harbor',
+        contextAfter: 'was lit only',
+        color: 'green',
+        note: '选区笔记',
+        createdAt: 1000,
+        updatedAt: 2000,
+      });
       await app().saveChapterTranslation(demoTranslation(lantern.id, 0, 0, '不应出现在导出中的译文'));
     });
     await flush();
@@ -600,9 +625,103 @@ describe('AppContext · 重置统计与导出', () => {
     expect(data.sessions[0].id).toBe('s-export');
     expect(data.annotations).toHaveLength(1);
     expect(data.annotations[0].note).toBe('我的笔记');
+    expect(data.selectionAnnotations).toHaveLength(1);
+    expect(data.selectionAnnotations?.[0]).toMatchObject({
+      id: 'sel-export',
+      bookId: lantern.id,
+      chapterIndex: 0,
+      ranges: [{ blockId: 0, start: 2, end: 9 }],
+      quote: 'The lantern',
+      contextBefore: 'In the harbor',
+      contextAfter: 'was lit only',
+      color: 'green',
+      note: '选区笔记',
+    });
     expect(data.stats.allTime.sessions).toBe(1);
     expect(data.stats.allTime.wordsRead).toBe(300);
     expect(data.stats.byBook[0].bookTitle).toBe(lantern.title);
+  });
+
+  it('选区标注：保存 / 重载保留 / 覆盖更新 / 删除，deleteBook 级联清理且不影响旧标注与书签', async () => {
+    const mounted = await mountApp();
+    try {
+      const lantern = app().books.find((b) => b.id === 'sample-lantern-library')!;
+      const base: SelectionAnnotation = {
+        id: 'sel-ctx',
+        bookId: lantern.id,
+        chapterIndex: 1,
+        ranges: [
+          { blockId: 0, start: 1, end: 6 },
+          { blockId: 1, start: 0, end: 4 },
+        ],
+        quote: 'alpha\nbeta',
+        contextBefore: 'before',
+        contextAfter: 'after',
+        color: 'yellow',
+        createdAt: 100,
+        updatedAt: 100,
+      };
+      await act(async () => {
+        await app().saveSelectionAnnotation(base);
+        await app().addAnnotation(demoAnnotation('old-note', lantern.id, { type: 'note', text: '旧段落', note: '旧笔记' }));
+        await app().addAnnotation(demoAnnotation('old-bm', lantern.id, { type: 'bookmark', blockId: 1 }));
+      });
+      await flush();
+      expect(app().selectionAnnotations).toHaveLength(1);
+      expect(app().annotations).toHaveLength(2);
+
+      // 重新挂载（模拟刷新）后仍从 DB 读取
+      await unmountApp(mounted);
+      mounted.root = createRoot(mounted.container);
+      await act(async () => {
+        mounted.root.render(
+          <AppProvider>
+            <Probe />
+          </AppProvider>,
+        );
+      });
+      for (let i = 0; i < 200 && !snapshot()?.ready; i += 1) await flush(5);
+      expect(app().selectionAnnotations).toEqual([base]);
+      expect(app().annotations).toHaveLength(2);
+
+      // 覆盖更新（改色 + 笔记 + updatedAt）
+      await act(async () => {
+        await app().saveSelectionAnnotation({ ...base, color: 'blue', note: '想法', updatedAt: 250 });
+      });
+      await flush();
+      expect(app().selectionAnnotations[0]).toMatchObject({ color: 'blue', note: '想法', updatedAt: 250 });
+      expect(await getSelectionAnnotationsByBook(lantern.id)).toMatchObject([{ id: 'sel-ctx', color: 'blue', note: '想法' }]);
+
+      // 删除
+      await act(async () => {
+        await app().removeSelectionAnnotation('sel-ctx');
+      });
+      await flush();
+      expect(app().selectionAnnotations).toEqual([]);
+      expect(await getSelectionAnnotationsByBook(lantern.id)).toEqual([]);
+      expect(app().annotations).toHaveLength(2);
+
+      // 再写入两条，随后删除书籍：选区标注被级联清理，其他书的旧数据保持
+      const paper = app().books.find((b) => b.id === 'sample-paper-stars')!;
+      await act(async () => {
+        await app().saveSelectionAnnotation({ ...base, id: 'sel-a', bookId: lantern.id });
+        await app().saveSelectionAnnotation({ ...base, id: 'sel-b', bookId: paper.id, color: 'pink' });
+        await app().addAnnotation(demoAnnotation('old-paper', paper.id));
+      });
+      await flush();
+      await act(async () => {
+        await app().deleteBook(lantern.id);
+      });
+      await flush();
+      expect(app().books.some((b) => b.id === lantern.id)).toBe(false);
+      expect(app().selectionAnnotations.map((s) => s.id)).toEqual(['sel-b']);
+      expect(app().annotations.map((a) => a.id)).toEqual(['old-paper']);
+      expect(await getSelectionAnnotationsByBook(lantern.id)).toEqual([]);
+      expect(await getAnnotationsByBook(lantern.id)).toEqual([]);
+      expect(await getSelectionAnnotationsByBook(paper.id)).toMatchObject([{ id: 'sel-b', color: 'pink' }]);
+    } finally {
+      await unmountApp(mounted);
+    }
   });
 });
 

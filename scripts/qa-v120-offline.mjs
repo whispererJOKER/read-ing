@@ -1,10 +1,12 @@
 ﻿import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = process.cwd();
+const cacheName = `read-ing-shell-v${JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version}`;
 const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const base = 'http://127.0.0.1:4284';
 const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4284', '--strictPort'], { cwd: root, stdio: 'ignore' });
@@ -31,19 +33,19 @@ try {
   await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
   await page.locator('.lib-page').waitFor();
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  await page.waitForFunction(async () => {
+  await page.waitForFunction(async (name) => {
     const names = await caches.keys();
-    if (!names.includes('read-ing-shell-v1.2.0')) return false;
-    const cache = await caches.open('read-ing-shell-v1.2.0');
+    if (!names.includes(name)) return false;
+    const cache = await caches.open(name);
     const keys = await cache.keys();
     return (
       keys.filter((k) => k.url.includes('/pdfjs/')).length >= 187 &&
       keys.some((k) => /\/assets\/pdf-[^/]+\.js$/.test(k.url))
     );
-  }, null, { timeout: 20000 });
-  const cacheInfo = await page.evaluate(async () => {
+  }, cacheName, { timeout: 20000 });
+  const cacheInfo = await page.evaluate(async (name) => {
     const names = await caches.keys();
-    const cache = await caches.open('read-ing-shell-v1.2.0');
+    const cache = await caches.open(name);
     const keys = (await cache.keys()).map((k) => new URL(k.url).pathname);
     return {
       names,
@@ -56,7 +58,7 @@ try {
       pdfChunk: keys.filter((k) => /^\/assets\/pdf-.*\.js$/.test(k)),
       hasEntryJs: keys.some((k) => /^\/assets\/index-.*\.js$/.test(k)),
     };
-  });
+  }, cacheName);
   check(
     'SW 安装即预缓存 PDF.js worker/CMaps/字体 与按需 PDF 代码分片',
     cacheInfo.pdfjs === 187 && cacheInfo.worker && cacheInfo.license && cacheInfo.cmapCount === 169 && cacheInfo.fontCount === 16 && cacheInfo.pdfChunk.length === 1,

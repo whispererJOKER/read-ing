@@ -20,8 +20,10 @@ export type BlockType =
 export type ReaderTheme = 'paper' | 'sepia' | 'dark';
 export type ReaderFont = 'serif' | 'sans' | 'kai' | 'system' | 'lora' | 'inter' | 'instrument' | 'mono';
 export type ReaderTextAlign = 'left' | 'justify';
+export type ReaderLayout = 'scroll' | 'page';
 export type EnglishLevel = 'a1' | 'a2' | 'b1' | 'b2' | 'c1' | 'c2';
 export type AnnotationType = 'highlight' | 'note' | 'bookmark';
+export type SelectionHighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
 
 export interface Block {
   /** 章内唯一，从 0 递增 */
@@ -159,6 +161,8 @@ export interface ReaderPreferences {
   lineHeight: number;
   /** px，默认 720，范围 560..900 */
   contentWidth: number;
+  /** 文本阅读布局：上下滚动（默认）或左右翻页 */
+  layout: ReaderLayout;
   showTranslations: boolean;
   /** 默认 400，范围 300..700（步进 100） */
   fontWeight: number;
@@ -207,6 +211,35 @@ export interface Annotation {
   text: string;
   note?: string;
   createdAt: number;
+}
+
+/** 选区标注在单个块内的锚点：块内源文本偏移（含 start，不含 end；按 DOM 文本节点顺序，忽略 ruby rt 等注释文本） */
+export interface SelectionTextRange {
+  blockId: number;
+  start: number;
+  end: number;
+}
+
+/**
+ * 任意文本选区标注（与旧版整段 Annotation 分开存储）。
+ * 锚点由 blockId + 块内文本偏移 + quote/context 组成；跨块选区按块顺序保存多个 range。
+ */
+export interface SelectionAnnotation {
+  id: string;
+  bookId: string;
+  chapterIndex: number;
+  ranges: SelectionTextRange[];
+  /** 选中原文（跨块以换行连接，已去除首尾空白） */
+  quote: string;
+  /** 选区前上下文（首个块内，最多 48 字符） */
+  contextBefore: string;
+  /** 选区后上下文（末个块内，最多 48 字符） */
+  contextAfter: string;
+  color: SelectionHighlightColor;
+  /** 笔记正文（可选）；存在时视为带笔记的高亮 */
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** AI 服务商预设 */
@@ -372,5 +405,7 @@ export interface ExportData {
   progress: ReadingProgress[];
   sessions: ReadingSession[];
   annotations: Annotation[];
+  /** 选区标注（旧备份可能缺省该字段） */
+  selectionAnnotations?: SelectionAnnotation[];
   stats: ReadingStats;
 }

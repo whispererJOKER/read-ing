@@ -6,19 +6,22 @@ import type {
   PdfFileRecord,
   ReadingProgress,
   ReadingSession,
+  SelectionAnnotation,
   TranslationEntry,
 } from '../types';
 import { DEFAULT_SETTINGS, mergeSettings } from './defaults';
+import { normalizeSelectionAnnotation } from './selection';
 
 export { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 
 /**
- * Readest 本地 IndexedDB（库名 readest-db，version 2）
- * stores：books / progress / sessions / translations / annotations / settings / pdfFiles
+ * Readest 本地 IndexedDB（库名 readest-db，version 3）
+ * stores：books / progress / sessions / translations / annotations / settings / pdfFiles / selectionAnnotations
+ * v3 仅新增 selectionAnnotations 与 byBook 索引，旧 stores 与旧记录保持不变。
  */
 
 export const DB_NAME = 'readest-db';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const SETTINGS_KEY = 'app';
 
 type SettingsRecord = AppSettings & { key: string };
@@ -39,6 +42,11 @@ interface ReadestDBSchema extends DBSchema {
   };
   settings: { key: string; value: SettingsRecord };
   pdfFiles: { key: string; value: PdfFileRecord };
+  selectionAnnotations: {
+    key: string;
+    value: SelectionAnnotation;
+    indexes: { byBook: string };
+  };
 }
 
 type ReadestDB = IDBPDatabase<ReadestDBSchema>;
@@ -72,6 +80,10 @@ export function getDB(): Promise<ReadestDB> {
         }
         if (!db.objectStoreNames.contains('pdfFiles')) {
           db.createObjectStore('pdfFiles', { keyPath: 'bookId' });
+        }
+        if (!db.objectStoreNames.contains('selectionAnnotations')) {
+          const store = db.createObjectStore('selectionAnnotations', { keyPath: 'id' });
+          store.createIndex('byBook', 'bookId');
         }
       },
       blocked() {
@@ -125,13 +137,17 @@ export async function putBook(book: Book): Promise<void> {
 }
 
 /**
- * 删除书籍，并级联清理其阅读进度、标注、译文缓存与 PDF 文件字节。
+ * 删除书籍，并级联清理其阅读进度、整段标注、选区标注、译文缓存与 PDF 文件字节。
  * 历史阅读会话（sessions）保留，以维持统计数据的连续性。
  */
 export async function deleteBook(bookId: string): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction(['books', 'progress', 'annotations', 'translations', 'pdfFiles'], 'readwrite');
+  const tx = db.transaction(
+    ['books', 'progress', 'annotations', 'selectionAnnotations', 'translations', 'pdfFiles'],
+    'readwrite',
+  );
   const annotationStore = tx.objectStore('annotations');
+  const selectionStore = tx.objectStore('selectionAnnotations');
   const translationStore = tx.objectStore('translations');
 
   await tx.objectStore('books').delete(bookId);
@@ -140,6 +156,8 @@ export async function deleteBook(bookId: string): Promise<void> {
 
   const annotationKeys = await annotationStore.index('byBook').getAllKeys(bookId);
   await Promise.all(annotationKeys.map((key) => annotationStore.delete(key)));
+  const selectionKeys = await selectionStore.index('byBook').getAllKeys(bookId);
+  await Promise.all(selectionKeys.map((key) => selectionStore.delete(key)));
 
   const allTranslations = await translationStore.getAll();
   const translationKeys = allTranslations.filter((t) => t.bookId === bookId).map((t) => t.key);
@@ -238,6 +256,44 @@ export async function putAnnotation(annotation: Annotation): Promise<void> {
 export async function deleteAnnotation(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('annotations', id);
+}
+
+// ---------------------------------------------------------------------------
+// selectionAnnotations（任意文本选区标注，与旧版整段 annotations 分开存储）
+// ---------------------------------------------------------------------------
+
+export async function getAllSelectionAnnotations(): Promise<SelectionAnnotation[]> {
+  const db = await getDB();
+  const rows = await db.getAll('selectionAnnotations');
+  const out: SelectionAnnotation[] = [];
+  for (const row of rows) {
+    const normalized = normalizeSelectionAnnotation(row);
+    if (normalized) out.push(normalized);
+  }
+  return out;
+}
+
+export async function getSelectionAnnotationsByBook(bookId: string): Promise<SelectionAnnotation[]> {
+  const db = await getDB();
+  const rows = await db.getAllFromIndex('selectionAnnotations', 'byBook', bookId);
+  const out: SelectionAnnotation[] = [];
+  for (const row of rows) {
+    const normalized = normalizeSelectionAnnotation(row);
+    if (normalized) out.push(normalized);
+  }
+  return out;
+}
+
+export async function putSelectionAnnotation(annotation: SelectionAnnotation): Promise<void> {
+  const normalized = normalizeSelectionAnnotation(annotation);
+  if (!normalized) throw new Error('无效的选区标注');
+  const db = await getDB();
+  await db.put('selectionAnnotations', normalized);
+}
+
+export async function deleteSelectionAnnotation(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('selectionAnnotations', id);
 }
 
 // ---------------------------------------------------------------------------

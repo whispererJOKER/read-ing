@@ -18,6 +18,7 @@ import type {
   ReaderPreferences,
   ReadingProgress,
   ReadingSession,
+  SelectionAnnotation,
   TranslationEntry,
 } from '../types';
 import * as db from '../lib/db';
@@ -44,6 +45,8 @@ export interface AppContextValue {
   sessions: ReadingSession[];
   /** 全部标注（按书过滤由页面处理） */
   annotations: Annotation[];
+  /** 全部选区标注（按书/章过滤由页面处理） */
+  selectionAnnotations: SelectionAnnotation[];
   /** 启动加载失败时的可读错误信息 */
   error?: string;
 
@@ -62,6 +65,9 @@ export interface AppContextValue {
   touchBook(bookId: string): Promise<void>;
   addAnnotation(annotation: Annotation): Promise<void>;
   removeAnnotation(id: string): Promise<void>;
+  /** 新增或覆盖一条选区标注 */
+  saveSelectionAnnotation(annotation: SelectionAnnotation): Promise<void>;
+  removeSelectionAnnotation(id: string): Promise<void>;
   loadChapterTranslations(
     bookId: string,
     chapterIndex: number,
@@ -105,10 +111,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(() => createDefaultSettings());
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [selectionAnnotations, setSelectionAnnotations] = useState<SelectionAnnotation[]>([]);
   const [error, setError] = useState<string | undefined>(undefined);
 
-  const stateRef = useRef({ books, progress, settings, sessions, annotations });
-  stateRef.current = { books, progress, settings, sessions, annotations };
+  const stateRef = useRef({ books, progress, settings, sessions, annotations, selectionAnnotations });
+  stateRef.current = { books, progress, settings, sessions, annotations, selectionAnnotations };
 
   const bootstrappedRef = useRef(false);
 
@@ -118,14 +125,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       try {
-        const [loadedSettings, loadedBooks, loadedProgress, loadedSessions, loadedAnnotations] =
-          await Promise.all([
-            db.getSettings(),
-            db.getAllBooks(),
-            db.getAllProgress(),
-            db.getAllSessions(),
-            db.getAllAnnotations(),
-          ]);
+        const [
+          loadedSettings,
+          loadedBooks,
+          loadedProgress,
+          loadedSessions,
+          loadedAnnotations,
+          loadedSelections,
+        ] = await Promise.all([
+          db.getSettings(),
+          db.getAllBooks(),
+          db.getAllProgress(),
+          db.getAllSessions(),
+          db.getAllAnnotations(),
+          db.getAllSelectionAnnotations(),
+        ]);
 
         let nextSettings = loadedSettings;
         let nextBooks = loadedBooks;
@@ -147,6 +161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setProgress(toProgressMap(loadedProgress));
         setSessions(sortSessions(loadedSessions));
         setAnnotations(loadedAnnotations);
+        setSelectionAnnotations(loadedSelections);
         setError(undefined);
       } catch (err) {
         console.error('[readest] 初始化本地数据失败', err);
@@ -177,7 +192,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteBook = useCallback(async (bookId: string): Promise<void> => {
-    // db.deleteBook 会级联清理 progress / annotations / translations，并保留历史 sessions
+    // db.deleteBook 会级联清理 progress / annotations / selectionAnnotations / translations / pdfFiles，并保留历史 sessions
     await db.deleteBook(bookId);
     setBooks((prev) => prev.filter((b) => b.id !== bookId));
     setProgress((prev) => {
@@ -187,6 +202,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return next;
     });
     setAnnotations((prev) => prev.filter((a) => a.bookId !== bookId));
+    setSelectionAnnotations((prev) => prev.filter((a) => a.bookId !== bookId));
   }, []);
 
   const restoreSamples = useCallback(async (): Promise<void> => {
@@ -273,6 +289,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAnnotations((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
+  const saveSelectionAnnotation = useCallback(async (annotation: SelectionAnnotation): Promise<void> => {
+    await db.putSelectionAnnotation(annotation);
+    setSelectionAnnotations((prev) => {
+      const index = prev.findIndex((a) => a.id === annotation.id);
+      if (index === -1) return [...prev, annotation];
+      const next = prev.slice();
+      next[index] = annotation;
+      return next;
+    });
+  }, []);
+
+  const removeSelectionAnnotation = useCallback(async (id: string): Promise<void> => {
+    await db.deleteSelectionAnnotation(id);
+    setSelectionAnnotations((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
   // -------------------------------------------------------------------------
   // 译文缓存
   // -------------------------------------------------------------------------
@@ -314,14 +346,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let freshProgress: ReadingProgress[];
     let freshSessions: ReadingSession[];
     let freshAnnotations: Annotation[];
+    let freshSelections: SelectionAnnotation[];
     try {
-      [freshSettings, freshBooks, freshProgress, freshSessions, freshAnnotations] = await Promise.all([
-        db.getSettings(),
-        db.getAllBooks(),
-        db.getAllProgress(),
-        db.getAllSessions(),
-        db.getAllAnnotations(),
-      ]);
+      [freshSettings, freshBooks, freshProgress, freshSessions, freshAnnotations, freshSelections] =
+        await Promise.all([
+          db.getSettings(),
+          db.getAllBooks(),
+          db.getAllProgress(),
+          db.getAllSessions(),
+          db.getAllAnnotations(),
+          db.getAllSelectionAnnotations(),
+        ]);
     } catch {
       // 数据库不可用时退回内存状态
       const s = stateRef.current;
@@ -330,6 +365,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       freshProgress = Object.values(s.progress);
       freshSessions = s.sessions;
       freshAnnotations = s.annotations;
+      freshSelections = s.selectionAnnotations;
     }
 
     const stats = computeStats(freshSessions);
@@ -365,6 +401,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       progress: freshProgress,
       sessions: freshSessions,
       annotations: freshAnnotations,
+      selectionAnnotations: freshSelections,
       stats,
     };
 
@@ -379,6 +416,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       sessions,
       annotations,
+      selectionAnnotations,
       error,
       importBook,
       deleteBook,
@@ -392,6 +430,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       touchBook,
       addAnnotation,
       removeAnnotation,
+      saveSelectionAnnotation,
+      removeSelectionAnnotation,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,
@@ -405,6 +445,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       sessions,
       annotations,
+      selectionAnnotations,
       error,
       importBook,
       deleteBook,
@@ -417,6 +458,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       touchBook,
       addAnnotation,
       removeAnnotation,
+      saveSelectionAnnotation,
+      removeSelectionAnnotation,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,

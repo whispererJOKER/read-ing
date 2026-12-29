@@ -12,6 +12,9 @@ if (hasReleaseKeystore) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// 版本名字符串单一来源：仓库根 package.json 的 version（与 Web 端注入 __APP_VERSION__ 同源）
+def appVersionName = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+
 android {
     namespace "com.readest.reader"
     compileSdk rootProject.ext.compileSdkVersion
@@ -19,8 +22,8 @@ android {
         applicationId "com.readest.reader"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.2.0"
+        versionCode 7
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

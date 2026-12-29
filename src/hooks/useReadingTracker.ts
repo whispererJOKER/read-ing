@@ -49,6 +49,7 @@ import {
   newId,
   scrollContainerToBlock,
 } from '../components/reader/utils';
+import type { PagedBridge } from './pagedBridge';
 
 export interface UseReadingTrackerOptions {
   book: Book | null;
@@ -63,6 +64,8 @@ export interface UseReadingTrackerOptions {
   initialProgress?: ReadingProgress | null;
   /** 进入阅读器时定位的章节 */
   initialChapterIndex?: number;
+  /** page 布局桥（为空或 null 时按 scroll 布局工作）；存在时前沿/恢复/跳转均由当前页驱动 */
+  pagedBridge?: RefObject<PagedBridge | null> | null;
   saveProgress: (progress: ReadingProgress) => Promise<void>;
   saveSession: (session: ReadingSession) => Promise<void>;
 }
@@ -113,6 +116,10 @@ export interface ReadingTrackerApi {
   prepareChapterEntry(chapterIndex: number, edge: 'top' | 'bottom'): void;
   /** 当前章的持久化进度快照（只读） */
   getProgress(): ReadingProgress | null;
+  /** 重新评估当前阅读位置（分页翻页/重排后由外部调用；不触发空闲计时） */
+  sync(): void;
+  /** 按已持久化的进度重新定位（不产生字数增量；用于切换 scroll/page 布局后对齐位置） */
+  restoreFromProgress(): void;
 }
 
 interface LastFrontierSnapshot {
@@ -153,9 +160,22 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
     scrollRef,
     initialProgress = null,
     initialChapterIndex,
+    pagedBridge = null,
     saveProgress,
     saveSession,
   } = options;
+  const pagedBridgeRef = pagedBridge;
+  const measureCurrent = useCallback(
+    (el: HTMLElement, chap: Chapter): { result: FrontierResult; ratio: number } => {
+      const bridge = pagedBridgeRef?.current;
+      if (bridge) {
+        const measured = bridge.measure();
+        return { result: measured.result, ratio: measured.ratio };
+      }
+      return measureChapter(el, chap);
+    },
+    [pagedBridgeRef],
+  );
 
   const bookRef = useRef<Book | null>(book);
   bookRef.current = book;
@@ -353,10 +373,10 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
     const ch = chapterRef.current;
     const chap = bk.chapters[ch];
     if (!chap) return;
-    const { result } = measureChapter(el, chap);
+    const { result } = measureCurrent(el, chap);
     const current = sessionMaxRef.current[ch] ?? 0;
     sessionMaxRef.current[ch] = Math.min(chap.wordCount, Math.max(current, result.frontierWordEnd));
-  }, [scrollRef]);
+  }, [measureCurrent, scrollRef]);
 
   // -------------------------------------------------------------------------
   // 滚动 / 前沿评估
@@ -371,7 +391,7 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
     const chap = bk.chapters[ch];
     if (!chap) return;
 
-    const { result, ratio } = measureChapter(el, chap);
+    const { result, ratio } = measureCurrent(el, chap);
 
     positionsRef.current[ch] = { anchorBlockId: result.anchorBlockId, scrollRatio: ratio };
 
@@ -455,7 +475,7 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
       progressDirtyRef.current = true;
       scheduleProgressSave();
     }
-  }, [publishState, scheduleProgressSave, scrollRef]);
+  }, [measureCurrent, publishState, scheduleProgressSave, scrollRef]);
 
   // -------------------------------------------------------------------------
   // 位置恢复 / 章节切换
@@ -527,20 +547,31 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
         const chapterNow = bookNow.chapters[ch];
         if (!chapterNow) return;
 
-        const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-        if (plan.mode === 'block' && plan.blockId !== undefined) {
-          const found = scrollContainerToBlock(container, plan.blockId, getRestoreOffset());
-          if (!found) {
-            container.scrollTop = safeClamp(plan.scrollRatio * maxScroll, 0, maxScroll);
+        const bridge = pagedBridgeRef?.current ?? null;
+        if (bridge) {
+          if (plan.mode === 'block' && plan.blockId !== undefined) {
+            if (!bridge.goToBlock(plan.blockId)) bridge.goToRatio(plan.scrollRatio);
+          } else if (plan.mode === 'ratio') {
+            bridge.goToRatio(plan.scrollRatio);
+          } else {
+            bridge.goToTop();
           }
-        } else if (plan.mode === 'ratio') {
-          container.scrollTop = safeClamp(plan.scrollRatio * maxScroll, 0, maxScroll);
         } else {
-          container.scrollTop = 0;
+          const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+          if (plan.mode === 'block' && plan.blockId !== undefined) {
+            const found = scrollContainerToBlock(container, plan.blockId, getRestoreOffset());
+            if (!found) {
+              container.scrollTop = safeClamp(plan.scrollRatio * maxScroll, 0, maxScroll);
+            }
+          } else if (plan.mode === 'ratio') {
+            container.scrollTop = safeClamp(plan.scrollRatio * maxScroll, 0, maxScroll);
+          } else {
+            container.scrollTop = 0;
+          }
         }
 
-        const { result, ratio } = measureChapter(container, chapterNow);
-        const atTop = container.scrollTop <= 1;
+        const { result, ratio } = measureCurrent(container, chapterNow);
+        const atTop = bridge ? bridge.isAtTop() : container.scrollTop <= 1;
         const history = progressNow.chapterWords[ch] ?? 0;
         sessionMaxRef.current[ch] = computeRestoreBaseline({
           history,
@@ -609,7 +640,7 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
           });
       }
     },
-    [scheduleProgressSave, scrollRef],
+    [measureCurrent, pagedBridgeRef, scheduleProgressSave, scrollRef],
   );
 
   useLayoutEffect(() => {
@@ -740,11 +771,12 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
       restoreSeqRef.current += 1;
       userTouchedRestoreRef.current = true;
       allowCountFromScrollRef.current = false;
-      const found = scrollContainerToBlock(el, blockId, getRestoreOffset());
-      flashSourceBlock(el, blockId);
+      const bridge = pagedBridgeRef?.current ?? null;
+      const found = bridge ? bridge.goToBlock(blockId) : scrollContainerToBlock(el, blockId, getRestoreOffset());
+      if (found) flashSourceBlock(el, blockId);
       if (!found) return true;
 
-      const { result, ratio } = measureChapter(el, chap);
+      const { result, ratio } = measureCurrent(el, chap);
       const pr = progressRef.current;
       if (pr) {
         const atTop = el.scrollTop <= 1;
@@ -775,7 +807,7 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
       }
       return true;
     },
-    [scheduleProgressSave, scrollRef],
+    [measureCurrent, pagedBridgeRef, scheduleProgressSave, scrollRef],
   );
 
   const getBookmarkBlockId = useCallback((): number => {
@@ -813,6 +845,15 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
     if (userTouchedRestoreRef.current) return;
     if (!progressRef.current) return;
     if (!enabledRef.current) return;
+    restoreChapter(chapterRef.current, { initial: true, pendingJump: null });
+  }, [restoreChapter]);
+
+  const sync = useCallback(() => {
+    evaluateScroll();
+  }, [evaluateScroll]);
+
+  const restoreFromProgress = useCallback(() => {
+    if (!progressRef.current || !enabledRef.current) return;
     restoreChapter(chapterRef.current, { initial: true, pendingJump: null });
   }, [restoreChapter]);
 
@@ -1001,6 +1042,8 @@ export function useReadingTracker(options: UseReadingTrackerOptions): ReadingTra
     registerInteraction,
     prepareChapterEntry,
     getProgress,
+    sync,
+    restoreFromProgress,
   };
 }
 

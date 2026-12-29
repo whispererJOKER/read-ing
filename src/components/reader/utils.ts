@@ -130,6 +130,7 @@ export function shallowEqualReaderPrefs(a: ReaderPreferences, b: ReaderPreferenc
     a.firstLineIndent === b.firstLineIndent &&
     a.textAlign === b.textAlign &&
     a.contentWidth === b.contentWidth &&
+    a.layout === b.layout &&
     a.showTranslations === b.showTranslations
   );
 }

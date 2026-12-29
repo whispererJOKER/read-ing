@@ -1,26 +1,35 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BookX, Feather, Library } from 'lucide-react';
+import { BookX, ChevronLeft, ChevronRight, Feather, Library } from 'lucide-react';
+import clsx from 'clsx';
 import type {
   AIConfig,
   Annotation,
   Book,
   ReaderPreferences,
   ReadingProgress,
+  SelectionAnnotation,
+  SelectionHighlightColor,
 } from '../types';
 import { useApp } from '../store/AppContext';
 import { useToast } from '../components/ToastProvider';
 import { isAIConfigured } from '../lib/ai';
 import { useReadingTracker } from '../hooks/useReadingTracker';
+import { usePagedReader } from '../hooks/usePagedReader';
 import { clampNumber, displayPercent } from '../hooks/trackerHelpers';
 import { parseVolumeKeyDirection, planPageTurn } from '../hooks/pagingHelpers';
+import { resolvePageTurn } from '../lib/paged';
+import { patchSelectionAnnotation, type SelectionDraft } from '../lib/selection';
 import ReaderToolbar from '../components/reader/ReaderToolbar';
 import ChapterView from '../components/reader/ChapterView';
 import TocDrawer, { type TocDrawerTab } from '../components/reader/TocDrawer';
@@ -32,6 +41,8 @@ import BookSearchPanel from '../components/reader/BookSearchPanel';
 import PdfReaderView from '../components/reader/PdfReaderView';
 import TtsPanel from '../components/reader/TtsPanel';
 import { useReaderTts } from '../components/reader/useReaderTts';
+import SelectionPopover from '../components/reader/SelectionPopover';
+import { useReaderSelection, type SelectionAnchorRect } from '../components/reader/useReaderSelection';
 import type { BookSearchResult } from '../lib/search';
 import { IDLE_CHAPTER_JOB, useTranslationEngine } from '../components/reader/useTranslationEngine';
 import {
@@ -164,6 +175,9 @@ function ReaderView({ book }: { book: Book }) {
     clearChapterTranslations,
     addAnnotation,
     removeAnnotation,
+    selectionAnnotations,
+    saveSelectionAnnotation,
+    removeSelectionAnnotation,
   } = useApp();
 
   const settingsRef = useRef(settings);
@@ -266,6 +280,20 @@ function ReaderView({ book }: { book: Book }) {
   const [chapterIndex, setChapterIndex] = useState(initialChapter);
   const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
   const scrollRef = useRef<HTMLElement | null>(null);
+  const flowRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const isComicBook = book.format === 'cbz';
+  const paged = prefs.layout === 'page' && !isComicBook;
+
+  // 文本分页引擎（page 布局）：须在阅读追踪器之前调用，使追踪器的恢复流程可通过桥读取当前页
+  const pager = usePagedReader({
+    enabled: paged,
+    chapterKey: `${book.id}:${chapterIndex}`,
+    chapter,
+    prefs,
+    scrollRef,
+    flowRef,
+  });
 
   // 进入阅读器：更新 lastOpenedAt（best effort）
   useEffect(() => {
@@ -291,6 +319,7 @@ function ReaderView({ book }: { book: Book }) {
     targetLanguage: sessionTargetLanguage,
     initialProgress: initialProgressRef.current,
     initialChapterIndex: initialChapter,
+    pagedBridge: pager.bridgeRef,
     saveProgress,
     saveSession,
   });
@@ -303,7 +332,21 @@ function ReaderView({ book }: { book: Book }) {
     registerInteraction,
     prepareChapterEntry,
     getProgress: getTrackerProgress,
+    sync: syncTracker,
+    restoreFromProgress,
   } = tracker;
+
+  // 任意文本选区 → 浮层（新建/编辑）；与翻页/弹层冲突由下方点击与手势守卫处理
+  const selection = useReaderSelection({
+    containerRef: scrollRef,
+    blocks: chapter.blocks,
+    enabled: true,
+  });
+  const selectionUiOpen = selection.state !== null;
+  const activePopoverAnnotation =
+    selection.state?.mode === 'edit'
+      ? selectionAnnotations.find((a) => a.id === selection.state?.annotationId) ?? null
+      : null;
 
   // 中英朗读（系统语音，不占用底部）
   const onTtsError = useCallback((message: string) => {
@@ -393,6 +436,15 @@ function ReaderView({ book }: { book: Book }) {
     return map;
   }, [chapterAnnotations]);
 
+  const bookSelections = useMemo(
+    () => selectionAnnotations.filter((a) => a.bookId === book.id),
+    [selectionAnnotations, book.id],
+  );
+  const chapterSelections = useMemo(
+    () => bookSelections.filter((a) => a.chapterIndex === chapterIndex),
+    [bookSelections, chapterIndex],
+  );
+
   const bookmarkActive = useMemo(
     () => chapterAnnotations.some((a) => a.type === 'bookmark' && a.blockId === frontierBlockId),
     [chapterAnnotations, frontierBlockId],
@@ -420,7 +472,7 @@ function ReaderView({ book }: { book: Book }) {
   ttsPanelOpenRef.current = ttsPanelOpen;
   const ttsHandleRef = useRef({ status: tts.status, start: tts.start });
   ttsHandleRef.current = { status: tts.status, start: tts.start };
-  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen || searchOpen;
+  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen || searchOpen || selectionUiOpen;
 
   // 最新数据镜像：让事件回调保持稳定（利于 BlockView 的 React.memo）
   const latestRef = useRef({
@@ -431,6 +483,7 @@ function ReaderView({ book }: { book: Book }) {
     chapterAnnotations,
     highlights,
     notes,
+    chapterSelections,
     loading,
     translations,
     errors,
@@ -443,6 +496,7 @@ function ReaderView({ book }: { book: Book }) {
     chapterAnnotations,
     highlights,
     notes,
+    chapterSelections,
     loading,
     translations,
     errors,
@@ -470,7 +524,6 @@ function ReaderView({ book }: { book: Book }) {
     }
   }, []);
 
-  const isComicBook = book.format === 'cbz';
   const wordLensActive = !isComicBook && book.language === 'en' && settings.wordLensEnabled;
 
   const handleWordLensToggle = useCallback((word: string, anchor: WordLensAnchor) => {
@@ -549,6 +602,142 @@ function ReaderView({ book }: { book: Book }) {
   const goNextChapter = useCallback(() => {
     setChapterIndex((prev) => Math.min(Math.max(0, chapterCount - 1), prev + 1));
   }, [chapterCount]);
+
+  // 左右翻页（键盘 / 音量键 / 翻页栏 / 点击翻页区 / 触屏轻扫）：页内优先，边界切章
+  const turnPage = useCallback(
+    (direction: 'next' | 'prev') => {
+      const plan = resolvePageTurn({
+        direction,
+        pageIndex: pager.pageIndexRef.current,
+        pageCount: pager.pageCountRef.current,
+        chapterIndex: latestRef.current.chapterIndex,
+        chapterCount,
+      });
+      if (plan.action === 'page') {
+        const changed = pager.goToPage(plan.targetPage);
+        if (changed) {
+          registerInteraction();
+          syncTracker();
+        }
+      } else if (plan.action === 'chapter') {
+        prepareChapterEntry(plan.targetChapter, plan.edge);
+        setChapterIndex(plan.targetChapter);
+      }
+    },
+    [chapterCount, pager, prepareChapterEntry, registerInteraction, syncTracker],
+  );
+
+  // 切换 scroll / page 布局后按当前进度锚点重新定位；分页翻页/重排后同步阅读追踪器
+  const previousLayoutRef = useRef(prefs.layout);
+  useLayoutEffect(() => {
+    if (previousLayoutRef.current === prefs.layout) return;
+    previousLayoutRef.current = prefs.layout;
+    selection.close();
+    restoreFromProgress();
+  }, [prefs.layout, restoreFromProgress, selection.close]);
+
+  useEffect(() => {
+    if (!paged) return;
+    syncTracker();
+  }, [paged, pager.pageIndex, pager.pageCount, pager.revision, syncTracker]);
+
+  // 朗读进行中翻到当前朗读块所在页（ChapterView 在 page 布局下不再 scrollIntoView）
+  const pagerGoToBlock = pager.goToBlock;
+  useEffect(() => {
+    if (!paged) return;
+    if (tts.activeBlockId === null || tts.activeBlockId === undefined) return;
+    if (pagerGoToBlock(tts.activeBlockId)) syncTracker();
+  }, [paged, tts.activeBlockId, pagerGoToBlock, syncTracker]);
+
+  // 翻页区点击与触屏轻扫：非折叠选区、已打开的选区浮层、可交互元素、标记、ruby 上不触发翻页
+  const readerPointerRef = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    t: number;
+  } | null>(null);
+  const justSwipedRef = useRef(false);
+  const selectionUiRef = useRef(selectionUiOpen);
+  selectionUiRef.current = selectionUiOpen;
+
+  const handleReaderPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (!paged) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      readerPointerRef.current = null;
+      const live = window.getSelection();
+      if (live && !live.isCollapsed) return;
+      if (selectionUiRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        typeof target.closest === 'function' &&
+        target.closest(
+          'button, a, input, textarea, select, label, [role="button"], mark.selection-mark, ruby.word-lens, [data-page-pager], [data-selection-popover]',
+        )
+      ) {
+        return;
+      }
+      readerPointerRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, t: Date.now() };
+    },
+    [paged],
+  );
+
+  const handleReaderPointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => {
+      if (!paged) return;
+      const track = readerPointerRef.current;
+      if (!track || track.id !== event.pointerId) return;
+      readerPointerRef.current = null;
+      const live = window.getSelection();
+      if (live && !live.isCollapsed) return;
+      if (selectionUiRef.current) return;
+      const dx = event.clientX - track.x;
+      const dy = event.clientY - track.y;
+      const dt = Date.now() - track.t;
+      if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25 && dt < 900) {
+        justSwipedRef.current = true;
+        turnPage(dx < 0 ? 'next' : 'prev');
+        window.setTimeout(() => {
+          justSwipedRef.current = false;
+        }, 350);
+      }
+    },
+    [paged, turnPage],
+  );
+
+  const handleReaderPointerCancel = useCallback(() => {
+    readerPointerRef.current = null;
+  }, []);
+
+  const handleReaderClick = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      if (!paged) return;
+      if (selection.consumeSuppressedClick()) return;
+      if (justSwipedRef.current) {
+        justSwipedRef.current = false;
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        typeof target.closest === 'function' &&
+        target.closest(
+          'button, a, input, textarea, select, label, [role="button"], mark.selection-mark, ruby.word-lens, [data-word-lens-popover], [data-selection-popover], [data-page-pager], .reader-actions, .reader-note-card, .reader-note-editor, .reader-next-chapter',
+        )
+      ) {
+        return;
+      }
+      const live = window.getSelection();
+      if (live && !live.isCollapsed) return;
+      if (selectionUiRef.current) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const zone = Math.min(160, rect.width * 0.24);
+      if (event.clientX <= rect.left + zone) turnPage('prev');
+      else if (event.clientX >= rect.right - zone) turnPage('next');
+    },
+    [paged, selection.consumeSuppressedClick, turnPage],
+  );
 
   const openTocDrawer = useCallback(
     (tab: TocDrawerTab) => {
@@ -734,6 +923,94 @@ function ReaderView({ book }: { book: Book }) {
   );
 
   // -------------------------------------------------------------------------
+  // 选区标注（任意文本选区高亮 / 笔记，与旧版整段标注分开存储）
+  // -------------------------------------------------------------------------
+  const closeSelectionPopover = selection.close;
+  const openSelectionEdit = selection.openEdit;
+
+  const handleSaveNewSelection = useCallback(
+    async (draft: SelectionDraft, color: SelectionHighlightColor, note: string): Promise<void> => {
+      const { book: bk, chapterIndex: chIdx } = latestRef.current;
+      const now = Date.now();
+      const trimmed = note.trim();
+      const annotation: SelectionAnnotation = {
+        id: newId(),
+        bookId: bk.id,
+        chapterIndex: chIdx,
+        ranges: draft.ranges.map((range) => ({ ...range })),
+        quote: draft.quote,
+        contextBefore: draft.contextBefore,
+        contextAfter: draft.contextAfter,
+        color,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (trimmed) annotation.note = trimmed;
+      try {
+        await saveSelectionAnnotation(annotation);
+        toastRef.current.success(trimmed ? '笔记已保存' : '已添加高亮');
+      } catch (err) {
+        console.warn('[readest] 保存选区标注失败', err);
+        toastRef.current.error(trimmed ? '保存笔记失败，请重试' : '添加高亮失败，请重试');
+        throw err;
+      }
+    },
+    [saveSelectionAnnotation],
+  );
+
+  const handleUpdateSelection = useCallback(
+    async (id: string, patch: { color?: SelectionHighlightColor; note?: string | null }): Promise<void> => {
+      const existing = latestRef.current.chapterSelections.find((a) => a.id === id);
+      if (!existing) return;
+      const next = patchSelectionAnnotation(existing, patch, Date.now());
+      try {
+        await saveSelectionAnnotation(next);
+        if (patch.color) toastRef.current.info('已更新高亮颜色');
+        else toastRef.current.success(next.note ? '笔记已更新' : '笔记已移除');
+      } catch (err) {
+        console.warn('[readest] 更新选区标注失败', err);
+        toastRef.current.error('更新标注失败，请重试');
+        throw err;
+      }
+    },
+    [saveSelectionAnnotation],
+  );
+
+  const handleDeleteSelection = useCallback(
+    async (id: string): Promise<void> => {
+      const existing = latestRef.current.chapterSelections.find((a) => a.id === id);
+      if (!existing) return;
+      try {
+        await removeSelectionAnnotation(id);
+        toastRef.current.info(existing.note ? '已删除笔记与高亮' : '已删除高亮');
+      } catch (err) {
+        console.warn('[readest] 删除选区标注失败', err);
+        toastRef.current.error('删除标注失败，请重试');
+        throw err;
+      }
+    },
+    [removeSelectionAnnotation],
+  );
+
+  const handleSelectionMarkClick = useCallback(
+    (annotationId: string, rect: SelectionAnchorRect) => {
+      const existing = latestRef.current.chapterSelections.find((a) => a.id === annotationId);
+      if (!existing) return;
+      openSelectionEdit(annotationId, rect);
+    },
+    [openSelectionEdit],
+  );
+
+  // 切换章节 / 布局 / 打开其他弹层时收起选区浮层；编辑目标被删除时也收起
+  useEffect(() => {
+    closeSelectionPopover();
+  }, [chapterIndex, prefs.layout, drawer, aiPanelOpen, aiModalOpen, searchOpen, ttsPanelOpen, closeSelectionPopover]);
+
+  useEffect(() => {
+    if (selection.state?.mode === 'edit' && !activePopoverAnnotation) closeSelectionPopover();
+  }, [selection.state, activePopoverAnnotation, closeSelectionPopover]);
+
+  // -------------------------------------------------------------------------
   // AI 翻译操作
   // -------------------------------------------------------------------------
   const openAiSetup = useCallback((intent: PendingIntent | null) => {
@@ -802,9 +1079,9 @@ function ReaderView({ book }: { book: Book }) {
       return;
     }
     if (!prefsRef.current.showTranslations) updatePrefs({ showTranslations: true });
-    const ids = collectVisibleSourceBlockIds(scrollRef.current);
+    const ids = paged ? pager.visibleBlockIds() : collectVisibleSourceBlockIds(scrollRef.current);
     void startBlocksJob(ids, 'visible');
-  }, [openAiSetup, startBlocksJob, updatePrefs]);
+  }, [openAiSetup, paged, pager.visibleBlockIds, startBlocksJob, updatePrefs]);
 
   const handleStopTranslations = useCallback(() => {
     stopAllTranslations();
@@ -888,20 +1165,22 @@ function ReaderView({ book }: { book: Book }) {
     } else if (intent.kind === 'chapter') {
       void startChapterJob({ aiOverride: intent.aiSnapshot });
     } else {
-      const ids = collectVisibleSourceBlockIds(scrollRef.current);
+      const ids = paged ? pager.visibleBlockIds() : collectVisibleSourceBlockIds(scrollRef.current);
       if (ids.length === 0) {
         toastRef.current.info('当前可见区域没有可翻译的段落');
         return;
       }
       void startBlocksJob(ids, 'visible', { aiOverride: intent.aiSnapshot });
     }
-  }, [pendingIntent, startBlocksJob, startChapterJob, translateBlock, updatePrefs]);
+  }, [pendingIntent, paged, pager.visibleBlockIds, startBlocksJob, startChapterJob, translateBlock, updatePrefs]);
 
   // -------------------------------------------------------------------------
   // 键盘快捷键
   // -------------------------------------------------------------------------
   const shortcutsRef = useRef({
     overlayOpen,
+    paged,
+    turnPage,
     goPrev: goPrevChapter,
     goNext: goNextChapter,
     toggleBookmark: handleToggleBookmark,
@@ -909,6 +1188,8 @@ function ReaderView({ book }: { book: Book }) {
   });
   shortcutsRef.current = {
     overlayOpen,
+    paged,
+    turnPage,
     goPrev: goPrevChapter,
     goNext: goNextChapter,
     toggleBookmark: handleToggleBookmark,
@@ -934,7 +1215,11 @@ function ReaderView({ book }: { book: Book }) {
           return;
         }
         event.preventDefault();
-        scrollByFraction(event.shiftKey ? -0.85 : 0.85);
+        if (s.paged) {
+          if (!event.repeat) s.turnPage(event.shiftKey ? 'prev' : 'next');
+        } else {
+          scrollByFraction(event.shiftKey ? -0.85 : 0.85);
+        }
         return;
       }
 
@@ -942,22 +1227,46 @@ function ReaderView({ book }: { book: Book }) {
         case 'j':
         case 'J':
           event.preventDefault();
-          scrollByFraction(0.42);
+          if (s.paged) {
+            if (!event.repeat) s.turnPage('next');
+          } else {
+            scrollByFraction(0.42);
+          }
           break;
         case 'k':
         case 'K':
           event.preventDefault();
-          scrollByFraction(-0.42);
+          if (s.paged) {
+            if (!event.repeat) s.turnPage('prev');
+          } else {
+            scrollByFraction(-0.42);
+          }
           break;
         case 'ArrowLeft':
         case '[':
           event.preventDefault();
-          if (!event.repeat) s.goPrev();
+          if (!event.repeat) {
+            if (s.paged) s.turnPage('prev');
+            else s.goPrev();
+          }
           break;
         case 'ArrowRight':
         case ']':
           event.preventDefault();
-          if (!event.repeat) s.goNext();
+          if (!event.repeat) {
+            if (s.paged) s.turnPage('next');
+            else s.goNext();
+          }
+          break;
+        case 'PageUp':
+          if (!s.paged) break;
+          event.preventDefault();
+          if (!event.repeat) s.turnPage('prev');
+          break;
+        case 'PageDown':
+          if (!s.paged) break;
+          event.preventDefault();
+          if (!event.repeat) s.turnPage('next');
           break;
         case 'b':
         case 'B':
@@ -989,6 +1298,8 @@ function ReaderView({ book }: { book: Book }) {
   // -------------------------------------------------------------------------
   const volumeRef = useRef({
     overlayOpen,
+    paged,
+    turnPage,
     chapterIndex,
     chapterCount,
     scrollByFraction,
@@ -998,6 +1309,8 @@ function ReaderView({ book }: { book: Book }) {
   });
   volumeRef.current = {
     overlayOpen,
+    paged,
+    turnPage,
     chapterIndex,
     chapterCount,
     scrollByFraction,
@@ -1026,11 +1339,16 @@ function ReaderView({ book }: { book: Book }) {
       ) {
         return;
       }
-      const el = scrollRef.current;
-      if (!el) return;
-
       // 音量键事件视为真实用户交互：恢复自动暂停计时，后续滚动按正常口径累计字数与速度
       v.registerInteraction();
+
+      if (v.paged) {
+        v.turnPage(direction);
+        return;
+      }
+
+      const el = scrollRef.current;
+      if (!el) return;
 
       const plan = planPageTurn({
         direction,
@@ -1067,6 +1385,56 @@ function ReaderView({ book }: { book: Book }) {
   const hasNextChapter = chapterIndex < chapterCount - 1;
   const nextChapterTitle = hasNextChapter ? book.chapters[chapterIndex + 1]?.title : undefined;
 
+  const prevTurn = resolvePageTurn({
+    direction: 'prev',
+    pageIndex: pager.pageIndex,
+    pageCount: pager.pageCount,
+    chapterIndex,
+    chapterCount,
+  });
+  const nextTurn = resolvePageTurn({
+    direction: 'next',
+    pageIndex: pager.pageIndex,
+    pageCount: pager.pageCount,
+    chapterIndex,
+    chapterCount,
+  });
+
+  const chapterView = (
+    <ChapterView
+      book={book}
+      chapter={chapter}
+      chapterIndex={chapterIndex}
+      showTranslations={prefs.showTranslations}
+      disableDropCap={prefs.firstLineIndent || isComicBook}
+      isComic={isComicBook}
+      paged={paged}
+      selectionAnnotations={chapterSelections}
+      onSelectionMarkClick={handleSelectionMarkClick}
+      targetLanguage={settings.ai.targetLanguage}
+      modelName={settings.ai.model}
+      translations={translations}
+      streaming={streaming}
+      loading={loading}
+      errors={errors}
+      highlights={highlights}
+      notes={notes}
+      wordLensEnabled={wordLensActive}
+      wordLensLevel={settings.englishLevel}
+      ttsBlockId={tts.activeBlockId}
+      onWordLensToggle={handleWordLensToggle}
+      hasNextChapter={hasNextChapter}
+      nextChapterTitle={nextChapterTitle}
+      onNextChapter={goNextChapter}
+      onTranslate={handleTranslateBlock}
+      onToggleHighlight={handleToggleHighlight}
+      onSaveNote={handleSaveNote}
+      onDeleteNote={handleDeleteAnnotation}
+      onRetranslate={handleRetranslateBlock}
+      onCopyTranslation={handleCopyTranslation}
+    />
+  );
+
   const rootStyle = {
     '--reader-font-size': `${prefs.fontSize}px`,
     '--reader-line-height': String(prefs.lineHeight),
@@ -1089,6 +1457,7 @@ function ReaderView({ book }: { book: Book }) {
       data-reader-font={prefs.fontFamily}
       data-reader-align={prefs.textAlign}
       data-reader-indent={prefs.firstLineIndent ? 'on' : 'off'}
+      data-reader-layout={paged ? 'page' : 'scroll'}
       data-reader-root
       style={rootStyle}
     >
@@ -1122,44 +1491,102 @@ function ReaderView({ book }: { book: Book }) {
 
       <main
         ref={scrollRef}
-        className="reader-scroll"
+        className={clsx('reader-scroll', paged && 'reader-scroll--paged')}
         id="reader-main"
         tabIndex={-1}
         aria-label={`${book.title} 正文`}
         data-reader-scroll
+        data-reader-layout={paged ? 'page' : 'scroll'}
+        onClick={handleReaderClick}
+        onPointerDown={handleReaderPointerDown}
+        onPointerUp={handleReaderPointerUp}
+        onPointerCancel={handleReaderPointerCancel}
       >
-        <div className="reader-column">
-          <ChapterView
-            book={book}
-            chapter={chapter}
-            chapterIndex={chapterIndex}
-            showTranslations={prefs.showTranslations}
-            disableDropCap={prefs.firstLineIndent || isComicBook}
-            isComic={isComicBook}
-            targetLanguage={settings.ai.targetLanguage}
-            modelName={settings.ai.model}
-            translations={translations}
-            streaming={streaming}
-            loading={loading}
-            errors={errors}
-            highlights={highlights}
-            notes={notes}
-            wordLensEnabled={wordLensActive}
-            wordLensLevel={settings.englishLevel}
-            ttsBlockId={tts.activeBlockId}
-            onWordLensToggle={handleWordLensToggle}
-            hasNextChapter={hasNextChapter}
-            nextChapterTitle={nextChapterTitle}
-            onNextChapter={goNextChapter}
-            onTranslate={handleTranslateBlock}
-            onToggleHighlight={handleToggleHighlight}
-            onSaveNote={handleSaveNote}
-            onDeleteNote={handleDeleteAnnotation}
-            onRetranslate={handleRetranslateBlock}
-            onCopyTranslation={handleCopyTranslation}
-          />
-        </div>
+        {paged ? (
+          <div
+            className="reader-paged-viewport"
+            ref={frameRef}
+            data-page-frame
+            style={
+              {
+                '--paged-top': `${pager.geometry.topPad}px`,
+                '--paged-spread-w': `${pager.geometry.spreadWidth}px`,
+                '--paged-page-h': `${pager.geometry.pageHeight}px`,
+              } as CSSProperties
+            }
+          >
+            <div
+              className="reader-paged-track"
+              data-page-track
+              style={{ transform: `translate3d(${-pager.pageIndex * pager.geometry.stepX}px, 0, 0)` }}
+            >
+              <div
+                ref={flowRef}
+                className="reader-column reader-column--paged"
+                data-page-flow
+                style={{
+                  width: `${pager.geometry.spreadWidth}px`,
+                  height: `${pager.geometry.pageHeight}px`,
+                  columnWidth: `${pager.geometry.columnWidth}px`,
+                  columnGap: `${pager.geometry.gap}px`,
+                }}
+              >
+                {chapterView}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="reader-column">{chapterView}</div>
+        )}
       </main>
+
+      {paged ? (
+        <div className="reader-pager" data-page-pager role="group" aria-label="翻页">
+          <button
+            type="button"
+            className="reader-pager-btn"
+            data-page-prev
+            onClick={() => turnPage('prev')}
+            disabled={prevTurn.action === 'none'}
+            aria-label="上一页"
+            title="上一页（← / PageUp / 音量上键）"
+          >
+            <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <span
+            className="reader-pager-indicator"
+            data-page-indicator
+            data-page-index={pager.pageIndex + 1}
+            data-page-count={pager.pageCount}
+            aria-live="polite"
+          >
+            第 {pager.pageIndex + 1} / {pager.pageCount} 页
+          </span>
+          <button
+            type="button"
+            className="reader-pager-btn"
+            data-page-next
+            onClick={() => turnPage('next')}
+            disabled={nextTurn.action === 'none'}
+            aria-label="下一页"
+            title="下一页（→ / PageDown / 音量下键）"
+          >
+            <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {selection.state ? (
+        <SelectionPopover
+          key={selection.state.seq}
+          state={selection.state}
+          annotation={activePopoverAnnotation}
+          onSaveNew={handleSaveNewSelection}
+          onUpdate={handleUpdateSelection}
+          onDelete={handleDeleteSelection}
+          onClose={closeSelectionPopover}
+        />
+      ) : null}
 
       {wordLens && wordLensActive ? (
         <WordLensPopover

@@ -1,6 +1,14 @@
 import 'fake-indexeddb/auto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Annotation, AppSettings, Book, ReadingProgress, ReadingSession, TranslationEntry } from '../src/types';
+import type {
+  Annotation,
+  AppSettings,
+  Book,
+  ReadingProgress,
+  ReadingSession,
+  SelectionAnnotation,
+  TranslationEntry,
+} from '../src/types';
 import {
   DB_NAME,
   DB_VERSION,
@@ -11,22 +19,26 @@ import {
   deleteBook,
   deletePdfFile,
   deleteProgress,
+  deleteSelectionAnnotation,
   deleteTranslations,
   getAllAnnotations,
   getAllBooks,
   getAllProgress,
+  getAllSelectionAnnotations,
   getAllSessions,
   getAnnotationsByBook,
   getBook,
   getDB,
   getPdfFile,
   getProgress,
+  getSelectionAnnotationsByBook,
   getSettings,
   getTranslations,
   putAnnotation,
   putBook,
   putPdfFile,
   putProgress,
+  putSelectionAnnotation,
   putSession,
   putSettings,
   putTranslation,
@@ -99,6 +111,22 @@ function makeAnnotation(id: string, bookId: string, overrides: Partial<Annotatio
   };
 }
 
+function makeSelection(id: string, bookId: string, overrides: Partial<SelectionAnnotation> = {}): SelectionAnnotation {
+  return {
+    id,
+    bookId,
+    chapterIndex: 0,
+    ranges: [{ blockId: 0, start: 2, end: 6 }],
+    quote: '原文选区',
+    contextBefore: '之前',
+    contextAfter: '之后',
+    color: 'yellow',
+    createdAt: 8000,
+    updatedAt: 8000,
+    ...overrides,
+  };
+}
+
 function makeTranslation(
   bookId: string,
   chapterIndex: number,
@@ -146,6 +174,7 @@ describe('db · settings', () => {
       fontSize: 19,
       lineHeight: 1.9,
       contentWidth: 720,
+      layout: 'scroll',
       showTranslations: true,
       fontWeight: 400,
       letterSpacing: 0,
@@ -182,6 +211,7 @@ describe('db · settings', () => {
         fontSize: 22,
         lineHeight: 2.1,
         contentWidth: 820,
+        layout: 'page',
         showTranslations: false,
         fontWeight: 600,
         letterSpacing: 0.03,
@@ -314,6 +344,7 @@ describe('defaults · 排版偏好规范化', () => {
       fontSize: 19,
       lineHeight: 1.9,
       contentWidth: 720,
+      layout: 'scroll',
       showTranslations: true,
       fontWeight: 400,
       letterSpacing: 0,
@@ -334,6 +365,7 @@ describe('defaults · 排版偏好规范化', () => {
     };
     expect(normalizeReaderPreferences(legacy)).toEqual({
       ...legacy,
+      layout: 'scroll',
       fontWeight: 400,
       letterSpacing: 0,
       paragraphSpacing: 1.25,
@@ -342,6 +374,10 @@ describe('defaults · 排版偏好规范化', () => {
     });
     // 已有用户显式保存的 left 保持不变
     expect(normalizeReaderPreferences({ textAlign: 'left' }).textAlign).toBe('left');
+    // 阅读布局：合法值保留，非法值回退默认 / base
+    expect(normalizeReaderPreferences({ layout: 'page' }).layout).toBe('page');
+    expect(normalizeReaderPreferences({ layout: 'flip' }).layout).toBe('scroll');
+    expect(normalizeReaderPreferences({ layout: 'nope' }, { ...DEFAULT_READER_PREFERENCES, layout: 'page' }).layout).toBe('page');
     // 完全空白的旧记录
     expect(normalizeReaderPreferences({})).toEqual(DEFAULT_READER_PREFERENCES);
     expect(normalizeReaderPreferences(undefined)).toEqual(DEFAULT_READER_PREFERENCES);
@@ -429,6 +465,7 @@ describe('defaults · 排版偏好规范化', () => {
       fontSize: 23,
       lineHeight: 2.05,
       contentWidth: 860,
+      layout: 'page' as const,
       showTranslations: false,
       fontWeight: 600,
       letterSpacing: 0.04,
@@ -641,11 +678,12 @@ describe('db · annotations / translations', () => {
 });
 
 describe('db · pdfFiles（PDF 原始字节持久化）', () => {
-  it('数据库版本升为 2 并包含 pdfFiles store；读写与删除', async () => {
-    expect(DB_VERSION).toBe(2);
+  it('数据库版本升为 3 并包含 pdfFiles / selectionAnnotations store；读写与删除', async () => {
+    expect(DB_VERSION).toBe(3);
     const db = await getDB();
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(Array.from(db.objectStoreNames)).toContain('pdfFiles');
+    expect(Array.from(db.objectStoreNames)).toContain('selectionAnnotations');
 
     const bytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3, 250]);
     await putPdfFile({ bookId: 'pdf-1', data: bytes, size: bytes.byteLength, addedAt: 1234 });
@@ -683,5 +721,131 @@ describe('db · pdfFiles（PDF 原始字节持久化）', () => {
     // 非 PDF 书删除同样安全（无 pdfFiles 记录）
     await putBook(makeBook('c', '普通书'));
     await expect(deleteBook('c')).resolves.toBeUndefined();
+  });
+});
+
+describe('db · selectionAnnotations（任意选区标注，独立于旧 annotations）', () => {
+  it('读写 / 按书查询 / 覆盖 / 删除；非法记录被拒绝', async () => {
+    await putSelectionAnnotation(makeSelection('sel-1', 'book-a'));
+    await putSelectionAnnotation(
+      makeSelection('sel-2', 'book-a', {
+        ranges: [
+          { blockId: 1, start: 0, end: 3 },
+          { blockId: 2, start: 1, end: 4 },
+        ],
+        quote: '跨块选区',
+        note: '  一条笔记  ',
+        color: 'green',
+      }),
+    );
+    await putSelectionAnnotation(makeSelection('sel-3', 'book-b', { color: 'blue' }));
+    const all = await getAllSelectionAnnotations();
+    expect(all.map((a) => a.id).sort()).toEqual(['sel-1', 'sel-2', 'sel-3']);
+    const forA = await getSelectionAnnotationsByBook('book-a');
+    expect(forA).toHaveLength(2);
+    expect(forA.find((a) => a.id === 'sel-2')).toMatchObject({
+      quote: '跨块选区',
+      note: '一条笔记',
+      color: 'green',
+      ranges: [
+        { blockId: 1, start: 0, end: 3 },
+        { blockId: 2, start: 1, end: 4 },
+      ],
+    });
+    await putSelectionAnnotation(
+      makeSelection('sel-1', 'book-a', { color: 'pink', note: '更新后的笔记', updatedAt: 9000 }),
+    );
+    expect((await getAllSelectionAnnotations()).find((a) => a.id === 'sel-1')).toMatchObject({
+      color: 'pink',
+      note: '更新后的笔记',
+      updatedAt: 9000,
+    });
+    await deleteSelectionAnnotation('sel-1');
+    expect(await getSelectionAnnotationsByBook('book-a')).toHaveLength(1);
+    await expect(putSelectionAnnotation({ ...makeSelection('bad', 'book-a'), ranges: [] })).rejects.toThrow(
+      '无效的选区标注',
+    );
+    expect(await getAllSelectionAnnotations()).toHaveLength(2);
+  });
+
+  it('deleteBook 级联清理选区标注与旧标注/进度/译文/PDF，保留其他书与历史 sessions', async () => {
+    await putBook(makeBook('a'));
+    await putBook(makeBook('b'));
+    await putAnnotation(makeAnnotation('old-a', 'a', { type: 'note', note: '旧笔记' }));
+    await putAnnotation(makeAnnotation('old-b', 'b'));
+    await putSelectionAnnotation(makeSelection('sel-a', 'a'));
+    await putSelectionAnnotation(makeSelection('sel-b', 'b'));
+    await putProgress(makeProgress('a'));
+    await putProgress(makeProgress('b'));
+    await putTranslation(makeTranslation('a', 0, '简体中文', 0));
+    await putTranslation(makeTranslation('b', 0, '简体中文', 0));
+    await putPdfFile({ bookId: 'a', data: new Uint8Array([1]), size: 1, addedAt: 1 });
+    await putSession(makeSession('s-a', 'a'));
+
+    await deleteBook('a');
+    expect(await getSelectionAnnotationsByBook('a')).toEqual([]);
+    expect(await getAnnotationsByBook('a')).toEqual([]);
+    expect(await getPdfFile('a')).toBeUndefined();
+    expect(await getTranslations('a', 0, '简体中文')).toEqual([]);
+    expect(await getProgress('a')).toBeUndefined();
+    expect((await getAllSessions()).map((s) => s.id)).toContain('s-a');
+
+    expect(await getSelectionAnnotationsByBook('b')).toHaveLength(1);
+    expect(await getAnnotationsByBook('b')).toHaveLength(1);
+    expect(await getTranslations('b', 0, '简体中文')).toHaveLength(1);
+    expect(await getProgress('b')).toBeDefined();
+  });
+
+  it('从 v2 数据库升级到 v3：旧 books / annotations / progress / settings 保留，新增 selectionAnnotations', async () => {
+    await closeDB();
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 2);
+      req.onupgradeneeded = () => {
+        const raw = req.result;
+        raw.createObjectStore('books', { keyPath: 'id' });
+        raw.createObjectStore('progress', { keyPath: 'bookId' });
+        raw.createObjectStore('sessions', { keyPath: 'id' });
+        const tr = raw.createObjectStore('translations', { keyPath: 'key' });
+        tr.createIndex('byBook', ['bookId', 'chapterIndex', 'targetLanguage']);
+        const an = raw.createObjectStore('annotations', { keyPath: 'id' });
+        an.createIndex('byBook', 'bookId');
+        raw.createObjectStore('settings', { keyPath: 'key' });
+        raw.createObjectStore('pdfFiles', { keyPath: 'bookId' });
+      };
+      req.onsuccess = () => {
+        const raw = req.result;
+        const tx = raw.transaction(['books', 'annotations', 'progress', 'settings'], 'readwrite');
+        tx.objectStore('books').put(makeBook('legacy', '旧版书'));
+        tx.objectStore('annotations').put(
+          makeAnnotation('legacy-ann', 'legacy', { type: 'note', text: '旧段落', note: '旧整段笔记' }),
+        );
+        tx.objectStore('progress').put(makeProgress('legacy', { anchorBlockId: 0, scrollRatio: 0.42 }));
+        tx.objectStore('settings').put({
+          ...createDefaultSettings(),
+          key: 'app',
+          reader: { ...DEFAULT_READER_PREFERENCES, theme: 'sepia' },
+        });
+        tx.oncomplete = () => {
+          raw.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const db = await getDB();
+    expect(db.version).toBe(3);
+    expect(Array.from(db.objectStoreNames)).toContain('selectionAnnotations');
+    expect((await getBook('legacy'))?.title).toBe('旧版书');
+    expect(await getAnnotationsByBook('legacy')).toMatchObject([
+      { id: 'legacy-ann', type: 'note', note: '旧整段笔记', blockId: 0 },
+    ]);
+    expect((await getProgress('legacy'))?.scrollRatio).toBe(0.42);
+    const settings = await getSettings();
+    expect(settings.reader.theme).toBe('sepia');
+    expect(settings.reader.layout).toBe('scroll');
+    await putSelectionAnnotation(makeSelection('legacy-sel', 'legacy'));
+    expect(await getSelectionAnnotationsByBook('legacy')).toHaveLength(1);
   });
 });

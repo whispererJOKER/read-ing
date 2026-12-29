@@ -138,6 +138,49 @@ export default function AppearanceDrawer({ open, prefs, onClose, onChange, onCom
         </header>
 
         <div className="reader-sheet-body">
+          {/* 阅读布局 */}
+          <section className="reader-pref-section" aria-label="阅读布局">
+            <h3 className="reader-pref-label">阅读布局</h3>
+            <div className="reader-layout-grid" role="radiogroup" aria-label="阅读布局">
+              {(
+                [
+                  { id: 'scroll', label: '上下滚动', hint: '连续滚动阅读' },
+                  { id: 'page', label: '左右翻页', hint: '自动分页 · 单列/双列' },
+                ] as const
+              ).map((option) => {
+                const active = prefs.layout === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={`${option.label}（${option.hint}）`}
+                    title={`${option.label} · ${option.hint}`}
+                    className={clsx('reader-layout-card', active && 'is-active')}
+                    data-layout-option={option.id}
+                    onClick={() => onChange({ layout: option.id })}
+                  >
+                    <span className={`reader-layout-preview reader-layout-preview--${option.id}`} aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span className="reader-layout-copy">
+                      <span className="reader-layout-name">{option.label}</span>
+                      <span className="reader-layout-hint">{option.hint}</span>
+                    </span>
+                    {active ? (
+                      <span className="reader-theme-check" aria-hidden="true">
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* 主题 */}
           <section className="reader-pref-section" aria-label="阅读主题">
             <h3 className="reader-pref-label">阅读主题</h3>

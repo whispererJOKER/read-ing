@@ -20,6 +20,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   fontSize: 19,
   lineHeight: 1.9,
   contentWidth: 720,
+  layout: 'scroll',
   showTranslations: true,
   fontWeight: 400,
   letterSpacing: 0,
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const READER_THEMES = ['paper', 'sepia', 'dark'] as const;
 export const READER_FONTS = ['serif', 'sans', 'kai', 'system', 'lora', 'inter', 'instrument', 'mono'] as const;
 export const READER_TEXT_ALIGNS = ['left', 'justify'] as const;
+export const READER_LAYOUTS = ['scroll', 'page'] as const;
 
 export const READER_LIMITS = {
   fontSize: { min: 15, max: 30, default: 19 },
@@ -114,6 +116,9 @@ export function normalizeReaderPreferences(
   const textAlign = (READER_TEXT_ALIGNS as readonly unknown[]).includes(src.textAlign)
     ? (src.textAlign as ReaderPreferences['textAlign'])
     : base.textAlign;
+  const layout = (READER_LAYOUTS as readonly unknown[]).includes(src.layout)
+    ? (src.layout as ReaderPreferences['layout'])
+    : base.layout;
   const roundTo = (value: number, digits: number): number => {
     const factor = 10 ** digits;
     return Math.round(value * factor) / factor;
@@ -124,6 +129,7 @@ export function normalizeReaderPreferences(
     fontSize: num(src.fontSize, base.fontSize, READER_LIMITS.fontSize.min, READER_LIMITS.fontSize.max),
     lineHeight: num(src.lineHeight, base.lineHeight, READER_LIMITS.lineHeight.min, READER_LIMITS.lineHeight.max),
     contentWidth: num(src.contentWidth, base.contentWidth, READER_LIMITS.contentWidth.min, READER_LIMITS.contentWidth.max),
+    layout,
     showTranslations: bool(src.showTranslations, base.showTranslations),
     fontWeight: Math.round(
       num(src.fontWeight, base.fontWeight, READER_LIMITS.fontWeight.min, READER_LIMITS.fontWeight.max),

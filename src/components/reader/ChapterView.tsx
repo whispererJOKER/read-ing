@@ -1,4 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import clsx from 'clsx';
 import hljs from 'highlight.js/lib/common';
 import {
@@ -11,12 +20,13 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { Annotation, Block, Book, Chapter, EnglishLevel } from '../../types';
+import type { Annotation, Block, Book, Chapter, EnglishLevel, SelectionAnnotation } from '../../types';
 import { estimateReadingMinutes, formatCompactNumber } from '../../lib/words';
 import TranslationBlock from './TranslationBlock';
 import { annotateEnglishHtml, findWordLensRuby } from './wordLensDom';
 import type { WordLensAnchor } from './WordLensPopover';
 import { chapterEyebrow, isTranslatableBlock, prefersReducedMotion, wordUnit } from './utils';
+import { applySelectionMarks, findSelectionMark } from './selectionDom';
 
 export interface ChapterViewProps {
   book: Book;
@@ -25,6 +35,10 @@ export interface ChapterViewProps {
   showTranslations: boolean;
   disableDropCap?: boolean;
   isComic?: boolean;
+  /** page 布局：跳过 scrollIntoView，由分页引擎负责定位 */
+  paged?: boolean;
+  selectionAnnotations?: SelectionAnnotation[];
+  onSelectionMarkClick?: (annotationId: string, rect: { left: number; top: number; right: number; bottom: number }) => void;
   targetLanguage: string;
   modelName: string;
   translations: Record<number, string>;
@@ -63,6 +77,7 @@ interface BlockViewProps {
   error?: string;
   highlight?: Annotation;
   note?: Annotation;
+  selections?: SelectionAnnotation[];
   ttsReading?: boolean;
   onTranslate: (blockId: number) => void;
   onToggleHighlight: (blockId: number) => void;
@@ -87,6 +102,7 @@ const BlockView = memo(function BlockView({
   error,
   highlight,
   note,
+  selections,
   ttsReading = false,
   onTranslate,
   onToggleHighlight,
@@ -198,6 +214,14 @@ const BlockView = memo(function BlockView({
         : block.html,
     [block.id, block.html, block.type, wordLensEnabled, wordLensLevel],
   );
+
+  // 选区标注：在受控正文 DOM 上按文本节点偏移安全包装 <mark>，不写入 HTML 字符串；
+  // renderedHtml 变化（单词透镜/块内容）会重置 innerHTML，这里重新套用，保证主题切换/重排后标记仍在。
+  useLayoutEffect(() => {
+    const root = proseRef.current;
+    if (!root) return;
+    applySelectionMarks(root, block.id, selections);
+  }, [renderedHtml, selections, block.id]);
 
   const translateLabel = isLoading
     ? '正在翻译本段'
@@ -377,6 +401,9 @@ export default function ChapterView({
   showTranslations,
   disableDropCap = false,
   isComic = false,
+  paged = false,
+  selectionAnnotations,
+  onSelectionMarkClick,
   targetLanguage,
   modelName,
   translations,
@@ -410,8 +437,23 @@ export default function ChapterView({
   const minutes = estimateReadingMinutes(chapter.wordCount);
   const proseLang = book.language === 'en' ? 'en' : 'zh-CN';
   const articleRef = useRef<HTMLElement | null>(null);
+  const selectionsByBlock = useMemo(() => {
+    const map = new Map<number, SelectionAnnotation[]>();
+    for (const annotation of selectionAnnotations ?? []) {
+      for (const range of annotation.ranges) {
+        const list = map.get(range.blockId);
+        if (list) {
+          if (!list.includes(annotation)) list.push(annotation);
+        } else {
+          map.set(range.blockId, [annotation]);
+        }
+      }
+    }
+    return map;
+  }, [selectionAnnotations]);
 
   useEffect(() => {
+    if (paged) return;
     if (ttsBlockId === null || ttsBlockId === undefined) return;
     const el = articleRef.current?.querySelector<HTMLElement>(`[data-block-wrapper-id="${ttsBlockId}"]`);
     if (!el) return;
@@ -420,7 +462,7 @@ export default function ChapterView({
     } catch {
       el.scrollIntoView();
     }
-  }, [ttsBlockId, chapterIndex]);
+  }, [ttsBlockId, chapterIndex, paged]);
 
   const activateLens = (ruby: HTMLElement): boolean => {
     if (!onWordLensToggle) return false;
@@ -439,6 +481,20 @@ export default function ChapterView({
   };
 
   const handleBlocksClick = (event: MouseEvent<HTMLDivElement>) => {
+    const mark = findSelectionMark(event.target);
+    if (mark && onSelectionMarkClick) {
+      const live = window.getSelection();
+      // 在已有高亮上拖选新文本时不当作点击编辑，交给选区浮层处理
+      if (live && !live.isCollapsed) return;
+      const id = mark.getAttribute('data-selection-id');
+      if (id) {
+        const rect = mark.getBoundingClientRect();
+        event.preventDefault();
+        event.stopPropagation();
+        onSelectionMarkClick(id, { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+        return;
+      }
+    }
     if (!wordLensEnabled) return;
     const ruby = findWordLensRuby(event.target);
     if (ruby && activateLens(ruby)) {
@@ -509,6 +565,7 @@ export default function ChapterView({
             error={errors[block.id]}
             highlight={highlights.get(block.id)}
             note={notes.get(block.id)}
+            selections={selectionsByBlock.get(block.id)}
             ttsReading={ttsBlockId === block.id}
             onTranslate={onTranslate}
             onToggleHighlight={onToggleHighlight}

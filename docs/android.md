@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：**v1.2.0**（本地签名构建，`versionCode 6`，Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.1.1（本地 TXT 修复构建，未公开发布，修复已并入 v1.2.0）· [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.3.0**（本地签名构建，`versionCode 7`，**尚未推送/公开发布**；Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.2.0（已发布，`versionCode 6`）· v1.1.1（本地 TXT 修复构建，未公开发布，已并入 v1.2.0）· [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,12 +9,28 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.2.0.apk`；历史本地包 `release/Read-ING-Android-v1.1.1.apk`（仅本地保留）、`v1.1.0.apk` 与 `v1.0.2.apk` 均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.3.0.apk`（本地构建，未发布）；历史包 `release/Read-ING-Android-v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
+
+### v1.3.0 本地签名构建（尚未发布；分页布局 + 任意选区标注）
+
+- **新功能**：
+  1. **文本阅读分页布局（scroll / page）**：排版面板新增「阅读布局」切换并持久化到 `ReaderPreferences.layout`（默认 `scroll`）。`page` 模式以 CSS 多栏按实际容器宽高、字号、字体、行高、段距、字距、版心与字体加载重新分页：内宽 ≥1000px 自动双列（1392 及以下按紧凑边距），窄屏/移动端单列；支持 ←/→、PageUp/PageDown、空格、`[`/`]`、左右点击区、翻页栏按钮、触屏轻扫与 `readest:volume-key`，章末/章首跨章切换；字号、版式、窗口尺寸、内容（译文/笔记/图片）或字体加载变化后重新分页并保持锚点段落所在页。阅读追踪器通过 `PagedBridge` 读取当前页前沿与锚点（`ReadingProgress.anchorBlockId` = 当前页阅读顺序首块、`scrollRatio` = 页比例），刷新/重开恢复页码与锚点；PDF/CBZ 不走分页引擎，PDF 仍为独立固定页阅读器。
+  2. **任意文本选区标注**：阅读正文鼠标拖选或触屏选择后弹出浮层，支持 4 种高亮色（黄/绿/蓝/粉）、带选区 quote 与前后 48 字符上下文的笔记；点击已有高亮可改色、再编辑笔记、删除。锚点为 `SelectionAnnotation { ranges: [{ blockId, start, end }], quote, contextBefore, contextAfter, color, note?, createdAt, updatedAt }`，偏移按块内 DOM 文本节点计算并忽略单词透镜 `rt` 注释与标注标记自身，支持跨文本节点、跨段（当前页内）与重叠选区合并渲染；渲染只用 `createElement('mark')` + `textContent` 包装文本节点，不拼接 HTML；切换主题/字体重排/翻页/刷新后保持。旧版整段划线/笔记/书签（`annotations`）不变，全文搜索与 TTS 段落高亮、PDF 均回归通过。
+  3. **版本号单一来源**：`package.json` 的 `version`（1.3.0）经 Vite `define` 注入 `__APP_VERSION__` 供侧栏/设置页使用（`tests/core-version.test.ts` 3 项，含 Android 构建脚本静态断言）；`android/app/build.gradle` 用 `JsonSlurper` 读取根 `package.json` 的 `version` 作为 `versionName`，`versionCode 7`。`scripts/e2e.mjs` 以 `v1.3.0` 固定断言并与 `package.json` 交叉校验。
+- **数据库升级（DB v2 → v3）**：`readest-db` 升级为 version 3，仅新增 `selectionAnnotations` store（keyPath `id`，索引 `byBook` on `bookId`），旧 `books / progress / sessions / translations / annotations / settings / pdfFiles` 保持不变；`deleteBook` 在同一事务中按 `byBook` 级联删除选区标注；AppContext 启动加载、保存/覆盖/删除、导出 JSON 新增 `selectionAnnotations`（旧备份缺失该字段仍可读）。单测覆盖 v2 库升级保留旧 book/annotation/progress/settings，并在 Edge E2E 中实测 DB version=3、旧整段批注/书签与选区标注分表共存、刷新后同步保持。
+- **版本与构建**：`package.json` 1.3.0；`public/sw.js` `SW_VERSION = 'v1.3.0'`（缓存名 `read-ing-shell-v1.3.0`）。定版 `dist/` 先通过 `npx tsc --noEmit`、`npm test`（19 个文件 / 326 项）、`npm run build`、Edge QA（`qa-v130` 78/78、`qa-v120` 71/71、`qa-v120-offline` 5/5、`verify-pwa` 39/39）与完整 E2E `scripts/e2e.mjs`（28/28 步、283/283 断言，444.0 秒，0 意外错误），再以 `node scripts/build-android.mjs --release --skip-build` 构建（`cap sync android` 2.3s → Gradle `assembleRelease --no-daemon` `BUILD SUCCESSFUL in 43s`，229 项任务：46 executed / 183 up-to-date，总 44.1s；日志 `release/build-android-v1.3.0.log`）。构建时间 `2026-12-29T15:18:13.297Z`；`release/build-info-v1.3.0.json`（`release/build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.3.0.apk`，大小 **41,708,124 字节（39.78 MB）**，SHA-256 `b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61`，与 `release/Read-ING-Android-v1.3.0.apk.sha256` 一致；较 v1.2.0（41,696,986 字节）增加 11,138 字节。`app-release.apk` 与发布副本 SHA-256 相同。
+- **签名与版本**：`aapt2 dump badging` → `package: name='com.readest.reader' versionCode='7' versionName='1.3.0'`、`minSdkVersion:'23'` / `targetSdkVersion:'35'`、`application-label:'Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`apksigner verify --verbose --print-certs` → `Verifies`、v1 `true`、v2 `true`、证书 SHA-256 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.2.0 同一 Release 证书，可覆盖升级）；`zipalign -c -P 16 4` 通过。
+- **Manifest / 原生**：本轮无 Java/Manifest 功能改动，沿用 v1.2.0 的 `NativeTtsPlugin`、`MainActivity.onCreate` 注册与 `TTS_SERVICE` `<queries>`；`aapt2`/`dex` 复核仍存在（`classes.dex` 含 `NativeTtsPlugin`、`MainActivity`、`readest:volume-key`），权限仍为 `INTERNET` + androidx `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，`allowBackup=false`、`usesCleartextTraffic=true`。
+- **包内资源**：APK 共 **995** 个文件（解压总计 52,080,148 字节 / 49.67 MB），无 `node_modules` / `src/` / `.map` / keystore / `.git` / `.env` / `local.properties` 等意外文件；`assets/public/**` 与最终 `dist/` **528/528** 文件逐文件 SHA-256 一致，仅多出 Capacitor 生成的空 `cordova.js` / `cordova_plugins.js`；`dist/` 构建前后哈希不变。`index.html` SHA-256 `d76d2c31ce62db1b2f0e62036f66ebfb92984598a2959c3e563e2540ed88e759`；入口 JS `assets/index-Bz8Ex6Vo.js`（3,579,207 字节；含 `selectionAnnotations`、`data-page-pager`、`data-selection-popover`、注入的 `1.3.0`，不含 `v1.1.1`）、CSS `assets/index-CbEd9Hp6.css`（614,260 字节）、按需 PDF.js 代码分片 `assets/pdf-z6sF223D.js`（379,017 字节）、324 个 woff2 字体分片；`assets/public/pdfjs/**` 仍为 189 个文件（worker 与 `node_modules` 源文件 SHA-256 一致，manifest 187 项 0 缺失，4 个许可证文件）。
+- **Web 侧验证（对应最终 `dist/`）**：`npx tsc --noEmit` 通过；`npm test` **19 个测试文件 / 326 项全部通过**（新增 `tests/core-paged.test.ts` 15 项、`tests/core-selection.test.ts` 16 项、`tests/core-version.test.ts` 3 项；`core-db` 22 项、`core-app` 11 项、`core-parsers` 44 项、`core-pdf` 7 项、`core-tts` 19 项等）。Edge QA `scripts/qa-v130.mjs` **78/78**（13 步）：桌面 1440×900 双列几何与翻页（键盘/PageUp-PageDown/Space/音量键/点击区/翻页栏/跨章）、字号 +2 与窗口 1060px 单列重排后锚点仍在当前页、刷新/重开恢复页码、切回 scroll 从锚点继续；真实鼠标拖选→浮层→4 色高亮、跨块选区带不可信文本笔记、DB v3 锚点字段与分表、刷新/夜间主题/分页后保持、点击改色/再编辑笔记/删除、分页模式下浮层优先于翻页、旧整段划线/笔记/书签与全文搜索跳转共存；PDF 固定页与音量翻页、文本 page 布局下朗读面板可开；移动端 390×844 单列、触屏点击/合成 Pointer 轻扫翻页、触摸选区流水线（Range + selectionchange + pointerType=touch）浮层在视口内并保存粉色高亮；无外部请求/无 console/page 错误/无 4xx。回归：`scripts/qa-v120.mjs` **71/71**（PDF/TTS/TXT/版本显示，DB 版本断言更新为 v3 含 `selectionAnnotations`）；`qa-v120-offline.mjs` **5/5**；`verify-pwa.mjs` **39/39**（`read-ing-shell-v1.3.0`）；完整 E2E `scripts/e2e.mjs` **28/28 步、283/283 断言**（444.0 秒；A1 侧栏 `Read I.N.G v1.3.0 · 读懂每一页`、D20 设置页 `v1.3.0`、E21 移动端 `v1.3.0` 与 15/15、E23 意外问题 0）。截图 `docs/screenshots/v130-*.png`（7 张），完整记录 `release/verify-apk-v1.3.0.txt`。
+- **已发布/历史产物保留**：`release/Read-ING-Android-v1.2.0.apk` SHA-256 仍为 `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`（41,696,986 字节，v1.3.0 构建未覆盖），其 `.apk.sha256` 文件 SHA-256 `50b15d72a8306f0849f29d1f1d031516f2355464f3b4ded279b02666b09731a9` 不变；`release/Read-ING-Android-v1.1.1.apk` 仍为 `7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f`。
+- **设备未验证（v1.3.0 特别说明）**：未在真机/模拟器安装；分页（CSS 多栏在 Android WebView 的重排性能与字体加载行为）、触屏选择手柄与选区浮层/轻扫翻页冲突、跨块选区在 WebView 的行为、既有 PDF canvas、原生 TTS、覆盖升级与本地数据（含 v2→v3 迁移）保留均待真机复核。自动化中触摸轻扫以 PointerEvent 模拟，触摸选区以 Range + selectionchange + pointerType=touch 驱动（非真实 OS 选区手柄）；TTS 仅 mock 未真实发声；分页模式不支持跨页连续拖选，超长单块会被多栏拆分，极端拆块时锚点恢复可能定位到块起始页。
 
 ### v1.2.0 本地签名构建
 
@@ -166,13 +182,13 @@ npm.cmd run android:sync     # 之后重新同步并构建
 ## 4. 安装
 
 ```powershell
-# 安装 v1.2.0（本地签名包）；如已装同签名的 v1.0.2 / v1.1.0 / v1.1.1，可用同一命令覆盖升级
-adb install -r release\Read-ING-Android-v1.2.0.apk
+# 安装 v1.3.0（本地签名包，尚未公开发布）；如已装同签名的 v1.2.0 / v1.1.0 / v1.0.2，可用同一命令覆盖升级
+adb install -r release\Read-ING-Android-v1.3.0.apk
 ```
 
 - 需要 Android 6.0（API 23）及以上；首次安装需在手机上允许“安装未知来源应用”。
-- 覆盖升级需要相同包名、相同 Release 证书和更高的 `versionCode`（v1.2.0 为 6，高于 v1.1.1 的 5 与 v1.1.0 的 4）。请保留旧版应用及数据，覆盖安装后核对书库、PDF 文件、进度和设置；卸载或清除应用数据会删除本地数据（含 IndexedDB 中的 PDF 字节）。
-- 本机目前无已连接的真机，也未安装 Android 模拟器及系统镜像；v1.2.0 的覆盖升级、PDF 渲染、原生系统 TTS 与既有原生交互均待设备验证。
+- 覆盖升级需要相同包名、相同 Release 证书和更高的 `versionCode`（v1.3.0 为 7，高于 v1.2.0 的 6、v1.1.1 的 5 与 v1.1.0 的 4）。请保留旧版应用及数据，覆盖安装后核对书库、PDF 文件、旧批注/书签/选区标注、进度和设置；卸载或清除应用数据会删除本地数据（含 IndexedDB 中的 PDF 字节与标注）。v1.3.0 的 DB 会从 v2 自动升级到 v3（新增 `selectionAnnotations`，旧数据保留），升级前建议仍先用「导出数据」备份。
+- 本机目前无已连接的真机，也未安装 Android 模拟器及系统镜像；v1.3.0 的覆盖升级、DB v2→v3 真机迁移、分页/触屏选区交互、PDF 渲染、原生系统 TTS 与既有原生交互均待设备验证。
 
 ---
 

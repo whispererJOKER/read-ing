@@ -9,6 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const PKG_VERSION = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
+const APP_VERSION = `v${PKG_VERSION}`;
 const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const base = 'http://127.0.0.1:4283';
 const shots = path.join(root, 'docs', 'screenshots');
@@ -260,12 +262,12 @@ try {
   await page.locator('.lib-page').waitFor();
   await page.waitForSelector('article.book-card');
 
-  await step('1. 书库：示例书 + 导入入口包含 PDF + 版本显示 v1.2.0', async () => {
+  await step(`1. 书库：示例书 + 导入入口包含 PDF + 版本显示 ${APP_VERSION}`, async () => {
     check('三本示例书可见', (await page.locator('article.book-card').count()) >= 3);
     const accept = await page.locator('[data-testid="library-file-input"]').getAttribute('accept');
     check('文件选择器接受 .pdf', accept.includes('.pdf'));
     const sidebarVersion = (await page.locator('.sidebar-version').innerText()).replace(/\s+/g, ' ').trim();
-    check('侧栏版本行显示 Read I.N.G v1.2.0', sidebarVersion === 'Read I.N.G v1.2.0 · 读懂每一页', sidebarVersion);
+    check(`侧栏版本行显示 Read I.N.G ${APP_VERSION}`, sidebarVersion === `Read I.N.G ${APP_VERSION} · 读懂每一页`, sidebarVersion);
     await page.locator('.side-nav a[href="#/settings"]').click();
     await page.locator('.set-about').waitFor();
     const about = await page.evaluate(() => ({
@@ -274,8 +276,8 @@ try {
       sidebar: (document.querySelector('.sidebar-version')?.textContent || '').trim(),
     }));
     check(
-      '设置页关于区版本徽标与页脚均为 v1.2.0，无 v1.1.1 残留',
-      about.badge === 'v1.2.0' && about.foot.startsWith('Read I.N.G v1.2.0') && about.sidebar.startsWith('Read I.N.G v1.2.0') && !JSON.stringify(about).includes('v1.1.1'),
+      `设置页关于区版本徽标与页脚均为 ${APP_VERSION}，无旧版本残留`,
+      about.badge === APP_VERSION && about.foot.startsWith(`Read I.N.G ${APP_VERSION}`) && about.sidebar.startsWith(`Read I.N.G ${APP_VERSION}`) && !JSON.stringify(about).includes('v1.1.1'),
       about,
     );
     await page.locator('.side-nav a[href="#/"]').click();
@@ -368,7 +370,7 @@ try {
           };
         }),
     );
-    check('IndexedDB 版本为 2 且含 pdfFiles store', db.version === 2 && db.stores.includes('pdfFiles'), db.stores);
+    check('IndexedDB 版本为 3 且含 pdfFiles / selectionAnnotations store', db.version === 3 && db.stores.includes('pdfFiles') && db.stores.includes('selectionAnnotations'), { version: db.version, stores: db.stores });
     check('仅保存 1 份原始 PDF 字节（未整册渲染入库）', db.pdfCount === 1 && db.pdfByteLength === pdfBytes.length && db.pdfSize === pdfBytes.length, {
       bytes: db.pdfByteLength,
       expected: pdfBytes.length,
