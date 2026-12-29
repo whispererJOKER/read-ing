@@ -25,6 +25,18 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - 其中源自 Octanove Vocabulary Profile（C1/C2）的部分按 CC BY-SA 4.0 相同方式共享；源自 CEFR-J Vocabulary Profile（A1–B2）的部分保留对 Tono Laboratory, TUFS 的署名；中文释义、音标与例句来自 WordMaster Word Lists。
 - `src/lib/wordLensCurated.ts` 为本项目原创的补充词表（用于覆盖 WordMaster 未收录的词条与不规则屈折别名），与上述数据在运行时合并。
 
+## 多语言基础词表与离线候选聚合（v1.5.0）
+
+- `src/lib/lexiconData.ts` 为本项目原创的多语言基础词表（中文 / 日语 / 韩语 / 法语 / 德语 / 西班牙语 / 俄语 / 少量英语常用词，约 64 条），随仓库以项目自身许可证提供，**不是第三方词典，也不声称完整或“最全”**。
+- 离线词汇候选聚合（`src/lib/lexicon.ts`）按需合并：上述原创基础词表、`src/lib/wordLensData.json`（WordMaster / CEFR-J / Octanove，许可与署名见上）以及用户本机生词本条目；英语候选保留 CEFR 等级并标注来源。
+- 本轮**未新增**第三方词典数据或词典组件；未内置受版权保护词典；Yomitan/RDICT/MDX 等自定义词典包导入仍为后续 backlog，引入前须逐项核验 LICENSE/NOTICE 并更新本文件。
+
+## JSZip（完整本地备份与 CBZ/EPUB 夹具）
+
+- 来源：<https://github.com/Stuk/jszip>（npm 包 `jszip`，当前使用 3.10.2）。
+- 许可：MIT License（Copyright © 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso）。
+- 用途：生成/解析本地完整 ZIP 备份与 CBZ 漫画压缩包；服务端 QA 脚本仅用于测试夹具。ZIP 备份的路径/重复条目/大小/压缩比/哈希校验为项目独立实现。
+
 ## highlight.js
 
 - 来源：<https://github.com/highlightjs/highlight.js>

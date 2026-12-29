@@ -10,16 +10,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import hljs from 'highlight.js/lib/common';
-import {
-  ArrowRight,
-  Clock3,
-  Highlighter,
-  Loader2,
-  MessageSquare,
-  Pencil,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
+import { ArrowRight, Clock3, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import type { Annotation, Block, Book, Chapter, EnglishLevel, SelectionAnnotation } from '../../types';
 import { estimateReadingMinutes, formatCompactNumber } from '../../lib/words';
 import TranslationBlock from './TranslationBlock';
@@ -54,8 +45,6 @@ export interface ChapterViewProps {
   hasNextChapter: boolean;
   nextChapterTitle?: string;
   onNextChapter: () => void;
-  onTranslate: (blockId: number) => void;
-  onToggleHighlight: (blockId: number) => void;
   onSaveNote: (blockId: number, noteText: string) => Promise<boolean>;
   onDeleteNote: (annotation: Annotation) => void;
   onRetranslate: (blockId: number) => void;
@@ -79,8 +68,6 @@ interface BlockViewProps {
   note?: Annotation;
   selections?: SelectionAnnotation[];
   ttsReading?: boolean;
-  onTranslate: (blockId: number) => void;
-  onToggleHighlight: (blockId: number) => void;
   onSaveNote: (blockId: number, noteText: string) => Promise<boolean>;
   onDeleteNote: (annotation: Annotation) => void;
   onRetranslate: (blockId: number) => void;
@@ -104,8 +91,6 @@ const BlockView = memo(function BlockView({
   note,
   selections,
   ttsReading = false,
-  onTranslate,
-  onToggleHighlight,
   onSaveNote,
   onDeleteNote,
   onRetranslate,
@@ -153,10 +138,9 @@ const BlockView = memo(function BlockView({
     }
   }, [editing]);
 
-  const hasText = block.type !== 'image' && block.type !== 'divider' && block.text.trim().length > 0;
-  const canTranslate = isTranslatableBlock(block);
   const isHighlighted = !!highlight;
   const hasNote = !!note && !!note.note;
+  const translatable = isTranslatableBlock(block);
 
   const startEditNote = () => {
     if (editing) {
@@ -223,14 +207,6 @@ const BlockView = memo(function BlockView({
     applySelectionMarks(root, block.id, selections);
   }, [renderedHtml, selections, block.id]);
 
-  const translateLabel = isLoading
-    ? '正在翻译本段'
-    : error
-      ? '重试翻译本段'
-      : translated
-        ? '本段已有译文'
-        : '翻译本段';
-
   return (
     <div
       className={clsx('reader-block', ttsReading && 'is-tts-reading')}
@@ -243,6 +219,7 @@ const BlockView = memo(function BlockView({
         data-source-block
         data-block-id={block.id}
         data-block-type={block.type}
+        data-translatable={translatable ? 'true' : undefined}
       >
         <div
           ref={proseRef}
@@ -251,59 +228,6 @@ const BlockView = memo(function BlockView({
           dangerouslySetInnerHTML={{ __html: renderedHtml }}
         />
 
-        {hasText ? (
-          <div className="reader-actions" role="group" aria-label="段落操作">
-            {canTranslate ? (
-              <button
-                type="button"
-                className={clsx(
-                  'reader-action-btn',
-                  'reader-action-btn--translate',
-                  isLoading && 'is-loading',
-                  !!translated && !error && 'is-done',
-                  !!error && 'is-error',
-                )}
-                data-action="translate"
-                onClick={() => onTranslate(block.id)}
-                aria-label={translateLabel}
-                aria-pressed={!!translated && !error}
-                title={translateLabel}
-              >
-                {isLoading ? (
-                  <Loader2 size={17} strokeWidth={1.9} className="reader-spin" aria-hidden="true" />
-                ) : (
-                  <Sparkles size={17} strokeWidth={1.9} aria-hidden="true" />
-                )}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={clsx('reader-action-btn', 'reader-action-btn--highlight', isHighlighted && 'is-active')}
-              data-action="highlight"
-              onClick={() => onToggleHighlight(block.id)}
-              aria-label={isHighlighted ? '取消划线' : '划线'}
-              aria-pressed={isHighlighted}
-              title={isHighlighted ? '取消划线' : '划线'}
-            >
-              <Highlighter size={17} strokeWidth={1.9} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={clsx(
-                'reader-action-btn',
-                'reader-action-btn--note',
-                (hasNote || editing) && 'is-active',
-              )}
-              data-action="note"
-              onClick={startEditNote}
-              aria-label={hasNote ? '编辑笔记' : '添加笔记'}
-              aria-pressed={hasNote || editing}
-              title={hasNote ? '编辑笔记' : '添加笔记'}
-            >
-              <MessageSquare size={17} strokeWidth={1.9} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
       </div>
 
       {editing ? (
@@ -419,8 +343,6 @@ export default function ChapterView({
   hasNextChapter,
   nextChapterTitle,
   onNextChapter,
-  onTranslate,
-  onToggleHighlight,
   onSaveNote,
   onDeleteNote,
   onRetranslate,
@@ -567,8 +489,6 @@ export default function ChapterView({
             note={notes.get(block.id)}
             selections={selectionsByBlock.get(block.id)}
             ttsReading={ttsBlockId === block.id}
-            onTranslate={onTranslate}
-            onToggleHighlight={onToggleHighlight}
             onSaveNote={onSaveNote}
             onDeleteNote={onDeleteNote}
             onRetranslate={onRetranslate}

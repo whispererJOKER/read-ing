@@ -370,7 +370,7 @@ try {
           };
         }),
     );
-    check('IndexedDB 版本为 3 且含 pdfFiles / selectionAnnotations store', db.version === 3 && db.stores.includes('pdfFiles') && db.stores.includes('selectionAnnotations'), { version: db.version, stores: db.stores });
+    check('IndexedDB 版本为 5 且含 pdfFiles / selectionAnnotations store', db.version === 5 && db.stores.includes('pdfFiles') && db.stores.includes('selectionAnnotations'), { version: db.version, stores: db.stores });
     check('仅保存 1 份原始 PDF 字节（未整册渲染入库）', db.pdfCount === 1 && db.pdfByteLength === pdfBytes.length && db.pdfSize === pdfBytes.length, {
       bytes: db.pdfByteLength,
       expected: pdfBytes.length,

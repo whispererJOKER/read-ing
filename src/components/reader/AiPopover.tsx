@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
   AlertTriangle,
@@ -12,7 +12,14 @@ import {
 } from 'lucide-react';
 import type { AIConfig } from '../../types';
 import type { ChapterJobState } from './useTranslationEngine';
+import {
+  FORWARD_PRETRANSLATION_DEFAULT_CHARS,
+  FORWARD_PRETRANSLATION_MAX_CHARS,
+  FORWARD_PRETRANSLATION_MIN_CHARS,
+} from '../../lib/translationBatch';
+import type { ForwardJobState } from '../../hooks/useForwardTranslation';
 import { useDialog } from './useDialog';
+import '../../styles/forward.css';
 
 export interface AiPopoverProps {
   open: boolean;
@@ -32,6 +39,12 @@ export interface AiPopoverProps {
   onClearChapter: () => void;
   onOpenSettings: () => void;
   onConnectAI: () => void;
+  forwardJob: ForwardJobState;
+  onForwardStart: (windowChars: number) => void;
+  onForwardPause: () => void;
+  onForwardResume: () => void;
+  onForwardCancel: () => void;
+  onForwardRetry: () => void;
 }
 
 /**
@@ -56,9 +69,26 @@ export default function AiPopover({
   onClearChapter,
   onOpenSettings,
   onConnectAI,
+  forwardJob,
+  onForwardStart,
+  onForwardPause,
+  onForwardResume,
+  onForwardCancel,
+  onForwardRetry,
 }: AiPopoverProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useDialog(open, panelRef, onClose, { trapFocus: false, initialFocusPanel: true });
+  const [forwardChars, setForwardChars] = useState(String(FORWARD_PRETRANSLATION_DEFAULT_CHARS));
+  const [forwardConfirmed, setForwardConfirmed] = useState(false);
+  const parsedForwardChars = Math.min(
+    FORWARD_PRETRANSLATION_MAX_CHARS,
+    Math.max(FORWARD_PRETRANSLATION_MIN_CHARS, Math.floor(Number(forwardChars) || FORWARD_PRETRANSLATION_DEFAULT_CHARS)),
+  );
+  const forwardActive = forwardJob.active || forwardJob.status === 'running';
+  const forwardPaused = forwardJob.status === 'paused' || forwardJob.paused;
+  const forwardDone = forwardJob.status === 'done' || forwardJob.status === 'error';
+  const forwardPct =
+    forwardJob.total > 0 ? Math.min(100, Math.round((forwardJob.done / forwardJob.total) * 100)) : 0;
 
   if (!open) return null;
 
@@ -275,6 +305,114 @@ export default function AiPopover({
                   </span>
                 </div>
               ) : null}
+
+              <div className="reader-ai-forward" data-ai-forward>
+                <div className="reader-ai-forward-title">
+                  <span>
+                    <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
+                    前向预翻译（按字符）
+                  </span>
+                  <em>
+                    默认 {FORWARD_PRETRANSLATION_DEFAULT_CHARS} · 最多 {FORWARD_PRETRANSLATION_MAX_CHARS} 字符
+                  </em>
+                </div>
+                <p className="reader-ai-forward-desc">
+                  从当前位置向后按顺序预翻译尚未缓存的段落：当前与紧接着的原文优先，按模型上下文分批并写入本章译文缓存。仅在点击下方按钮后才会调用你自行配置的 API，可能产生费用（按你的服务商计费）；不会自动启动或静默计费。
+                </p>
+                <div className="reader-ai-forward-row">
+                  <label className="reader-ai-forward-chars">
+                    <span>向后字符数</span>
+                    <input
+                      type="number"
+                      className="input"
+                      min={FORWARD_PRETRANSLATION_MIN_CHARS}
+                      max={FORWARD_PRETRANSLATION_MAX_CHARS}
+                      step={100}
+                      value={forwardChars}
+                      onChange={(event) => setForwardChars(event.target.value)}
+                      disabled={forwardActive || forwardPaused}
+                      data-ai-forward-chars
+                      aria-label="前向预翻译字符数"
+                    />
+                  </label>
+                  {forwardActive ? (
+                    <>
+                      <button type="button" className="reader-btn reader-ai-action-btn" onClick={onForwardPause} data-ai-action="forward-pause">
+                        暂停预翻译
+                      </button>
+                      <button type="button" className="reader-btn reader-ai-action-btn is-danger" onClick={onForwardCancel} data-ai-action="forward-cancel">
+                        取消预翻译
+                      </button>
+                    </>
+                  ) : forwardPaused ? (
+                    <>
+                      <button type="button" className="reader-btn reader-ai-action-btn" onClick={onForwardResume} data-ai-action="forward-resume">
+                        继续预翻译
+                      </button>
+                      <button type="button" className="reader-btn reader-ai-action-btn is-danger" onClick={onForwardCancel} data-ai-action="forward-cancel">
+                        取消预翻译
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="reader-btn reader-ai-action-btn reader-ai-forward-start"
+                      onClick={() => onForwardStart(parsedForwardChars)}
+                      disabled={!forwardConfirmed}
+                      data-ai-action="forward-start"
+                    >
+                      预翻译后续 {parsedForwardChars} 字符
+                    </button>
+                  )}
+                </div>
+                <label className="reader-ai-forward-confirm">
+                  <input
+                    type="checkbox"
+                    checked={forwardConfirmed}
+                    onChange={(event) => setForwardConfirmed(event.target.checked)}
+                    disabled={forwardActive || forwardPaused}
+                    data-ai-forward-confirm
+                  />
+                  <span>我了解这会消耗我自己配置的 API 额度（可能产生费用），并由我手动启动</span>
+                </label>
+                {forwardJob.status !== 'idle' ? (
+                  <div className="reader-ai-forward-progress" role="status" aria-live="polite" data-ai-forward-progress>
+                    <div className="reader-ai-progress-row">
+                      <span>
+                        {forwardActive
+                          ? '正在预翻译…'
+                          : forwardPaused
+                            ? '预翻译已暂停'
+                            : forwardJob.status === 'done'
+                              ? forwardJob.failed > 0
+                                ? '预翻译完成（有失败项）'
+                                : '预翻译完成'
+                              : '预翻译出错'}
+                      </span>
+                      <strong data-ai-forward-count>
+                        {forwardJob.done} / {forwardJob.total} 段 · {forwardJob.charsDone} / {forwardJob.charsTotal} 字符
+                      </strong>
+                    </div>
+                    <div
+                      className="reader-ai-progress-track"
+                      role="progressbar"
+                      aria-label="前向预翻译进度"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.max(1, forwardJob.total)}
+                      aria-valuenow={forwardJob.done}
+                    >
+                      <span style={{ width: `${forwardPct}%` }} />
+                    </div>
+                    {forwardJob.error ? <p className="reader-ai-progress-hint">{forwardJob.error}</p> : null}
+                    {forwardPaused ? <p className="reader-ai-progress-hint">已暂停；in-flight 请求已取消，继续时重试当前批次。</p> : null}
+                    {forwardDone && forwardJob.failed > 0 ? (
+                      <button type="button" className="reader-btn reader-ai-action-btn" onClick={onForwardRetry} data-ai-action="forward-retry">
+                        重试失败项（{forwardJob.failed} 段）
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </>
           ) : null}
 

@@ -3,11 +3,13 @@ import type {
   Annotation,
   AppSettings,
   Book,
+  BookFileRecord,
   PdfFileRecord,
   ReadingProgress,
   ReadingSession,
   SelectionAnnotation,
   TranslationEntry,
+  VocabularyEntry,
 } from '../types';
 import { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 import { normalizeSelectionAnnotation } from './selection';
@@ -21,7 +23,7 @@ export { DEFAULT_SETTINGS, mergeSettings } from './defaults';
  */
 
 export const DB_NAME = 'readest-db';
-export const DB_VERSION = 3;
+export const DB_VERSION = 5;
 export const SETTINGS_KEY = 'app';
 
 type SettingsRecord = AppSettings & { key: string };
@@ -42,9 +44,15 @@ interface ReadestDBSchema extends DBSchema {
   };
   settings: { key: string; value: SettingsRecord };
   pdfFiles: { key: string; value: PdfFileRecord };
+  bookFiles: { key: string; value: BookFileRecord };
   selectionAnnotations: {
     key: string;
     value: SelectionAnnotation;
+    indexes: { byBook: string };
+  };
+  vocabulary: {
+    key: string;
+    value: VocabularyEntry;
     indexes: { byBook: string };
   };
 }
@@ -81,8 +89,15 @@ export function getDB(): Promise<ReadestDB> {
         if (!db.objectStoreNames.contains('pdfFiles')) {
           db.createObjectStore('pdfFiles', { keyPath: 'bookId' });
         }
+        if (!db.objectStoreNames.contains('bookFiles')) {
+          db.createObjectStore('bookFiles', { keyPath: 'bookId' });
+        }
         if (!db.objectStoreNames.contains('selectionAnnotations')) {
           const store = db.createObjectStore('selectionAnnotations', { keyPath: 'id' });
+          store.createIndex('byBook', 'bookId');
+        }
+        if (!db.objectStoreNames.contains('vocabulary')) {
+          const store = db.createObjectStore('vocabulary', { keyPath: 'id' });
           store.createIndex('byBook', 'bookId');
         }
       },
@@ -143,21 +158,25 @@ export async function putBook(book: Book): Promise<void> {
 export async function deleteBook(bookId: string): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(
-    ['books', 'progress', 'annotations', 'selectionAnnotations', 'translations', 'pdfFiles'],
+    ['books', 'progress', 'annotations', 'selectionAnnotations', 'translations', 'pdfFiles', 'bookFiles', 'vocabulary'],
     'readwrite',
   );
   const annotationStore = tx.objectStore('annotations');
   const selectionStore = tx.objectStore('selectionAnnotations');
   const translationStore = tx.objectStore('translations');
+  const vocabularyStore = tx.objectStore('vocabulary');
 
   await tx.objectStore('books').delete(bookId);
   await tx.objectStore('progress').delete(bookId);
   await tx.objectStore('pdfFiles').delete(bookId);
+  await tx.objectStore('bookFiles').delete(bookId);
 
   const annotationKeys = await annotationStore.index('byBook').getAllKeys(bookId);
   await Promise.all(annotationKeys.map((key) => annotationStore.delete(key)));
   const selectionKeys = await selectionStore.index('byBook').getAllKeys(bookId);
   await Promise.all(selectionKeys.map((key) => selectionStore.delete(key)));
+  const vocabularyKeys = await vocabularyStore.index('byBook').getAllKeys(bookId);
+  await Promise.all(vocabularyKeys.map((key) => vocabularyStore.delete(key)));
 
   const allTranslations = await translationStore.getAll();
   const translationKeys = allTranslations.filter((t) => t.bookId === bookId).map((t) => t.key);
@@ -314,6 +333,11 @@ export async function putTranslation(entry: TranslationEntry): Promise<void> {
   await db.put('translations', entry);
 }
 
+export async function getAllTranslations(): Promise<TranslationEntry[]> {
+  const db = await getDB();
+  return db.getAll('translations');
+}
+
 /** 清除某本书某一章某一种目标语言的全部译文缓存 */
 export async function deleteTranslations(
   bookId: string,
@@ -348,7 +372,351 @@ export async function getPdfFile(bookId: string): Promise<PdfFileRecord | undefi
   return db.get('pdfFiles', bookId);
 }
 
+export async function getAllPdfFiles(): Promise<PdfFileRecord[]> {
+  const db = await getDB();
+  return db.getAll('pdfFiles');
+}
+
 export async function deletePdfFile(bookId: string): Promise<void> {
   const db = await getDB();
   await db.delete('pdfFiles', bookId);
+}
+
+// ---------------------------------------------------------------------------
+// bookFiles（非 PDF 原始字节）
+// ---------------------------------------------------------------------------
+
+export async function getAllBookFiles(): Promise<BookFileRecord[]> {
+  const db = await getDB();
+  return db.getAll('bookFiles');
+}
+
+export async function getBookFile(bookId: string): Promise<BookFileRecord | undefined> {
+  const db = await getDB();
+  return db.get('bookFiles', bookId);
+}
+
+export async function putBookFile(record: BookFileRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('bookFiles', record);
+}
+
+export async function deleteBookFile(bookId: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('bookFiles', bookId);
+}
+
+// ---------------------------------------------------------------------------
+// vocabulary（持久生词本）
+// ---------------------------------------------------------------------------
+
+export async function getAllVocabulary(): Promise<VocabularyEntry[]> {
+  const db = await getDB();
+  return db.getAll('vocabulary');
+}
+
+export async function putVocabulary(entry: VocabularyEntry): Promise<void> {
+  const db = await getDB();
+  await db.put('vocabulary', entry);
+}
+
+export async function deleteVocabulary(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('vocabulary', id);
+}
+
+export async function deleteVocabularyByBook(bookId: string): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('vocabulary', 'readwrite');
+  const store = tx.objectStore('vocabulary');
+  const keys = await store.index('byBook').getAllKeys(bookId);
+  await Promise.all(keys.map((key) => store.delete(key)));
+  await tx.done;
+}
+
+/** 原子写入新书与原始字节（非 PDF 写 bookFiles，PDF 写 pdfFiles） */
+export async function putBookWithSource(
+  book: Book,
+  source:
+    | { kind: 'book'; record: BookFileRecord }
+    | { kind: 'pdf'; record: PdfFileRecord },
+): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction(['books', 'bookFiles', 'pdfFiles'], 'readwrite');
+  tx.done.catch(() => undefined);
+  try {
+    await tx.objectStore('books').put(book);
+    if (source.kind === 'book') await tx.objectStore('bookFiles').put(source.record);
+    else await tx.objectStore('pdfFiles').put(source.record);
+    await tx.done;
+  } catch (err) {
+    try {
+      tx.abort();
+    } catch {
+      // already aborted
+    }
+    throw err;
+  }
+}
+
+export interface BackupCommitData {
+  books: Book[];
+  bookFiles: BookFileRecord[];
+  pdfFiles: PdfFileRecord[];
+  progress: ReadingProgress[];
+  sessions: ReadingSession[];
+  annotations: Annotation[];
+  selectionAnnotations: SelectionAnnotation[];
+  translations: TranslationEntry[];
+  vocabulary: VocabularyEntry[];
+  settings?: AppSettings;
+  replace: boolean;
+  /** 旧版 JSON 合并时允许标注/进度挂到现有书籍 */
+  allowExistingBookRefs?: boolean;
+}
+
+export interface BackupCommitSummary {
+  booksAdded: number;
+  booksSkipped: number;
+  bookFilesAdded: number;
+  pdfFilesAdded: number;
+  progressAdded: number;
+  progressSkipped: number;
+  sessionsAdded: number;
+  sessionsSkipped: number;
+  annotationsAdded: number;
+  annotationsSkipped: number;
+  selectionAnnotationsAdded: number;
+  selectionAnnotationsSkipped: number;
+  translationsAdded: number;
+  translationsSkipped: number;
+  vocabularyAdded: number;
+  vocabularySkipped: number;
+  settingsRestored: boolean;
+}
+
+const BACKUP_STORES = [
+  'books',
+  'bookFiles',
+  'pdfFiles',
+  'progress',
+  'sessions',
+  'annotations',
+  'selectionAnnotations',
+  'translations',
+  'vocabulary',
+  'settings',
+] as const;
+
+function keySet(keys: unknown[]): Set<string> {
+  const out = new Set<string>();
+  for (const key of keys) out.add(String(key));
+  return out;
+}
+
+/** 将已验证的备份计划在单个 IndexedDB 事务中提交；合并模式只插入不存在的记录，绝不覆盖现有数据 */
+export async function commitBackupPlan(plan: BackupCommitData): Promise<BackupCommitSummary> {
+  const db = await getDB();
+  const tx = db.transaction(BACKUP_STORES, 'readwrite');
+  tx.done.catch(() => undefined);
+  const summary: BackupCommitSummary = {
+    booksAdded: 0,
+    booksSkipped: 0,
+    bookFilesAdded: 0,
+    pdfFilesAdded: 0,
+    progressAdded: 0,
+    progressSkipped: 0,
+    sessionsAdded: 0,
+    sessionsSkipped: 0,
+    annotationsAdded: 0,
+    annotationsSkipped: 0,
+    selectionAnnotationsAdded: 0,
+    selectionAnnotationsSkipped: 0,
+    translationsAdded: 0,
+    translationsSkipped: 0,
+    vocabularyAdded: 0,
+    vocabularySkipped: 0,
+    settingsRestored: false,
+  };
+  try {
+    const stores = {
+      books: tx.objectStore('books'),
+      bookFiles: tx.objectStore('bookFiles'),
+      pdfFiles: tx.objectStore('pdfFiles'),
+      progress: tx.objectStore('progress'),
+      sessions: tx.objectStore('sessions'),
+      annotations: tx.objectStore('annotations'),
+      selectionAnnotations: tx.objectStore('selectionAnnotations'),
+      translations: tx.objectStore('translations'),
+      vocabulary: tx.objectStore('vocabulary'),
+      settings: tx.objectStore('settings'),
+    };
+
+    if (plan.replace) {
+      for (const name of BACKUP_STORES) {
+        if (name === 'settings' && !plan.settings) continue;
+        await stores[name].clear();
+      }
+      for (const book of plan.books) {
+        await stores.books.put(book);
+        summary.booksAdded += 1;
+      }
+      for (const record of plan.bookFiles) {
+        await stores.bookFiles.put(record);
+        summary.bookFilesAdded += 1;
+      }
+      for (const record of plan.pdfFiles) {
+        await stores.pdfFiles.put(record);
+        summary.pdfFilesAdded += 1;
+      }
+      for (const record of plan.progress) {
+        await stores.progress.put(record);
+        summary.progressAdded += 1;
+      }
+      for (const record of plan.sessions) {
+        await stores.sessions.put(record);
+        summary.sessionsAdded += 1;
+      }
+      for (const record of plan.annotations) {
+        await stores.annotations.put(record);
+        summary.annotationsAdded += 1;
+      }
+      for (const record of plan.selectionAnnotations) {
+        await stores.selectionAnnotations.put(record);
+        summary.selectionAnnotationsAdded += 1;
+      }
+      for (const record of plan.translations) {
+        await stores.translations.put(record);
+        summary.translationsAdded += 1;
+      }
+      for (const record of plan.vocabulary) {
+        await stores.vocabulary.put(record);
+        summary.vocabularyAdded += 1;
+      }
+      if (plan.settings) {
+        await stores.settings.put({ ...plan.settings, key: SETTINGS_KEY });
+        summary.settingsRestored = true;
+      }
+      await tx.done;
+      return summary;
+    }
+
+    const existingBookIds = keySet(await stores.books.getAllKeys());
+    const existingBookKeys = new Set(existingBookIds);
+    const existingBookFileIds = keySet(await stores.bookFiles.getAllKeys());
+    const existingPdfIds = keySet(await stores.pdfFiles.getAllKeys());
+    const existingProgressIds = keySet(await stores.progress.getAllKeys());
+    const existingSessionIds = keySet(await stores.sessions.getAllKeys());
+    const existingAnnotationIds = keySet(await stores.annotations.getAllKeys());
+    const existingSelectionIds = keySet(await stores.selectionAnnotations.getAllKeys());
+    const existingTranslationIds = keySet(await stores.translations.getAllKeys());
+    const existingVocabularyIds = keySet(await stores.vocabulary.getAllKeys());
+    const existingSettings = await stores.settings.get(SETTINGS_KEY);
+
+    const addedBookIds = new Set<string>();
+    const skippedBookIds = new Set<string>();
+    for (const book of plan.books) {
+      if (existingBookKeys.has(book.id)) {
+        skippedBookIds.add(book.id);
+        summary.booksSkipped += 1;
+      } else {
+        await stores.books.put(book);
+        addedBookIds.add(book.id);
+        existingBookKeys.add(book.id);
+        summary.booksAdded += 1;
+      }
+    }
+
+    for (const record of plan.bookFiles) {
+      if (!addedBookIds.has(record.bookId)) continue;
+      if (existingBookFileIds.has(record.bookId)) continue;
+      await stores.bookFiles.put(record);
+      existingBookFileIds.add(record.bookId);
+      summary.bookFilesAdded += 1;
+    }
+    for (const record of plan.pdfFiles) {
+      if (!addedBookIds.has(record.bookId)) continue;
+      if (existingPdfIds.has(record.bookId)) continue;
+      await stores.pdfFiles.put(record);
+      existingPdfIds.add(record.bookId);
+      summary.pdfFilesAdded += 1;
+    }
+
+    const refAllowed = (bookId: string): boolean => {
+      if (addedBookIds.has(bookId)) return true;
+      if (plan.allowExistingBookRefs && existingBookIds.has(bookId) && !skippedBookIds.has(bookId)) return true;
+      return false;
+    };
+
+    for (const record of plan.progress) {
+      if (!refAllowed(record.bookId) || existingProgressIds.has(record.bookId)) {
+        summary.progressSkipped += 1;
+        continue;
+      }
+      await stores.progress.put(record);
+      existingProgressIds.add(record.bookId);
+      summary.progressAdded += 1;
+    }
+    for (const record of plan.sessions) {
+      if (existingSessionIds.has(record.id) || skippedBookIds.has(record.bookId)) {
+        summary.sessionsSkipped += 1;
+        continue;
+      }
+      await stores.sessions.put(record);
+      existingSessionIds.add(record.id);
+      summary.sessionsAdded += 1;
+    }
+    for (const record of plan.annotations) {
+      if (!refAllowed(record.bookId) || existingAnnotationIds.has(record.id)) {
+        summary.annotationsSkipped += 1;
+        continue;
+      }
+      await stores.annotations.put(record);
+      existingAnnotationIds.add(record.id);
+      summary.annotationsAdded += 1;
+    }
+    for (const record of plan.selectionAnnotations) {
+      if (!refAllowed(record.bookId) || existingSelectionIds.has(record.id)) {
+        summary.selectionAnnotationsSkipped += 1;
+        continue;
+      }
+      await stores.selectionAnnotations.put(record);
+      existingSelectionIds.add(record.id);
+      summary.selectionAnnotationsAdded += 1;
+    }
+    for (const record of plan.translations) {
+      if (!refAllowed(record.bookId) || existingTranslationIds.has(record.key)) {
+        summary.translationsSkipped += 1;
+        continue;
+      }
+      await stores.translations.put(record);
+      existingTranslationIds.add(record.key);
+      summary.translationsAdded += 1;
+    }
+    for (const record of plan.vocabulary) {
+      const refOk = record.bookId ? refAllowed(record.bookId) : true;
+      if (!refOk || existingVocabularyIds.has(record.id)) {
+        summary.vocabularySkipped += 1;
+        continue;
+      }
+      await stores.vocabulary.put(record);
+      existingVocabularyIds.add(record.id);
+      summary.vocabularyAdded += 1;
+    }
+
+    if (plan.settings && existingBookIds.size === 0 && !existingSettings) {
+      await stores.settings.put({ ...plan.settings, key: SETTINGS_KEY });
+      summary.settingsRestored = true;
+    }
+
+    await tx.done;
+    return summary;
+  } catch (err) {
+    try {
+      tx.abort();
+    } catch {
+      // already aborted / finished
+    }
+    throw err;
+  }
 }

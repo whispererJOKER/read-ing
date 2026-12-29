@@ -3,6 +3,7 @@ import Layout from './components/Layout';
 import { AppProvider } from './store/AppContext';
 import ToastProvider from './components/ToastProvider';
 import LibraryPage from './pages/LibraryPage';
+import NotebookPage from './pages/NotebookPage';
 import ReaderPage from './pages/ReaderPage';
 import StatsPage from './pages/StatsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="/read/:bookId" element={<ReaderPage />} />
             <Route element={<Layout />}>
               <Route path="/" element={<LibraryPage />} />
+              <Route path="/notebook" element={<NotebookPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFoundPage />} />

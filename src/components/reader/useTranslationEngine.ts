@@ -77,6 +77,8 @@ export interface TranslationEngineApi {
   stopAll(): void;
   clearChapter(): Promise<void>;
   dismissJobSummary(): void;
+  /** 外部（前向预翻译）写入当前章/目标语言的缓存后同步到 UI */
+  injectTranslations(chapterIndex: number, targetLanguage: string, map: Record<number, string>): void;
 }
 
 interface JobInternal {
@@ -656,6 +658,35 @@ export function useTranslationEngine(options: UseTranslationEngineOptions): Tran
     setChapterJob((prev) => (prev.active ? prev : IDLE_CHAPTER_JOB));
   }, []);
 
+  const injectTranslations = useCallback(
+    (targetChapter: number, targetLanguage: string, map: Record<number, string>) => {
+      if (chapterIndexRef.current !== targetChapter) return;
+      if (aiRef.current.targetLanguage !== targetLanguage) return;
+      const next = { ...translationsRef.current };
+      let changed = false;
+      for (const [key, value] of Object.entries(map)) {
+        const id = Number(key);
+        if (!Number.isFinite(id) || typeof value !== 'string' || !value.trim()) continue;
+        if (loadingRef.current[id]) continue;
+        if (next[id] !== value) {
+          next[id] = value;
+          changed = true;
+        }
+      }
+      if (changed) commitTranslations(next);
+      const errorKeys = Object.keys(errorsRef.current).filter((key) => {
+        const id = Number(key);
+        return Number.isFinite(id) && map[id] !== undefined;
+      });
+      if (errorKeys.length > 0) {
+        const nextErrors = { ...errorsRef.current };
+        for (const key of errorKeys) delete nextErrors[Number(key)];
+        commitErrors(nextErrors);
+      }
+    },
+    [commitErrors, commitTranslations],
+  );
+
   // -------------------------------------------------------------------------
   // 切章 / 切换目标语言 / 卸载：中止旧请求并加载对应语言缓存
   // -------------------------------------------------------------------------
@@ -733,5 +764,6 @@ export function useTranslationEngine(options: UseTranslationEngineOptions): Tran
     stopAll,
     clearChapter,
     dismissJobSummary,
+    injectTranslations,
   };
 }

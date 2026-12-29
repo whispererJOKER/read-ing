@@ -1,7 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { MessageSquare, Trash2 } from 'lucide-react';
-import type { SelectionAnnotation, SelectionHighlightColor } from '../../types';
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  Copy,
+  Highlighter,
+  Languages,
+  Loader2,
+  MessageSquare,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type { AIConfig, SelectionAnnotation, SelectionHighlightColor } from '../../types';
+import { TARGET_LANGUAGES, isAIConfigured, isAbortError, translateText } from '../../lib/ai';
 import { SELECTION_COLOR_OPTIONS, type SelectionDraft } from '../../lib/selection';
 import type { SelectionUiState } from './useReaderSelection';
 
@@ -12,9 +24,25 @@ export interface SelectionPopoverProps {
   onUpdate(id: string, patch: { color?: SelectionHighlightColor; note?: string | null }): Promise<void> | void;
   onDelete(id: string): Promise<void> | void;
   onClose(): void;
+  onCopyText?(text: string): Promise<boolean | void> | void;
+  onAddVocabulary?(payload: {
+    word: string;
+    quote: string;
+    contextBefore: string;
+    contextAfter: string;
+    blockId: number | null;
+  }): Promise<void> | void;
+  legacyTarget?: { blockId: number; highlighted: boolean; note?: string } | null;
+  onToggleLegacyHighlight?(blockId: number): Promise<void> | void;
+  onSaveLegacyNote?(blockId: number, note: string): Promise<void> | void;
+  onTranslateLegacyBlock?(blockId: number): void;
+  ai?: AIConfig | null;
+  bookTitle?: string;
+  chapterTitle?: string;
+  onOpenAiSettings?(): void;
 }
 
-/** 选区浮层：新建高亮/笔记，或编辑已有高亮的颜色、笔记与删除。 */
+/** 选区浮层：高亮/笔记、复制、收藏生词、多目标语言翻译，以及整段划线/笔记的统一入口。 */
 export default function SelectionPopover({
   state,
   annotation,
@@ -22,26 +50,70 @@ export default function SelectionPopover({
   onUpdate,
   onDelete,
   onClose,
+  onCopyText,
+  onAddVocabulary,
+  legacyTarget,
+  onToggleLegacyHighlight,
+  onSaveLegacyNote,
+  onTranslateLegacyBlock,
+  ai,
+  bookTitle,
+  chapterTitle,
+  onOpenAiSettings,
 }: SelectionPopoverProps) {
   const isEdit = state.mode === 'edit';
   const [color, setColor] = useState<SelectionHighlightColor>(annotation?.color ?? 'yellow');
   const [note, setNote] = useState<string>(annotation?.note ?? '');
   const [showNote, setShowNote] = useState<boolean>(isEdit || !!annotation?.note);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [vocabAdded, setVocabAdded] = useState(false);
+  const [showTranslate, setShowTranslate] = useState(false);
+  const [showLegacyNote, setShowLegacyNote] = useState(false);
+  const [legacyNote, setLegacyNote] = useState(legacyTarget?.note ?? '');
+  const defaultLang = (() => {
+    const lang = ai?.targetLanguage ?? '简体中文';
+    return (TARGET_LANGUAGES as readonly string[]).includes(lang) ? lang : '简体中文';
+  })();
+  const [languages, setLanguages] = useState<string[]>([defaultLang]);
+  const [translating, setTranslating] = useState(false);
+  const [translateResults, setTranslateResults] = useState<Record<string, string>>({});
+  const [translateErrors, setTranslateErrors] = useState<Record<string, string>>({});
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    },
+    [],
+  );
 
   const layout = useMemo(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const width = Math.max(240, Math.min(340, vw - 16));
+    const width = Math.max(260, Math.min(380, vw - 16));
     const center = (state.anchor.left + state.anchor.right) / 2;
     const left = Math.max(width / 2 + 8, Math.min(vw - width / 2 - 8, center));
-    const above = state.anchor.top > 230;
+    const above = state.anchor.top > 280;
     const top = above ? state.anchor.top - 10 : Math.max(12, Math.min(vh - 250, state.anchor.bottom + 10));
-    return { left, top, width, above };
+    const maxHeight = above
+      ? Math.max(180, Math.min(vh - 24, state.anchor.top - 16))
+      : Math.max(180, Math.min(vh - 24, vh - state.anchor.bottom - 16));
+    return { left, top, width, above, maxHeight };
   }, [state.anchor, state.seq]);
 
   const quote = state.mode === 'new' ? state.draft?.quote ?? '' : annotation?.quote ?? '';
   const quotePreview = quote.length > 84 ? `${quote.slice(0, 84)}…` : quote;
+  const draftBefore = state.mode === 'new' ? state.draft?.contextBefore ?? '' : annotation?.contextBefore ?? '';
+  const draftAfter = state.mode === 'new' ? state.draft?.contextAfter ?? '' : annotation?.contextAfter ?? '';
+  const targetBlockId =
+    state.mode === 'new'
+      ? state.draft?.ranges[0]?.blockId ?? null
+      : annotation?.ranges[0]?.blockId ?? legacyTarget?.blockId ?? null;
+  const activeLegacy =
+    legacyTarget && targetBlockId !== null && legacyTarget.blockId === targetBlockId ? legacyTarget : legacyTarget ?? null;
+  const aiReady = !!ai && isAIConfigured(ai);
 
   const run = async (task: () => Promise<void> | void) => {
     if (busy) return;
@@ -91,6 +163,103 @@ export default function SelectionPopover({
     });
   };
 
+  const copyQuote = () => {
+    if (!quote || !onCopyText) return;
+    void (async () => {
+      const ok = await onCopyText(quote);
+      if (ok !== false) {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1400);
+      }
+    })();
+  };
+
+  const addVocabulary = () => {
+    const word = quote.replace(/\s+/g, ' ').trim();
+    if (!word || !onAddVocabulary) return;
+    void (async () => {
+      try {
+        await onAddVocabulary({
+          word,
+          quote,
+          contextBefore: draftBefore,
+          contextAfter: draftAfter,
+          blockId: targetBlockId,
+        });
+        setVocabAdded(true);
+      } catch {
+        /* ReaderPage 已提示错误 */
+      }
+    })();
+  };
+
+  const toggleLanguage = (lang: string) => {
+    setLanguages((prev) => (prev.includes(lang) ? prev.filter((item) => item !== lang) : [...prev, lang]));
+  };
+
+  const runTranslate = () => {
+    const text = quote.trim();
+    if (!text || translating) return;
+    if (!aiReady || !ai) {
+      onOpenAiSettings?.();
+      return;
+    }
+    if (languages.length === 0) return;
+    const targets = TARGET_LANGUAGES.filter((lang) => languages.includes(lang));
+    const ordered = targets.length > 0 ? targets : languages;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setTranslating(true);
+    setTranslateErrors({});
+    setTranslateResults((prev) => {
+      const next = { ...prev };
+      for (const lang of ordered) delete next[lang];
+      return next;
+    });
+    void (async () => {
+      const settled = await Promise.all(
+        ordered.map(async (lang) => {
+          try {
+            const result = await translateText(ai, text, {
+              targetLanguage: lang,
+              customPrompt: ai.customPrompt,
+              bookTitle,
+              chapterTitle,
+              signal: controller.signal,
+            });
+            return { lang, text: result };
+          } catch (err) {
+            if (controller.signal.aborted || isAbortError(err)) return { lang, aborted: true };
+            return { lang, error: err instanceof Error && err.message ? err.message : '翻译失败，请稍后重试。' };
+          }
+        }),
+      );
+      if (controller.signal.aborted) return;
+      const results: Record<string, string> = {};
+      const errors: Record<string, string> = {};
+      for (const item of settled) {
+        if ('text' in item && item.text) results[item.lang] = item.text;
+        else if ('error' in item && item.error) errors[item.lang] = item.error;
+      }
+      setTranslateResults((prev) => ({ ...prev, ...results }));
+      setTranslateErrors(errors);
+      setTranslating(false);
+      if (controllerRef.current === controller) controllerRef.current = null;
+    })();
+  };
+
+  const saveLegacyNote = () => {
+    if (targetBlockId === null || !onSaveLegacyNote) return;
+    const text = legacyNote.trim();
+    if (!text) return;
+    void run(async () => {
+      await onSaveLegacyNote(targetBlockId, text);
+      setShowLegacyNote(false);
+      onClose();
+    });
+  };
+
   return (
     <div
       className={clsx('selection-popover', layout.above && 'is-above')}
@@ -102,6 +271,8 @@ export default function SelectionPopover({
         left: `${layout.left}px`,
         top: `${layout.top}px`,
         width: `${layout.width}px`,
+        maxHeight: `${layout.maxHeight}px`,
+        overflowY: 'auto',
         transform: layout.above ? 'translate(-50%, -100%)' : 'translateX(-50%)',
       }}
       onMouseDown={(event) => {
@@ -162,6 +333,89 @@ export default function SelectionPopover({
           </button>
         )}
       </div>
+
+      <div className="selection-quick-actions" role="group" aria-label="选区工具">
+        <button
+          type="button"
+          className="selection-popover-action is-compact"
+          data-selection-copy
+          onClick={copyQuote}
+          disabled={!quote}
+          title="显式复制选区文本"
+        >
+          {copied ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.9} aria-hidden="true" />}
+          {copied ? '已复制' : '复制'}
+        </button>
+        <button
+          type="button"
+          className={clsx('selection-popover-action is-compact', vocabAdded && 'is-active')}
+          data-selection-vocab
+          onClick={addVocabulary}
+          disabled={vocabAdded || !quote || !onAddVocabulary}
+          title="加入生词本（离线保存，无需联网）"
+        >
+          {vocabAdded ? <Check size={14} strokeWidth={2} aria-hidden="true" /> : <BookOpen size={14} strokeWidth={1.9} aria-hidden="true" />}
+          {vocabAdded ? '已收藏' : '收藏生词'}
+        </button>
+        <button
+          type="button"
+          className={clsx('selection-popover-action is-compact', showTranslate && 'is-active')}
+          data-selection-translate-toggle
+          aria-expanded={showTranslate}
+          onClick={() => setShowTranslate((prev) => !prev)}
+        >
+          <Languages size={14} strokeWidth={1.9} aria-hidden="true" />
+          翻译选区
+        </button>
+      </div>
+
+      {targetBlockId !== null && onToggleLegacyHighlight ? (
+        <div className="selection-legacy-actions" role="group" aria-label="整段操作">
+          <span className="selection-legacy-label">整段</span>
+          <button
+            type="button"
+            className={clsx('selection-popover-action is-compact', activeLegacy?.highlighted && 'is-active')}
+            data-legacy-highlight
+            disabled={busy}
+            onClick={() => void run(async () => { await onToggleLegacyHighlight(targetBlockId); })}
+            title="为该段添加或取消整段划线（旧版整段标注，仍保存在 annotations）"
+          >
+            <Highlighter size={14} strokeWidth={1.9} aria-hidden="true" />
+            {activeLegacy?.highlighted ? '取消划线' : '整段划线'}
+          </button>
+          <button
+            type="button"
+            className={clsx('selection-popover-action is-compact', showLegacyNote && 'is-active')}
+            data-legacy-note-toggle
+            aria-expanded={showLegacyNote}
+            disabled={!onSaveLegacyNote}
+            onClick={() => {
+              setLegacyNote(activeLegacy?.note ?? '');
+              setShowLegacyNote((prev) => !prev);
+            }}
+            title="为该段添加或编辑整段笔记（旧版整段笔记，仍保存在 annotations）"
+          >
+            <MessageSquare size={14} strokeWidth={1.9} aria-hidden="true" />
+            {activeLegacy?.note ? '编辑整段笔记' : '整段笔记'}
+          </button>
+          {onTranslateLegacyBlock ? (
+            <button
+              type="button"
+              className="selection-popover-action is-compact"
+              data-legacy-translate
+              onClick={() => {
+                onClose();
+                onTranslateLegacyBlock(targetBlockId);
+              }}
+              title="翻译整段原文（AI 面板与译文卡片保留）"
+            >
+              <Sparkles size={14} strokeWidth={1.9} aria-hidden="true" />
+              翻译本段
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {showNote ? (
         <div className="selection-note-editor">
           <textarea
@@ -200,7 +454,114 @@ export default function SelectionPopover({
           </div>
         </div>
       ) : !isEdit ? (
-        <p className="selection-popover-hint">点色块直接高亮，或添加笔记</p>
+        <p className="selection-popover-hint">点色块直接高亮，或添加笔记、收藏生词、翻译选区</p>
+      ) : null}
+
+      {showLegacyNote ? (
+        <div className="selection-note-editor" data-legacy-note-editor>
+          <textarea
+            className="selection-note-input"
+            data-legacy-note-input
+            value={legacyNote}
+            onChange={(event) => setLegacyNote(event.target.value)}
+            placeholder="为整段写下想法…"
+            rows={3}
+            spellCheck={false}
+            aria-label="整段笔记"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                setShowLegacyNote(false);
+              }
+            }}
+          />
+          <div className="selection-note-foot">
+            <span className="selection-note-hint">保存为旧版整段笔记（annotations）</span>
+            <button
+              type="button"
+              className="selection-note-save"
+              data-legacy-note-save
+              disabled={busy || !legacyNote.trim()}
+              onClick={saveLegacyNote}
+            >
+              {busy ? '保存中…' : '保存整段笔记'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showTranslate ? (
+        <div className="selection-translate-panel" data-selection-translate-panel>
+          {!aiReady ? (
+            <div className="selection-translate-setup">
+              <span>翻译选区需要先配置你自己的 AI 接口（仅发送选区文本）。</span>
+              <button type="button" className="selection-popover-action is-compact" onClick={() => onOpenAiSettings?.()} data-selection-ai-setup>
+                配置 AI 翻译
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="selection-translate-head">
+                <span>目标语言（可多选）</span>
+                <button
+                  type="button"
+                  className="selection-translate-run"
+                  data-selection-translate-run
+                  disabled={translating || languages.length === 0}
+                  onClick={runTranslate}
+                >
+                  {translating ? <Loader2 size={13} className="reader-spin" aria-hidden="true" /> : <Languages size={13} strokeWidth={1.9} aria-hidden="true" />}
+                  {translating ? '翻译中…' : `翻译 ${languages.length} 种语言`}
+                </button>
+              </div>
+              <div className="selection-lang-chips" role="group" aria-label="目标语言">
+                {TARGET_LANGUAGES.map((lang) => {
+                  const active = languages.includes(lang);
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      className={clsx('selection-lang-chip', active && 'is-active')}
+                      aria-pressed={active}
+                      data-selection-lang={lang}
+                      onClick={() => toggleLanguage(lang)}
+                    >
+                      {lang}
+                    </button>
+                  );
+                })}
+              </div>
+              {translating ? <p className="selection-translate-hint">正在调用你配置的接口，可关闭浮层取消。</p> : null}
+              {Object.keys(translateErrors).length > 0 ? (
+                <div className="selection-translate-error" role="alert">
+                  <AlertCircle size={13} strokeWidth={1.9} aria-hidden="true" />
+                  <span>{Object.values(translateErrors)[0]}</span>
+                </div>
+              ) : null}
+              {Object.entries(translateResults).map(([lang, text]) => (
+                <div key={lang} className="selection-translate-result" data-selection-translation={lang}>
+                  <div className="selection-translate-result-head">
+                    <strong>{lang}</strong>
+                    {onCopyText ? (
+                      <button
+                        type="button"
+                        className="selection-popover-action is-compact"
+                        onClick={() => void onCopyText(text)}
+                        title="复制此译文"
+                        data-selection-translation-copy={lang}
+                      >
+                        <Copy size={12} strokeWidth={1.9} aria-hidden="true" />
+                        复制
+                      </button>
+                    ) : null}
+                  </div>
+                  <p>{text}</p>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
       ) : null}
     </div>
   );

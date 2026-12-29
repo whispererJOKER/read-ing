@@ -1,0 +1,78 @@
+/**
+ * 项目原创的离线多语言基础词表（非完整词典，仅用于生词候选与基础释义）。
+ * 英语词条与 CEFR 分级继续复用 wordLens.ts（WordMaster / CEFR-J / Octanove，见 THIRD_PARTY_NOTICES.md）。
+ */
+export interface StarterLexiconEntry {
+  word: string;
+  language: string;
+  pos?: string;
+  definition: string;
+  example?: string;
+}
+
+export const STARTER_LEXICON: StarterLexiconEntry[] = [
+  { word: 'book', language: 'en', pos: 'n.', definition: '书；书籍', example: 'She opened the book.' },
+  { word: 'read', language: 'en', pos: 'v.', definition: '阅读；读懂', example: 'I read every evening.' },
+  { word: 'night', language: 'en', pos: 'n.', definition: '夜晚', example: 'The night was quiet.' },
+  { word: 'light', language: 'en', pos: 'n.', definition: '光；灯光', example: 'A warm light filled the room.' },
+  { word: 'quiet', language: 'en', pos: 'adj.', definition: '安静的', example: 'The library was quiet.' },
+  { word: 'story', language: 'en', pos: 'n.', definition: '故事', example: 'He told a story.' },
+  { word: 'memory', language: 'en', pos: 'n.', definition: '记忆；回忆', example: 'The song brought back a memory.' },
+  { word: 'page', language: 'en', pos: 'n.', definition: '页；页面', example: 'Turn to the next page.' },
+  { word: '书', language: 'zh', pos: '名', definition: '装订成册的著作；书籍', example: '桌上放着一本书。' },
+  { word: '阅读', language: 'zh', pos: '动', definition: '看书报并领会其内容', example: '她喜欢在夜里阅读。' },
+  { word: '猫', language: 'zh', pos: '名', definition: '家猫，常见小型猫科动物', example: '猫睡在窗台上。' },
+  { word: '谢谢', language: 'zh', pos: '动', definition: '表示感谢', example: '谢谢你的帮助。' },
+  { word: '夜晚', language: 'zh', pos: '名', definition: '天黑以后的时间', example: '夜晚的街道很安静。' },
+  { word: '光', language: 'zh', pos: '名', definition: '光线；光亮', example: '清晨的光落在书页上。' },
+  { word: '时间', language: 'zh', pos: '名', definition: '时刻；时长', example: '时间过得很快。' },
+  { word: '梦', language: 'zh', pos: '名', definition: '睡梦中的影像；愿望', example: '他做了一个很长的梦。' },
+  { word: '本', language: 'ja', pos: '名', definition: '书；书籍（ほん）', example: '本を読む。' },
+  { word: '読書', language: 'ja', pos: '名', definition: '读书；阅读（どくしょ）', example: '夜の読書が好きだ。' },
+  { word: '猫', language: 'ja', pos: '名', definition: '猫（ねこ）', example: '猫が窓辺で寝ている。' },
+  { word: 'ありがとう', language: 'ja', pos: '感', definition: '谢谢', example: '手伝ってくれてありがとう。' },
+  { word: '言葉', language: 'ja', pos: '名', definition: '语言；词语（ことば）', example: '言葉の意味を調べる。' },
+  { word: '静か', language: 'ja', pos: '形动', definition: '安静（しずか）', example: '図書館は静かだ。' },
+  { word: '光', language: 'ja', pos: '名', definition: '光；光线（ひかり）', example: '朝の光が差し込む。' },
+  { word: '夢', language: 'ja', pos: '名', definition: '梦；梦想（ゆめ）', example: '夢の中で本を読んでいた。' },
+  { word: '책', language: 'ko', pos: '名', definition: '书', example: '책을 읽어요.' },
+  { word: '고양이', language: 'ko', pos: '名', definition: '猫', example: '고양이가 창가에 앉아 있어요.' },
+  { word: '감사', language: 'ko', pos: '名', definition: '感谢', example: '도와주셔서 감사합니다.' },
+  { word: '읽다', language: 'ko', pos: '动', definition: '读；阅读', example: '밤에 책을 읽습니다.' },
+  { word: '마음', language: 'ko', pos: '名', definition: '心；心情', example: '마음이 편안해졌어요.' },
+  { word: '밤', language: 'ko', pos: '名', definition: '夜晚', example: '밤이 조용합니다.' },
+  { word: '꿈', language: 'ko', pos: '名', definition: '梦；梦想', example: '꿈에서 오래된 책을 보았어요.' },
+  { word: '시간', language: 'ko', pos: '名', definition: '时间', example: '시간이 천천히 흘렀어요.' },
+  { word: 'livre', language: 'fr', pos: 'n.m.', definition: '书；书籍', example: 'J’ouvre un livre.' },
+  { word: 'lire', language: 'fr', pos: 'v.', definition: '阅读', example: 'Elle aime lire le soir.' },
+  { word: 'chat', language: 'fr', pos: 'n.m.', definition: '猫', example: 'Le chat dort près de la fenêtre.' },
+  { word: 'merci', language: 'fr', pos: 'interj.', definition: '谢谢', example: 'Merci pour votre aide.' },
+  { word: 'nuit', language: 'fr', pos: 'n.f.', definition: '夜晚', example: 'La nuit est calme.' },
+  { word: 'lumière', language: 'fr', pos: 'n.f.', definition: '光；光线', example: 'La lumière traverse la page.' },
+  { word: 'temps', language: 'fr', pos: 'n.m.', definition: '时间；天气', example: 'Le temps passe vite.' },
+  { word: 'rêve', language: 'fr', pos: 'n.m.', definition: '梦；梦想', example: 'Il raconte son rêve.' },
+  { word: 'Buch', language: 'de', pos: 'n.', definition: '书；书籍', example: 'Das Buch liegt auf dem Tisch.' },
+  { word: 'lesen', language: 'de', pos: 'v.', definition: '阅读', example: 'Sie liest jeden Abend.' },
+  { word: 'Katze', language: 'de', pos: 'n.', definition: '猫', example: 'Die Katze schläft am Fenster.' },
+  { word: 'danke', language: 'de', pos: 'interj.', definition: '谢谢', example: 'Danke für deine Hilfe.' },
+  { word: 'Nacht', language: 'de', pos: 'n.', definition: '夜晚', example: 'Die Nacht ist ruhig.' },
+  { word: 'Licht', language: 'de', pos: 'n.', definition: '光；灯光', example: 'Ein warmes Licht erfüllt den Raum.' },
+  { word: 'Zeit', language: 'de', pos: 'n.', definition: '时间', example: 'Die Zeit vergeht schnell.' },
+  { word: 'Traum', language: 'de', pos: 'n.', definition: '梦；梦想', example: 'Sie erzählt ihren Traum.' },
+  { word: 'libro', language: 'es', pos: 'n.m.', definition: '书；书籍', example: 'Abrió el libro con cuidado.' },
+  { word: 'leer', language: 'es', pos: 'v.', definition: '阅读', example: 'Me gusta leer por la noche.' },
+  { word: 'gato', language: 'es', pos: 'n.m.', definition: '猫', example: 'El gato duerme en la ventana.' },
+  { word: 'gracias', language: 'es', pos: 'interj.', definition: '谢谢', example: 'Gracias por tu ayuda.' },
+  { word: 'noche', language: 'es', pos: 'n.f.', definition: '夜晚', example: 'La noche está tranquila.' },
+  { word: 'luz', language: 'es', pos: 'n.f.', definition: '光；灯光', example: 'La luz cae sobre la página.' },
+  { word: 'tiempo', language: 'es', pos: 'n.m.', definition: '时间；天气', example: 'El tiempo pasa deprisa.' },
+  { word: 'sueño', language: 'es', pos: 'n.m.', definition: '梦；梦想', example: 'Contó su sueño al amanecer.' },
+  { word: 'книга', language: 'ru', pos: 'n.', definition: '书；书籍', example: 'Она открыла книгу.' },
+  { word: 'читать', language: 'ru', pos: 'v.', definition: '阅读', example: 'Он любит читать ночью.' },
+  { word: 'кошка', language: 'ru', pos: 'n.', definition: '猫', example: 'Кошка спит у окна.' },
+  { word: 'спасибо', language: 'ru', pos: 'interj.', definition: '谢谢', example: 'Спасибо за помощь.' },
+  { word: 'ночь', language: 'ru', pos: 'n.', definition: '夜晚', example: 'Ночь была тихой.' },
+  { word: 'свет', language: 'ru', pos: 'n.', definition: '光；灯光', example: 'Свет падает на страницу.' },
+  { word: 'время', language: 'ru', pos: 'n.', definition: '时间', example: 'Время идёт быстро.' },
+  { word: 'мечта', language: 'ru', pos: 'n.', definition: '梦；梦想', example: 'У неё есть мечта.' },
+];

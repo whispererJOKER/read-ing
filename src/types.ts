@@ -97,6 +97,17 @@ export interface PdfFileRecord {
   addedAt: number;
 }
 
+/** IndexedDB `bookFiles` 记录：非 PDF 书籍的原始导入字节，用于完整本地备份与还原 */
+export interface BookFileRecord {
+  bookId: string;
+  data: Uint8Array;
+  size: number;
+  sha256: string;
+  fileName: string;
+  mediaType: string;
+  addedAt: number;
+}
+
 // ---------------------------------------------------------------------------
 // 阅读进度与会话
 // ---------------------------------------------------------------------------
@@ -238,6 +249,30 @@ export interface SelectionAnnotation {
   color: SelectionHighlightColor;
   /** 笔记正文（可选）；存在时视为带笔记的高亮 */
   note?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type VocabularyStatus = 'new' | 'learning' | 'mastered';
+
+/** 持久生词本条目（DB v5 vocabulary store）；无释义也可收藏，不默认联网 */
+export interface VocabularyEntry {
+  id: string;
+  word: string;
+  normalizedWord: string;
+  language: string;
+  definition?: string;
+  /** 原句 / 上下文（选区原文与前后文） */
+  context?: string;
+  contextBefore?: string;
+  contextAfter?: string;
+  source: 'selection' | 'manual' | 'import';
+  bookId?: string;
+  chapterIndex?: number;
+  blockId?: number;
+  bookTitle?: string;
+  chapterTitle?: string;
+  status: VocabularyStatus;
   createdAt: number;
   updatedAt: number;
 }
@@ -407,5 +442,7 @@ export interface ExportData {
   annotations: Annotation[];
   /** 选区标注（旧备份可能缺省该字段） */
   selectionAnnotations?: SelectionAnnotation[];
+  /** 生词本（可备份可缺省字段） */
+  vocabulary?: VocabularyEntry[];
   stats: ReadingStats;
 }

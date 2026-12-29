@@ -15,14 +15,21 @@ import { AppProvider, useApp, type AppContextValue } from '../src/store/AppConte
 import {
   DB_NAME,
   closeDB,
+  getAllAnnotations,
+  getAllBookFiles,
   getAllBooks,
+  getAllSelectionAnnotations,
   getAllSessions,
+  getAllTranslations,
   getAnnotationsByBook,
+  getBook,
+  getBookFile,
   getProgress,
   getSelectionAnnotationsByBook,
   getSettings,
   getTranslations,
 } from '../src/lib/db';
+import { parseBackupZip, type BackupPayload } from '../src/lib/backup';
 import { SAMPLE_BOOK_IDS } from '../src/lib/samples';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -151,6 +158,15 @@ function readBlob(blob: Blob): Promise<string> {
     reader.onload = () => resolve(String(reader.result ?? ''));
     reader.onerror = () => reject(reader.error ?? new Error('读取 Blob 失败'));
     reader.readAsText(blob);
+  });
+}
+
+function readBlobBytes(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error ?? new Error('读取 Blob 失败'));
+    reader.readAsArrayBuffer(blob);
   });
 }
 
@@ -722,6 +738,211 @@ describe('AppContext · 重置统计与导出', () => {
     } finally {
       await unmountApp(mounted);
     }
+  });
+});
+
+describe('AppContext · 完整本地备份导入导出', () => {
+  it('ZIP 导出脱敏 -> 校验预览 -> 合并保留现有 -> 清空还原全部数据与原始字节；旧 JSON 可合并、不可清空还原', async () => {
+    mounted = await mountApp();
+    try {
+      const file = new File(['第一章 备份测试\n这是第一段原文。\n\n这是第二段原文，用于选区。\n'], '备份测试.txt', {
+        type: 'text/plain',
+      });
+      let importedId = '';
+      await act(async () => {
+        const book = await app().importBook(file);
+        importedId = book.id;
+      });
+      await flush();
+      const importedBytes = await readBlobBytes(file);
+      const importedFileRecord = await getBookFile(importedId);
+      expect(importedFileRecord?.size).toBe(importedBytes.length);
+      expect(Array.from(importedFileRecord!.data)).toEqual(Array.from(importedBytes));
+
+      const secret = 'sk-app-backup-secret-1234567890';
+      const lan = app().books.find((b) => b.id === 'sample-lantern-library')!;
+      await act(async () => {
+        await app().saveAIConfig({
+          ...app().settings.ai,
+          provider: 'openai',
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: secret,
+          model: 'gpt-4o-mini',
+        });
+        await app().updateSettings({ dailyGoalMinutes: 45, idleTimeoutSeconds: 60 });
+        await app().saveReaderPrefs({ theme: 'sepia', layout: 'page', fontSize: 22 });
+        await app().saveProgress(demoProgress(lan.id, lan.totalWords));
+        await app().saveSession(demoSession('bk-session', lan.id, lan.title, { activeMs: 60_000, wordsRead: 300 }));
+        await app().addAnnotation(demoAnnotation('bk-note', lan.id, { type: 'note', text: '原文', note: '旧整段笔记' }));
+        await app().addAnnotation(demoAnnotation('bk-mark', lan.id, { type: 'bookmark', text: '书签' }));
+        await app().saveSelectionAnnotation({
+          id: 'bk-sel',
+          bookId: importedId,
+          chapterIndex: 0,
+          ranges: [{ blockId: 0, start: 0, end: 2 }],
+          quote: '这是',
+          contextBefore: '',
+          contextAfter: '第一段',
+          color: 'blue',
+          note: '选区笔记',
+          createdAt: 1000,
+          updatedAt: 2000,
+        });
+        await app().saveChapterTranslation(demoTranslation(lan.id, 0, 0, '译文内容'));
+      });
+      await flush();
+
+      let backupBlob: Blob | null = null;
+      await act(async () => {
+        backupBlob = await app().exportBackup();
+      });
+      expect(backupBlob!.type).toContain('application/zip');
+      const backupBytes = await readBlobBytes(backupBlob!);
+      expect(backupBytes[0]).toBe(0x50);
+      expect(backupBytes[1]).toBe(0x4b);
+      const parsed = await parseBackupZip(backupBytes);
+      expect(parsed.books).toHaveLength(4);
+      expect(parsed.sources.get(importedId)?.kind).toBe('book');
+      expect(Array.from(parsed.sources.get(importedId)!.bytes)).toEqual(Array.from(importedBytes));
+      expect(parsed.settings.dailyGoalMinutes).toBe(45);
+      expect(parsed.settings.reader).toMatchObject({ theme: 'sepia', layout: 'page', fontSize: 22 });
+      expect(JSON.stringify(parsed.settings)).not.toContain(secret);
+      expect((parsed.settings.ai as any).apiKey).toBeUndefined();
+      expect(parsed.settings.ai.model).toBe('gpt-4o-mini');
+      expect(parsed.progress.map((p) => p.bookId)).toEqual([lan.id]);
+      expect(parsed.sessions.map((s) => s.id)).toEqual(['bk-session']);
+      expect(parsed.annotations.map((a) => a.id).sort()).toEqual(['bk-mark', 'bk-note']);
+      expect(parsed.selectionAnnotations.map((s) => s.id)).toEqual(['bk-sel']);
+      expect(parsed.translations).toHaveLength(1);
+
+      let prepared = null as Awaited<ReturnType<AppContextValue['prepareBackupImport']>> | null;
+      await act(async () => {
+        prepared = await app().prepareBackupImport(new File([backupBlob!], 'backup.zip', { type: 'application/zip' }));
+      });
+      expect(prepared!.preview).toMatchObject({ kind: 'zip', bookCount: 4, originalFileCount: 1, missingOriginalCount: 3, canReplace: true, settingsWillApply: 'replace' });
+
+      // 合并导入到相同书库：全部冲突、不覆盖任何现有数据，之后修改的设置也保留
+      await act(async () => {
+        await app().updateSettings({ dailyGoalMinutes: 55 });
+      });
+      await act(async () => {
+        await app().addAnnotation(demoAnnotation('keep-extra', lan.id, { type: 'note', note: '导出后新增' }));
+      });
+      let merged = null as Awaited<ReturnType<AppContextValue['applyBackupImport']>> | null;
+      await act(async () => {
+        merged = await app().applyBackupImport(prepared!, 'merge');
+      });
+      await flush();
+      expect(merged).toMatchObject({ booksAdded: 0, booksSkipped: 4, sessionsAdded: 0, annotationsAdded: 0, settingsRestored: false });
+      expect(app().settings.dailyGoalMinutes).toBe(55);
+      expect(app().settings.ai.apiKey).toBe(secret);
+      expect(app().books).toHaveLength(4);
+      expect(app().annotations.map((a) => a.id).sort()).toEqual(['bk-mark', 'bk-note', 'keep-extra']);
+
+      // 新增一本导出后导入的书，再清空还原：旧书消失、备份完整恢复、同服务商本机 AI Key 保留
+      await act(async () => {
+        await app().importBook(new File(['临时新增'], '临时.txt', { type: 'text/plain' }));
+      });
+      await flush();
+      expect(app().books).toHaveLength(5);
+      let replaced = null as Awaited<ReturnType<AppContextValue['applyBackupImport']>> | null;
+      await act(async () => {
+        replaced = await app().applyBackupImport(prepared!, 'replace');
+      });
+      await flush();
+      expect(replaced).toMatchObject({
+        booksAdded: 4,
+        booksSkipped: 0,
+        sessionsAdded: 1,
+        annotationsAdded: 2,
+        selectionAnnotationsAdded: 1,
+        translationsAdded: 1,
+        settingsRestored: true,
+      });
+      expect(app().books).toHaveLength(4);
+      expect(app().books.some((b) => b.title === '临时')).toBe(false);
+      expect(app().books.some((b) => b.id === importedId)).toBe(true);
+      expect(app().settings.dailyGoalMinutes).toBe(45);
+      expect(app().settings.reader).toMatchObject({ theme: 'sepia', layout: 'page', fontSize: 22 });
+      expect(app().settings.ai.apiKey).toBe(secret);
+      expect(app().annotations.map((a) => a.id).sort()).toEqual(['bk-mark', 'bk-note']);
+      expect(app().selectionAnnotations.map((a) => a.id)).toEqual(['bk-sel']);
+      expect(app().sessions.map((s) => s.id)).toEqual(['bk-session']);
+      expect(Array.from((await getBookFile(importedId))!.data)).toEqual(Array.from(importedBytes));
+      expect(await getAllBookFiles()).toHaveLength(1);
+      expect(await getAllTranslations()).toHaveLength(1);
+      expect(await getAllSelectionAnnotations()).toHaveLength(1);
+      expect((await getAllAnnotations()).length).toBe(2);
+
+      // 旧版 JSON：去除 selectionAnnotations 字段（更旧版本），合并不覆盖并可新增会话/标注；禁止清空还原
+      const jsonText = await readBlob(await app().exportData());
+      const legacy = JSON.parse(jsonText);
+      delete legacy.selectionAnnotations;
+      legacy.sessions.push({
+        id: 'legacy-json-session',
+        bookId: lan.id,
+        bookTitle: lan.title,
+        startedAt: 5000,
+        endedAt: 6000,
+        activeMs: 1000,
+        wordsRead: 10,
+        language: 'zh',
+      });
+      legacy.annotations.push({
+        id: 'legacy-json-note',
+        bookId: lan.id,
+        chapterIndex: 0,
+        blockId: 0,
+        type: 'note',
+        text: '旧 JSON 原文',
+        note: '旧 JSON 笔记',
+        createdAt: 7000,
+      });
+      legacy.annotations.push({
+        id: 'legacy-json-orphan',
+        bookId: 'missing-book',
+        chapterIndex: 0,
+        blockId: 0,
+        type: 'bookmark',
+        text: '不应写入',
+        createdAt: 7000,
+      });
+      let legacyPrepared = null as Awaited<ReturnType<AppContextValue['prepareBackupImport']>> | null;
+      await act(async () => {
+        legacyPrepared = await app().prepareBackupImport(
+          new File([JSON.stringify(legacy)], 'read-ing-data-legacy.json', { type: 'application/json' }),
+        );
+      });
+      expect(legacyPrepared!.preview).toMatchObject({ kind: 'legacy-json', bookCount: 0, canReplace: false, metadataBookCount: 4 });
+      await expect(app().applyBackupImport(legacyPrepared!, 'replace')).rejects.toThrow(/旧版 JSON/);
+      let legacySummary = null as Awaited<ReturnType<AppContextValue['applyBackupImport']>> | null;
+      await act(async () => {
+        legacySummary = await app().applyBackupImport(legacyPrepared!, 'merge');
+      });
+      await flush();
+      expect(legacySummary).toMatchObject({ booksAdded: 0, sessionsAdded: 1, annotationsAdded: 1 });
+      expect(app().sessions.map((s) => s.id).sort()).toEqual(['bk-session', 'legacy-json-session']);
+      expect(app().annotations.map((a) => a.id).sort()).toEqual(['bk-mark', 'bk-note', 'legacy-json-note']);
+      expect(await getBook('missing-book')).toBeUndefined();
+      expect(app().settings.dailyGoalMinutes).toBe(45);
+      expect(app().selectionAnnotations.map((a) => a.id)).toEqual(['bk-sel']);
+    } finally {
+      await unmountApp(mounted);
+      await resetDatabase();
+    }
+  });
+
+  it('损坏/越限备份在 prepareBackupImport 阶段被拒绝且不改动状态', async () => {
+    mounted = await mountApp();
+    const beforeBooks = app().books.map((b) => b.id);
+    await expect(
+      app().prepareBackupImport(new File([new Uint8Array([1, 2, 3, 4])], 'bad.zip', { type: 'application/zip' })),
+    ).rejects.toThrow(/ZIP 结构损坏|ZIP/);
+    await expect(
+      app().prepareBackupImport(new File(['{"app":"Read I.N.G","version":1}'], 'bad.json', { type: 'application/json' })),
+    ).rejects.toThrow(/JSON 备份/);
+    expect(app().books.map((b) => b.id)).toEqual(beforeBooks);
+    expect(await getAllBooks()).toHaveLength(3);
   });
 });
 

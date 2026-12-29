@@ -678,11 +678,12 @@ describe('db · annotations / translations', () => {
 });
 
 describe('db · pdfFiles（PDF 原始字节持久化）', () => {
-  it('数据库版本升为 3 并包含 pdfFiles / selectionAnnotations store；读写与删除', async () => {
-    expect(DB_VERSION).toBe(3);
+  it('数据库版本升为 4 并包含 pdfFiles / bookFiles / selectionAnnotations store；读写与删除', async () => {
+    expect(DB_VERSION).toBe(5);
     const db = await getDB();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(5);
     expect(Array.from(db.objectStoreNames)).toContain('pdfFiles');
+    expect(Array.from(db.objectStoreNames)).toContain('bookFiles');
     expect(Array.from(db.objectStoreNames)).toContain('selectionAnnotations');
 
     const bytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3, 250]);
@@ -835,8 +836,9 @@ describe('db · selectionAnnotations（任意选区标注，独立于旧 annotat
     });
 
     const db = await getDB();
-    expect(db.version).toBe(3);
+    expect(db.version).toBe(5);
     expect(Array.from(db.objectStoreNames)).toContain('selectionAnnotations');
+    expect(Array.from(db.objectStoreNames)).toContain('bookFiles');
     expect((await getBook('legacy'))?.title).toBe('旧版书');
     expect(await getAnnotationsByBook('legacy')).toMatchObject([
       { id: 'legacy-ann', type: 'note', note: '旧整段笔记', blockId: 0 },

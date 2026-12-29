@@ -571,7 +571,7 @@ try {
     check('点击黄色 → 生成高亮标记、浮层关闭、toast 提示', yellow.length >= 1 && afterHighlight.marks.length === yellow.length && (await page.locator('[data-selection-popover]').count()) === 0, { marks: afterHighlight.marks.map((m) => ({ t: m.text, c: m.color })) });
     check('高亮文字与选区一致', yellow.map((m) => m.text).join('') === popInfo.quote, { marked: yellow.map((m) => m.text).join(''), quote: popInfo.quote });
     const db1 = await readDB(page);
-    check('IndexedDB 升级为 v3 并写入独立 selectionAnnotations store', db1.version === 3 && db1.stores.includes('selectionAnnotations') && db1.stores.includes('annotations') && db1.selections.length === 1, { version: db1.version, stores: db1.stores, count: db1.selections.length });
+    check('IndexedDB 升级为 v5 并写入独立 selectionAnnotations store', db1.version === 5 && db1.stores.includes('selectionAnnotations') && db1.stores.includes('annotations') && db1.selections.length === 1, { version: db1.version, stores: db1.stores, count: db1.selections.length });
     const rec = db1.selections[0];
     check(
       '锚点字段完整：blockId + start/end（长度与 quote 一致）+ quote + contextBefore/After + color',
@@ -757,25 +757,28 @@ try {
     await setLayout(page, 'scroll');
     await delay(450);
     await dismissToasts(page);
-    // 滚到块 3 附近，避免与已有选区重叠干扰
-    await page.evaluate(() => { const m = document.querySelector('[data-reader-scroll]'); if (m) m.scrollTop = 560; });
-    await delay(400);
+    // 滚到块 3 附近，避免与已有选区重叠干扰；段落三按钮已移除，整段划线/笔记从选区浮层进入
+    await page.evaluate(() => {
+      const m = document.querySelector('[data-reader-scroll]');
+      const el = document.querySelector('[data-source-block][data-block-id="3"]');
+      if (m && el) m.scrollTop += el.getBoundingClientRect().top - 280;
+    });
+    await delay(500);
     const block = page.locator('[data-source-block][data-block-id="3"]');
     const wrapper = page.locator('[data-block-wrapper-id="3"]');
-    const prose = wrapper.locator('.reader-prose');
-    await prose.hover();
-    await delay(420);
-    await block.locator('[data-action="highlight"]').click();
-    await delay(450);
-    check('旧版整段划线仍生效（.reader-source.is-highlighted）', await block.evaluate((el) => el.classList.contains('is-highlighted')));
-    await prose.hover();
-    await delay(420);
-    await block.locator('[data-action="note"]').click();
-    await wrapper.locator('.reader-note-textarea').waitFor();
-    await wrapper.locator('.reader-note-textarea').fill('旧版整段笔记');
-    await wrapper.locator('.reader-note-editor .reader-btn--primary').click();
-    await delay(450);
-    check('旧版整段笔记仍可保存并显示卡片', (await wrapper.locator('.reader-note-card').count()) === 1 && (await wrapper.locator('.reader-note-card-text').innerText()).includes('旧版整段笔记'));
+    await block.scrollIntoViewIfNeeded().catch(() => {});
+    await delay(200);
+    await dragSelect(page, { fromBlock: 3, fromOffset: 0, toBlock: 3, toOffset: 4 });
+    await waitSelectionPopover(page, 'new');
+    await page.locator('[data-selection-popover] [data-legacy-highlight]').click();
+    await delay(500);
+    check('旧版整段划线仍可从选区浮层操作并生效（.reader-source.is-highlighted）', await block.evaluate((el) => el.classList.contains('is-highlighted')));
+    await page.locator('[data-selection-popover] [data-legacy-note-toggle]').click();
+    await page.locator('[data-selection-popover] [data-legacy-note-input]').waitFor();
+    await page.locator('[data-selection-popover] [data-legacy-note-input]').fill('旧版整段笔记');
+    await page.locator('[data-selection-popover] [data-legacy-note-save]').click();
+    await delay(550);
+    check('旧版整段笔记仍可从选区浮层保存并显示卡片', (await wrapper.locator('.reader-note-card').count()) === 1 && (await wrapper.locator('.reader-note-card-text').innerText()).includes('旧版整段笔记'));
     // 旧版标注与选区标注分表存储（1 条旧 note + 2 条选区：带笔记黄色 + 粉色）
     const db = await readDB(page);
     check('旧 annotations（整段 highlight + note）与 selectionAnnotations 分开存储', db.annotations.length === 2 && db.annotations.some((a) => a.type === 'highlight') && db.annotations.some((a) => a.type === 'note') && db.selections.length === 2, { annotations: db.annotations.map((a) => a.type), selections: db.selections.length });

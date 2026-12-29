@@ -1,0 +1,137 @@
+/* Read I.N.G · 前向预翻译面板 */
+.reader-ai-forward {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line, rgba(34, 31, 26, 0.14));
+}
+
+.reader-ai-forward-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reader-ai-forward-title > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink, #221f1a);
+}
+
+.reader-ai-forward-title em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted, #6f6659);
+}
+
+.reader-ai-forward-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--muted, #6f6659);
+}
+
+.reader-ai-forward-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reader-ai-forward-chars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted, #6f6659);
+}
+
+.reader-ai-forward-chars .input {
+  width: 110px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.reader-ai-forward-start {
+  flex: 1 1 auto;
+  min-width: 160px;
+}
+
+.reader-ai-forward-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft, #4c463d);
+  cursor: pointer;
+}
+
+.reader-ai-forward-confirm input {
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--accent, #c35a3a);
+}
+
+.reader-ai-forward-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: var(--surface-tint, #f0e8da);
+}
+
+.reader-ai-forward-progress .reader-ai-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--ink-soft, #4c463d);
+}
+
+.reader-ai-forward-progress .reader-ai-progress-row strong {
+  font-size: 11.5px;
+  color: var(--ink, #221f1a);
+}
+
+.reader-ai-forward-progress .reader-ai-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(34, 31, 26, 0.1);
+  overflow: hidden;
+}
+
+.reader-ai-forward-progress .reader-ai-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #c35a3a);
+  transition: width 180ms ease;
+}
+
+.reader-ai-forward-progress .reader-ai-progress-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted, #6f6659);
+}
+
+.reader-ai-forward-progress .reader-ai-action-btn {
+  align-self: flex-start;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}

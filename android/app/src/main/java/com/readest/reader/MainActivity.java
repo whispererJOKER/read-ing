@@ -1,7 +1,9 @@
 package com.readest.reader;
 
 import android.os.Bundle;
+import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.Menu;
 import android.webkit.WebView;
 
 import com.getcapacitor.Bridge;
@@ -55,5 +57,26 @@ public class MainActivity extends BridgeActivity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * 阅读器内长按/拖选文本时，Android WebView 会启动系统文本选择 ActionMode（复制/分享/全选），
+     * 与页内选区浮层（高亮/笔记/复制/生词/翻译）重叠。这里仅在阅读器路由清空该原生菜单项并保留
+     * WebView 的文本选择本身；复制由选区浮层「复制」按钮显式触发。非阅读器页面不干预系统菜单。
+     */
+    @Override
+    public void onActionModeStarted(ActionMode mode) {
+        super.onActionModeStarted(mode);
+        if (mode == null) return;
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        String url = webView != null ? webView.getUrl() : null;
+        if (url != null && url.contains(READER_ROUTE_MARKER)) {
+            Menu menu = mode.getMenu();
+            if (menu != null) {
+                menu.clear();
+                mode.invalidate();
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：**v1.3.0**（本地签名构建，`versionCode 7`，**尚未推送/公开发布**；Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.2.0（已发布，`versionCode 6`）· v1.1.1（本地 TXT 修复构建，未公开发布，已并入 v1.2.0）· [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.5.0**（本地签名构建，`versionCode 9`；P3 合并交付：标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**）· 历史版本 v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,14 +9,28 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.3.0.apk`（本地构建，未发布）；历史包 `release/Read-ING-Android-v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.5.0.apk`；历史包 `release/Read-ING-Android-v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
 
-### v1.3.0 本地签名构建（尚未发布；分页布局 + 任意选区标注）
+### v1.5.0 本地签名构建（标注中心 + 完整本地 ZIP 备份 + 生词本 + 阅读器整理）
+
+- **新功能 / 变更**：
+  1. **标注中心（Notebook）**：新增 `/notebook` 路由与侧栏/移动 Tab 入口；标注视图统一列出选区标注、旧整段高亮/笔记/书签，支持类型/书籍/高亮颜色/关键词筛选、排序、定位原文（选区自动打开编辑浮层）、编辑选区颜色/笔记与整段笔记、删除（确认）；Markdown/CSV 导出当前筛选结果。生词本视图支持状态/语言/关键词筛选、排序、手动添加、离线查词候选、编辑、删除、Markdown/CSV 导出。
+  2. **完整本地 ZIP 备份 / 导入**：设置页数据管理新增「导出完整备份」「导入备份」。ZIP 含 `read-ing-backup.json` manifest（`format/schemaVersion=1/appVersion/exportedAt/credentialsExcluded/summary/books/files`，`files` 记录相对路径、大小、SHA-256）与 `data/*.json`、`files/books/*`；覆盖 EPUB/TXT/MD/HTML/FB2/CBZ 原始字节与 PDF 字节、完整 Book 记录、进度、会话、脱敏设置、旧 `annotations`、选区标注、书签、译文、生词本。导入校验：ZIP 结构/中央目录/本地头/CRC、路径穿越/绝对路径/反斜杠/控制字符、重复条目、伪造大小、条目数与解压总量上限（512 条 / 256 MiB）、单文件上限（128 MiB）、压缩比炸弹（>100x 且 ≥4 MiB）、manifest/hash/sha256/schema、书籍/进度/标注/选区/译文/生词的引用完整性；书籍 HTML 再次净化；全部暂存校验后单 IndexedDB 事务写入（replace 清空后写，merge 只插入不存在键，同 ID 冲突书及依赖跳过）。合并绝不覆盖现有书籍/设置/AI Key；清空还原需在预览后显式确认，并仅在本机与备份 AI 服务商/Base URL 一致时保留本机 Key；旧版 JSON（仅元数据）可合并导入（不写书籍正文、不覆盖设置/选区/生词，过滤无效引用），不支持清空还原。
+  3. **生词本与离线词典候选（DB v4→v5）**：新增 `vocabulary` store（keyPath `id`，索引 `byBook` on `bookId`），旧库 v2/v3/v4 自动升级保留原有数据；`deleteBook` 同事务级联删除选区标注/旧标注/译文/PDF/原始字节/生词。生词条目字段：词、归一化词、语言、可选释义、原句/上下文（quote + contextBefore/After）、来源、书/章/块、书名/章节名、状态（新学/学习中/已掌握）、创建/更新时间。选区浮层「收藏生词」离线保存（可无释义，不联网）；离线候选聚合复用既有 Word Lens（WordMaster/CEFR-J/Octanove，保留 CEFR）与项目原创小型多语言基础词表（`src/lib/lexiconData.ts`，约 64 条）及本机生词本，不引入新的第三方词典数据。
+  4. **阅读器整理**：移除每段下方 sparkle/划线/备注三按钮（`.reader-actions` 不再渲染，移动端不再出现按钮空行）；整段划线/整段笔记/翻译本段/复制/收藏生词/翻译选区/整段笔记编辑统一进入选区浮层；选区浮层支持多目标语言翻译（复用现有 OpenAI 兼容端点）与显式复制；选区高亮仍在 `annotations` 之外独立使用 `selectionAnnotations`，旧表/书签/搜索/朗读保留。
+  5. **有界前向预翻译**：AI 面板新增前向预翻译区块（按原文字符：默认 600、最小 100、最大 5000；显式勾选确认 + 费用提示后手动启动，绝不自动启动）；从当前阅读位置按顺序取整段、跳过已有缓存；按模型上下文保守估算 token 预算分批（`src/lib/translationBatch.ts`），批量响应严格校验 ID 齐全/唯一/顺序/非空后才写入 `translations` 缓存；批次失败按指数退避重试后回退现有逐段 `translateText`；支持暂停/继续/取消/重试失败项；离开书籍、修改 AI 配置、切换目标语言自动取消并保留已完成缓存；批次 JSON 协议由本地 mock 服务支持（含坏响应回退测试）。
+  6. **Android 原生选区菜单抑制**：`MainActivity.onActionModeStarted` 在阅读器路由（URL 含 `#/read/`）清空系统 ActionMode 菜单项（保留 WebView 文本选择），JS 端阅读内容区抑制 `contextmenu`（浮层/输入框除外），复制由选区浮层「复制」按钮显式调用剪贴板；仅静态编译/反编译核验含 `onActionModeStarted`，真机/ROM 行为未验证。
+- **版本与构建**：`package.json` 1.5.0 为唯一来源（Vite `define __APP_VERSION__`、Android `versionName` 读取根 `package.json`，`versionCode 9`；`public/sw.js` `SW_VERSION='v1.5.0'`，缓存 `read-ing-shell-v1.5.0`；`scripts/e2e.mjs` 固定断言 `v1.5.0`）。定版 `dist/` 经 `npx tsc --noEmit`、`npm test` **23 个测试文件 / 370 项**、`npm run build`（528 文件；`index.html` SHA-256 `b2c33affaeff1986c46c248cd1ea2a7006b6bf6933dbf0a8ccfa02733810faea`；入口 JS `assets/index-CegbKNUT.js` 3,708,755 B、CSS `assets/index-CxUn0teQ.css` 635,897 B、PDF 分片 `assets/pdf-z6sF223D.js` 379,017 B）、Edge QA `scripts/qa-v140.mjs` **14/14 步 / 97/97 断言**、回归 `qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、`verify-pwa` **39/39**、完整 E2E `scripts/e2e.mjs` **28/28 步 / 283/283 断言**通过（0 意外 console/page/网络问题；30 次本地 mock AI 请求；结果 `%TEMP%\opencode\qa-v110\regression\results.json`）；再以 `node scripts/build-android.mjs --release --skip-build` 构建（`cap sync` + Gradle `assembleRelease --no-daemon` `BUILD SUCCESSFUL in 40s`，229 任务：38 executed / 191 up-to-date，总 41.1s；日志 `release/build-android-v1.5.0.log`，构建时间 `2026-12-29T18:01:47.877Z`；`release/build-info-v1.5.0.json` 与 `build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.5.0.apk`，**41,748,673 字节（39.81 MB）**，SHA-256 `19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7`（与 `Read-ING-Android-v1.5.0.apk.sha256` 一致）。`aapt2`：`com.readest.reader`、`versionCode 9`、`versionName 1.5.0`、`minSdk 23` / `targetSdk 35`、label `Read I.N.G`、launchable `com.readest.reader.MainActivity`；`apksigner` v1/v2 有效，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.3.0 同证书）；ZIP 995 文件、解压总计 52,231,499 字节（49.81 MB）；`assets/public/**` 与定版 `dist/` **528/528** 逐文件 SHA-256 一致（仅多 2 个 0 字节 capacitor cordova 文件）；`pdfjs/` 189 文件；`classes.dex` 含 `NativeTtsPlugin`/`MainActivity`/`readest:volume-key`/`onActionModeStarted`；Manifest 含 `TTS_SERVICE` 查询、`allowBackup=false`；入口 JS 含 `selectionAnnotations`/`vocabulary`/`data-notebook-page`/`data-vocabulary-panel`/`data-ai-forward`/`data-page-pager`/`data-selection-popover`/注入 `1.5.0`，不含 `v1.1.1`。审计详见 `release/verify-apk-v1.5.0.txt` 与 `.tools/apk-audit-v150.txt`。
+- **已发布/历史产物保留**：v1.2.0 APK `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`、`.apk.sha256` 文件 `50b15d72a8306f0849f29d1f1d031516f2355464f3b4ded279b02666b09731a9` 未变；v1.3.0 APK `b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61` 未变；v1.1.1 APK `7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f` 保留在工作区未跟踪、未纳入提交。
+- **设备未验证（v1.5.0 特别说明）**：未在真机/模拟器安装。原生 `ActionMode` 菜单清空效果（部分 ROM 可能显示空工具栏或仍弹系统复制）、触屏选择手柄与浮层/轻扫冲突、WebView 中前向预翻译/批量请求的网络中断与生命周期、DB v4→v5 真机迁移与覆盖升级数据保留、PDF canvas、原生 TTS、系统音量键/返回键/分享面板均待设备复核。自动化触摸选区/轻扫使用 `PointerEvent` + `Range` 模拟（非真实系统选择手柄）；前向预翻译/选区翻译/回退测试使用本地 mock 接口（`127.0.0.1:8794`），未调用真实付费模型；`TTS` 使用 mock 未真实发声。
+
+### v1.3.0 本地签名构建（分页布局 + 任意选区标注）
 
 - **新功能**：
   1. **文本阅读分页布局（scroll / page）**：排版面板新增「阅读布局」切换并持久化到 `ReaderPreferences.layout`（默认 `scroll`）。`page` 模式以 CSS 多栏按实际容器宽高、字号、字体、行高、段距、字距、版心与字体加载重新分页：内宽 ≥1000px 自动双列（1392 及以下按紧凑边距），窄屏/移动端单列；支持 ←/→、PageUp/PageDown、空格、`[`/`]`、左右点击区、翻页栏按钮、触屏轻扫与 `readest:volume-key`，章末/章首跨章切换；字号、版式、窗口尺寸、内容（译文/笔记/图片）或字体加载变化后重新分页并保持锚点段落所在页。阅读追踪器通过 `PagedBridge` 读取当前页前沿与锚点（`ReadingProgress.anchorBlockId` = 当前页阅读顺序首块、`scrollRatio` = 页比例），刷新/重开恢复页码与锚点；PDF/CBZ 不走分页引擎，PDF 仍为独立固定页阅读器。

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowRight, BarChart3, Library, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BarChart3, Library, NotebookPen, Settings2, ShieldCheck } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import BrandMark from './BrandMark';
 import BookCover from './BookCover';
@@ -10,6 +10,7 @@ import { APP_VERSION_LABEL } from '../lib/version';
 
 const NAV_ITEMS = [
   { to: '/', label: '书库', icon: Library, end: true },
+  { to: '/notebook', label: '标注中心', icon: NotebookPen, end: false },
   { to: '/stats', label: '阅读报告', icon: BarChart3, end: false },
   { to: '/settings', label: '设置', icon: Settings2, end: false },
 ] as const;

@@ -31,7 +31,7 @@ import JSZip from 'jszip';
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v1.5.0';
 if (PKG_VERSION !== APP_VERSION.slice(1)) {
   console.error(`[e2e] package.json version ${PKG_VERSION} != 发布版本 ${APP_VERSION.slice(1)}`);
   process.exit(1);
@@ -613,8 +613,8 @@ async function setRangeValue(page, selector, value) {
   }, value);
 }
 
-// 把目标段落滚动到视口中上部（instant，避免被吸顶工具栏遮挡操作按钮），等滚动稳定后 hover 正文并点击段落操作按钮
-async function hoverParagraphAction(page, blockId, action) {
+// 把目标段落滚动到视口中上部并真实拖选其中一小段文字，打开选区浮层（段落下方的三按钮已移除，操作统一由此进入）
+async function openParagraphPopover(page, blockId) {
   await page.evaluate((id) => {
     const el = document.querySelector(`[data-source-block][data-block-id="${id}"]`);
     const sc = document.querySelector('[data-reader-scroll]');
@@ -624,12 +624,86 @@ async function hoverParagraphAction(page, blockId, action) {
     const targetTop = tb + Math.max(84, Math.min(320, (sc.clientHeight - tb) * 0.36));
     sc.scrollTo({ top: Math.max(0, sc.scrollTop + (r.top - targetTop)), behavior: 'auto' });
   }, blockId);
-  await sleep(600);
-  const src = page.locator(`.reader-source[data-block-id="${blockId}"]`);
-  await src.locator('.reader-prose').first().hover();
-  await sleep(450);
-  // action 为空时只把段落滚到安全位置并 hover（由调用方自行点击按钮，例如在 withIntentional 中）
-  if (action) await src.locator(`[data-action="${action}"]`).click();
+  await sleep(500);
+  const ok = await page.evaluate((id) => {
+    const src = document.querySelector(`[data-source-block][data-block-id="${id}"]`);
+    const rootEl = src?.querySelector('.reader-prose');
+    if (!src || !rootEl) return false;
+    const walker = document.createTreeWalker(rootEl, 4);
+    let node = null;
+    let n = walker.nextNode();
+    while (n) {
+      let skip = false;
+      let cur = n.parentElement;
+      while (cur && cur !== rootEl) {
+        if (cur.tagName === 'RT' || cur.tagName === 'RP') { skip = true; break; }
+        cur = cur.parentElement;
+      }
+      if (!skip && n.data && n.data.trim().length >= 4) { node = n; break; }
+      n = walker.nextNode();
+    }
+    if (!node) return false;
+    const leading = node.data.length - node.data.trimStart().length;
+    const start = Math.min(leading, Math.max(0, node.data.length - 4));
+    const end = Math.min(node.data.length, start + Math.min(4, node.data.trim().length));
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const rect = range.getBoundingClientRect();
+    const opts = {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 7,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: 0,
+      clientX: rect.left + Math.min(3, Math.max(1, rect.width / 2)),
+      clientY: rect.top + rect.height / 2,
+    };
+    rootEl.dispatchEvent(new PointerEvent('pointerdown', opts));
+    document.dispatchEvent(new PointerEvent('pointerup', opts));
+    return true;
+  }, blockId);
+  if (!ok) throw new Error(`openParagraphPopover: block ${blockId} text not found`);
+  await page.waitForSelector('[data-selection-popover]', { timeout: 5000 });
+  await sleep(180);
+}
+
+async function hoverParagraphAction(page, blockId, action) {
+  if (!action) {
+    await page.evaluate((id) => {
+      const el = document.querySelector(`[data-source-block][data-block-id="${id}"]`);
+      const sc = document.querySelector('[data-reader-scroll]');
+      if (!el || !sc) return;
+      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+      const r = el.getBoundingClientRect();
+      const targetTop = tb + Math.max(84, Math.min(320, (sc.clientHeight - tb) * 0.36));
+      sc.scrollTo({ top: Math.max(0, sc.scrollTop + (r.top - targetTop)), behavior: 'auto' });
+    }, blockId);
+    await sleep(600);
+    await page.locator(`.reader-source[data-block-id="${blockId}"] .reader-prose`).first().hover();
+    await sleep(450);
+    return;
+  }
+  await openParagraphPopover(page, blockId);
+  const pop = page.locator('[data-selection-popover]');
+  if (action === 'highlight') {
+    await pop.locator('[data-legacy-highlight]').click();
+    await sleep(350);
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(150);
+  } else if (action === 'note') {
+    await pop.locator('[data-legacy-note-toggle]').click();
+    await pop.locator('[data-legacy-note-input]').waitFor({ timeout: 4000 });
+    await sleep(120);
+  } else if (action === 'translate') {
+    await pop.locator('[data-legacy-translate]').click();
+    await page.waitForSelector('[data-selection-popover]', { state: 'detached', timeout: 4000 }).catch(() => {});
+    await sleep(200);
+  }
 }
 
 const FONT_EXPECT = {
@@ -1755,11 +1829,12 @@ async function runDesktop(ctx, page, env) {
 
     // 笔记
     await hoverParagraphAction(page, nId, 'note');
-    const ta = page.locator(`#reader-note-input-${nId}`);
+    const ta = page.locator('[data-selection-popover] [data-legacy-note-input]');
     await ta.waitFor({ timeout: 4000 });
     const noteText = '慢读笔记：把注意力放回句子本身，别让眼睛替脑子翻页。';
     await ta.fill(noteText);
-    await page.locator('.reader-note-editor button', { hasText: '保存笔记' }).click();
+    await page.locator('[data-selection-popover] [data-legacy-note-save]').click();
+    await page.waitForSelector('[data-selection-popover]', { state: 'detached', timeout: 4000 }).catch(() => {});
     await page.waitForFunction(
       ({ id, text }) => (document.querySelector(`.reader-block[data-block-wrapper-id="${id}"] .reader-note-card-text`)?.textContent || '') === text,
       { id: nId, text: noteText },
@@ -1910,8 +1985,8 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   await runStep('C11', '未配置 AI 时点击段落翻译 → 打开配置弹层不报错；无效 Base URL 测试连接 → 可读错误、不崩溃', async (entry) => {
     const pid = await page.evaluate(() => {
-      const el = document.querySelector('[data-source-block][data-block-type="paragraph"] [data-action="translate"]');
-      return el ? Number(el.closest('[data-source-block]').dataset.blockId) : null;
+      const el = document.querySelector('[data-source-block][data-block-type="paragraph"][data-translatable="true"]');
+      return el ? Number(el.dataset.blockId) : null;
     });
     recordCheck(entry, '找到可翻译段落', pid !== null, `blockId=${pid}`);
     await hoverParagraphAction(page, pid, 'translate');
@@ -2195,10 +2270,10 @@ async function runDesktop(ctx, page, env) {
 
     const ids = await page.evaluate(() => {
       const nodes = Array.from(document.querySelectorAll('[data-source-block]'));
-      const paras = nodes.filter((n) => n.getAttribute('data-block-type') === 'paragraph' && n.querySelector('[data-action="translate"]'));
+      const paras = nodes.filter((n) => n.getAttribute('data-block-type') === 'paragraph' && n.getAttribute('data-translatable') === 'true');
       return {
         firstPara: paras.length ? Number(paras[0].dataset.blockId) : null,
-        translatable: document.querySelectorAll('[data-action="translate"]').length,
+        translatable: document.querySelectorAll('[data-source-block][data-translatable="true"]').length,
         totalBlocks: nodes.length,
         scrollTop: document.querySelector('[data-reader-scroll]').scrollTop,
       };
@@ -2465,12 +2540,11 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '模型已切换为 mock-401 并保存', db401.settings[0]?.ai.model === 'mock-401', db401.settings[0]?.ai.model);
 
     const src = page.locator(`.reader-source[data-block-id="${firstParaId}"]`);
-    await hoverParagraphAction(page, firstParaId, null); // 仅滚到安全位置并 hover 正文
     const errText = await withIntentional(
       'C15',
       (info) => (info.kind === 'http>=400' && info.status === 401) || /401|Unauthorized|Failed to load resource/.test(`${info.text || ''} ${info.url || ''}`),
       async () => {
-        await src.locator('[data-action="translate"]').click();
+        await hoverParagraphAction(page, firstParaId, 'translate');
         await page.waitForSelector(`.reader-block[data-block-wrapper-id="${firstParaId}"] .reader-trans-error`, { timeout: 10000 });
         return (await page.locator(`.reader-block[data-block-wrapper-id="${firstParaId}"] .reader-trans-error`).innerText()).replace(/\s+/g, ' ').trim();
       },
@@ -2706,7 +2780,7 @@ async function runDesktop(ctx, page, env) {
     const ch1SessionBefore = stCh1Pre.latest; // 切章会 flush 当前会话，作为第 2 章阅读前的基线
     await page.locator('[data-toolbar-action="ai"]').click();
     await page.waitForSelector('[data-ai-popover]');
-    const ch1Translatable = await page.locator('[data-action="translate"]').count();
+    const ch1Translatable = await page.locator('[data-source-block][data-translatable="true"]').count();
     await page.locator('[data-ai-action="translate-chapter"]').click();
     await page.waitForSelector('[data-ai-progress]', { timeout: 4000 });
     await page.waitForSelector('[data-ai-progress]', { state: 'detached', timeout: 90000 });
@@ -2997,7 +3071,7 @@ async function runDesktop(ctx, page, env) {
     await hoverParagraphAction(page, hlBlockId, 'highlight');
     await page.waitForSelector('.reader-source.is-highlighted', { timeout: 5000 });
     const hlWithLens = await readLens();
-    await page.locator(`.reader-source[data-block-id="${hlBlockId}"]`).locator('[data-action="highlight"]').click();
+    await hoverParagraphAction(page, hlBlockId, 'highlight');
     await page.waitForFunction(() => !document.querySelector('.reader-source.is-highlighted'), null, { timeout: 5000 });
     recordCheck(entry, '开启单词透镜时英文段落划线操作仍正常（高亮可加可取消，ruby 数量不变）', hlWithLens.count === lensInt.count && hlWithLens.count > 0, `highlighted rubies=${hlWithLens.count}/${lensInt.count}（翻译流程见 C13–C17，均在透镜开启状态下完成）`);
     await dismissToasts(page);
@@ -3741,6 +3815,12 @@ async function runDesktop(ctx, page, env) {
     });
     recordCheck(entry, 'Tab 聚焦元素显示可见焦点样式（:focus-visible 2px 轮廓）', !!focusInfo.tag && focusInfo.tag !== 'BODY' && focusInfo.outlineStyle !== 'none' && parseFloat(focusInfo.outlineWidth) >= 1.5, JSON.stringify(focusInfo));
 
+    // 回到章首再测试向下快捷键（上一步可能停在章末，避免向下滚动被边界钳制）
+    await page.evaluate(() => {
+      const sc = document.querySelector('[data-reader-scroll]');
+      if (sc) sc.scrollTop = 0;
+    });
+    await sleep(350);
     // 点击正文左边距空白，让焦点离开按钮
     await page.locator('[data-reader-scroll]').click({ position: { x: 160, y: 420 } });
     await sleep(200);
@@ -3816,10 +3896,11 @@ async function runDesktop(ctx, page, env) {
 
     // 输入框聚焦时不触发快捷键（笔记编辑框）
     const pickNotePara = () => {
-      const cands = Array.from(document.querySelectorAll('[data-source-block][data-block-type="paragraph"] [data-action="note"]'))
+      const cands = Array.from(document.querySelectorAll('[data-source-block][data-block-type="paragraph"]'))
+        .filter((b) => (b.textContent || '').trim().length >= 12 && b.getAttribute('data-translatable') === 'true')
         .map((b) => {
-          const r = b.closest('[data-source-block]').getBoundingClientRect();
-          return { id: Number(b.closest('[data-source-block]').dataset.blockId), top: r.top, bottom: r.bottom };
+          const r = b.getBoundingClientRect();
+          return { id: Number(b.dataset.blockId), top: r.top, bottom: r.bottom };
         })
         .filter((x) => x.top > 150 && x.bottom < window.innerHeight - 70);
       return cands.length ? cands[Math.floor(cands.length / 2)] : null;
@@ -3834,32 +3915,29 @@ async function runDesktop(ctx, page, env) {
     }
     recordCheck(entry, '找到视口内可写笔记的段落（整段位于顶栏下方、视口内）', !!notePick, notePick ? `blockId=${notePick.id} top=${Math.round(notePick.top)} bottom=${Math.round(notePick.bottom)}` : 'none');
     const notePid = notePick ? notePick.id : 0;
-    const nsrc = page.locator(`.reader-source[data-block-id="${notePid}"]`);
-    // 段落已在视口内完整可见：hover 后等待段落操作条过渡结束（180ms）再点击，避免元素移动导致点击不稳定
-    await nsrc.scrollIntoViewIfNeeded();
-    await sleep(250);
-    await nsrc.locator('.reader-prose').first().hover();
-    await sleep(520);
-    await nsrc.locator('[data-action="note"]').click();
-    const ta = page.locator(`#reader-note-input-${notePid}`);
+    await hoverParagraphAction(page, notePid, 'note');
+    const ta = page.locator('[data-selection-popover] [data-legacy-note-input]');
     await ta.waitFor({ timeout: 4000 });
+    await ta.click();
     const focusedType = await page.evaluate(() => document.activeElement?.tagName);
     const scAtEdit = await getScroll(page);
     const typed = 'p b [ ] Space 不会被当成快捷键';
     await page.keyboard.type(typed);
     await sleep(350);
-    const guard = await page.evaluate((id) => ({
-      value: document.querySelector(`#reader-note-input-${id}`)?.value || '',
+    const guard = await page.evaluate(() => ({
+      value: document.querySelector('[data-selection-popover] [data-legacy-note-input]')?.value || '',
       chapter: Number(document.querySelector('[data-chapter-index]')?.getAttribute('data-chapter-index')),
       hudNodes: document.querySelectorAll('.reading-hud, [data-reading-hud], [data-hud-toggle], .reader-hud').length,
-    }), notePid);
+    }));
     const dbGuard = await readDB(page);
     const guardBm = dbGuard.annotations.filter((a) => a.bookId === 'sample-slow-reading' && a.type === 'bookmark').length;
     const guardScroll = await getScroll(page);
     recordCheck(entry, '输入框聚焦时快捷键不误触发（文本完整输入、未换章、未加书签、未滚动、无计时/暂停控件）', focusedType === 'TEXTAREA' && guard.value === typed && guard.chapter === ch0 && guardBm === bmBefore && guardScroll.chapterIndex === ch0 && Math.abs(guardScroll.scrollTop - scAtEdit.scrollTop) < 2 && guard.hudNodes === 0, JSON.stringify({ focusedType, value: guard.value.slice(0, 24), chapter: guard.chapter, scrollTop: Math.round(guardScroll.scrollTop), bookmarks: guardBm, hudNodes: guard.hudNodes }));
     await page.keyboard.press('Escape');
     await ta.waitFor({ state: 'detached', timeout: 3000 });
-    recordCheck(entry, '笔记编辑框内 Esc 取消编辑（不保存）', (await page.locator(`#reader-note-input-${notePid}`).count()) === 0);
+    recordCheck(entry, '整段笔记编辑框内 Esc 取消编辑（不保存）', (await page.locator('[data-selection-popover] [data-legacy-note-input]').count()) === 0);
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForSelector('[data-selection-popover]', { state: 'detached', timeout: 3000 }).catch(() => {});
   });
 
   // -------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ChangeEvent,
@@ -8,6 +9,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import {
+  Archive,
   Check,
   Download,
   FileText,
@@ -20,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Timer,
+  Upload,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import type { AppSettings } from '../types';
@@ -27,11 +30,15 @@ import { isAIConfigured } from '../lib/ai';
 import { READER_LIMITS } from '../lib/defaults';
 import { ENGLISH_LEVEL_OPTIONS, getEnglishLevelLabel } from '../lib/wordLens';
 import { APP_VERSION, APP_VERSION_LABEL } from '../lib/version';
+import { type PreparedBackup } from '../lib/backup';
+import type { BackupCommitSummary } from '../lib/db';
 import AISettingsPanel from '../components/AISettingsPanel';
 import BrandMark from '../components/BrandMark';
 import ConfirmDialog from '../components/ConfirmDialog';
+import Modal from '../components/Modal';
 import { useToast } from '../components/ToastProvider';
 import { downloadBlob, errorMessage, formatDateStamp } from '../components/ui-utils';
+import '../styles/backup.css';
 
 const GOAL_MIN = READER_LIMITS.dailyGoalMinutes.min;
 const GOAL_MAX = READER_LIMITS.dailyGoalMinutes.max;
@@ -89,9 +96,13 @@ export default function SettingsPage() {
     ready,
     settings,
     sessions,
+    books,
     updateSettings,
     resetStats,
     exportData,
+    exportBackup,
+    prepareBackupImport,
+    applyBackupImport,
   } = useApp();
   const toast = useToast();
 
@@ -104,6 +115,14 @@ export default function SettingsPage() {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [backupExporting, setBackupExporting] = useState(false);
+  const [backupPreparing, setBackupPreparing] = useState(false);
+  const [backupApplying, setBackupApplying] = useState(false);
+  const [backupPrepared, setBackupPrepared] = useState<PreparedBackup | null>(null);
+  const [backupMode, setBackupMode] = useState<'merge' | 'replace'>('merge');
+  const [backupReplaceConfirm, setBackupReplaceConfirm] = useState(false);
+  const [lastImportSummary, setLastImportSummary] = useState<BackupCommitSummary | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const aiReady = useMemo(() => {
     try {
@@ -220,6 +239,83 @@ export default function SettingsPage() {
       setExporting(false);
     }
   }, [exportData, exporting, toast]);
+
+  const handleExportBackup = useCallback(async () => {
+    if (backupExporting) return;
+    setBackupExporting(true);
+    try {
+      const blob = await exportBackup();
+      const filename = `read-ing-backup-${formatDateStamp(new Date())}.zip`;
+      const result = await downloadBlob(blob, filename);
+      if (result === 'shared') {
+        toast.success(`已通过系统分享导出完整备份 ${filename}（不含 API Key / token / 凭据）。`, { title: '完整备份已导出' });
+      } else if (result === 'cancelled') {
+        toast.info(`已取消导出 ${filename}。`, { title: '导出已取消' });
+      } else {
+        toast.success(`已开始下载完整备份 ${filename}；书籍原始字节、PDF、进度、会话、新旧标注已打包，凭据已排除。`, { title: '完整备份已导出' });
+      }
+    } catch (err) {
+      toast.error(errorMessage(err), { title: '完整备份导出失败' });
+    } finally {
+      setBackupExporting(false);
+    }
+  }, [backupExporting, exportBackup, toast]);
+
+  const handleBackupFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || backupPreparing) return;
+      setBackupPreparing(true);
+      setLastImportSummary(null);
+      try {
+        const prepared = await prepareBackupImport(file);
+        setBackupPrepared(prepared);
+        setBackupMode('merge');
+        setBackupReplaceConfirm(false);
+      } catch (err) {
+        toast.error(errorMessage(err), { title: '备份校验失败，未修改任何数据' });
+      } finally {
+        setBackupPreparing(false);
+      }
+    },
+    [backupPreparing, prepareBackupImport, toast],
+  );
+
+  const runBackupImport = useCallback(
+    async (mode: 'merge' | 'replace') => {
+      if (!backupPrepared || backupApplying) return;
+      setBackupApplying(true);
+      setBackupReplaceConfirm(false);
+      try {
+        const summary = await applyBackupImport(backupPrepared, mode);
+        setLastImportSummary(summary);
+        setBackupPrepared(null);
+        setBackupMode('merge');
+        const annotationTotal = summary.annotationsAdded + summary.selectionAnnotationsAdded;
+        const action = mode === 'replace' ? '已按备份还原' : '已合并导入';
+        toast.success(
+          `${action}：新增 ${summary.booksAdded} 本书${summary.booksSkipped ? `（跳过已存在 ${summary.booksSkipped} 本）` : ''}，进度 +${summary.progressAdded}，会话 +${summary.sessionsAdded}，标注 +${annotationTotal}（选区 +${summary.selectionAnnotationsAdded}），译文 +${summary.translationsAdded}。${mode === 'merge' ? '现有书籍、进度、标注与设置保持不变。' : '备份不含 AI Key；同服务商本机 Key 已保留。'}`,
+          { title: '备份导入完成' },
+        );
+      } catch (err) {
+        toast.error(errorMessage(err), { title: mode === 'replace' ? '还原失败，原数据未更改' : '合并失败，原数据未更改' });
+      } finally {
+        setBackupApplying(false);
+      }
+    },
+    [applyBackupImport, backupApplying, backupPrepared, toast],
+  );
+
+  const handleStartBackupImport = useCallback(() => {
+    if (!backupPrepared || backupApplying) return;
+    if (backupMode === 'replace') {
+      if (!backupPrepared.preview.canReplace) return;
+      setBackupReplaceConfirm(true);
+      return;
+    }
+    void runBackupImport('merge');
+  }, [backupApplying, backupMode, backupPrepared, runBackupImport]);
 
   const handleReset = useCallback(async () => {
     if (resetting) return;
@@ -620,13 +716,64 @@ export default function SettingsPage() {
               <p className="set-data-sub">导出备份，或只清空阅读统计。书库、进度、笔记与译文始终保留，除非你主动删除书籍。</p>
             </div>
             <div className="set-data-rows">
+              <div className="set-data-row set-data-row--backup">
+                <span className="set-data-icon set-data-icon--backup" aria-hidden="true">
+                  <Archive />
+                </span>
+                <div className="set-data-text">
+                  <strong>完整本地备份（ZIP）</strong>
+                  <p>
+                    打包全部书籍原始文件（EPUB / TXT / MD / HTML / FB2 / CBZ 字节与 PDF 字节）、书籍记录、阅读进度、脱敏设置、阅读会话、整段标注、选区标注、书签与译文；不含 API Key / token / 凭据。
+                    导入前先完整校验路径、重复条目、大小、SHA-256 与引用完整性，再以事务写入；合并导入不会覆盖现有书籍或数据。
+                  </p>
+                  {lastImportSummary ? (
+                    <p className="backup-last-summary" data-testid="backup-last-summary">
+                      上次导入：新增 {lastImportSummary.booksAdded} 本书、{lastImportSummary.bookFilesAdded + lastImportSummary.pdfFilesAdded} 个原始文件、{lastImportSummary.sessionsAdded} 条会话、{lastImportSummary.annotationsAdded + lastImportSummary.selectionAnnotationsAdded} 条标注。
+                    </p>
+                  ) : null}
+                </div>
+                <div className="set-data-actions backup-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void handleExportBackup()}
+                    disabled={backupExporting || backupPreparing || backupApplying}
+                    aria-busy={backupExporting || undefined}
+                    data-testid="backup-export"
+                  >
+                    {backupExporting ? <Loader2 className="spin" aria-hidden="true" /> : <Archive aria-hidden="true" />}
+                    {backupExporting ? '正在打包…' : '导出完整备份'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => backupInputRef.current?.click()}
+                    disabled={backupExporting || backupPreparing || backupApplying}
+                    aria-busy={backupPreparing || undefined}
+                    data-testid="backup-import"
+                  >
+                    {backupPreparing ? <Loader2 className="spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                    {backupPreparing ? '正在校验…' : '导入备份'}
+                  </button>
+                  <input
+                    ref={backupInputRef}
+                    type="file"
+                    accept=".zip,.json,application/zip,application/json"
+                    className="sr-only"
+                    onChange={(event) => void handleBackupFile(event)}
+                    data-testid="backup-import-input"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  />
+                </div>
+              </div>
               <div className="set-data-row">
                 <span className="set-data-icon" aria-hidden="true">
                   <Download />
                 </span>
                 <div className="set-data-text">
                   <strong>导出全部数据</strong>
-                  <p>下载 JSON 备份（书库元数据、阅读进度、标注、统计与脱敏设置），不含 API Key、书籍正文与译文。</p>
+                  <p>下载旧版 JSON（书库元数据、阅读进度、标注、统计与脱敏设置），不含 API Key、书籍正文、PDF 字节与译文。可用于兼容旧版或只迁移标注/统计；完整还原请使用上方 ZIP 备份。</p>
                 </div>
                 <button
                   type="button"
@@ -660,6 +807,178 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+
+          <Modal
+            open={!!backupPrepared}
+            title="导入本地备份"
+            description={
+              backupPrepared
+                ? `${backupPrepared.fileName} · ${backupPrepared.preview.kind === 'zip' ? '完整 ZIP 备份' : '旧版 JSON 备份'} · 导出于 ${new Date(backupPrepared.preview.exportedAt).toLocaleString('zh-CN')}`
+                : undefined
+            }
+            size="lg"
+            className="backup-import-modal"
+            onClose={backupApplying ? undefined : () => setBackupPrepared(null)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setBackupPrepared(null)}
+                  disabled={backupApplying}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className={clsx('btn', backupMode === 'replace' ? 'btn-danger' : 'btn-primary')}
+                  onClick={handleStartBackupImport}
+                  disabled={backupApplying || (backupMode === 'replace' && !backupPrepared?.preview.canReplace)}
+                  aria-busy={backupApplying || undefined}
+                  data-testid="backup-import-confirm"
+                >
+                  {backupApplying ? <Loader2 className="spin" aria-hidden="true" /> : backupMode === 'replace' ? <RotateCcw aria-hidden="true" /> : <Check aria-hidden="true" />}
+                  {backupApplying ? '正在导入…' : backupMode === 'replace' ? '清空并还原…' : '合并导入'}
+                </button>
+              </>
+            }
+          >
+            {backupPrepared ? (
+              <div className="backup-preview" data-testid="backup-preview">
+                <div className="backup-privacy-note">
+                  <ShieldCheck size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>凭据已排除：备份不包含 API Key、token 或 credentials；导入不会覆盖本机已保存的 AI Key。</span>
+                </div>
+
+                {backupPrepared.preview.kind === 'legacy-json' ? (
+                  <div className="backup-warning" data-testid="backup-legacy-warning">
+                    <strong>旧版 JSON 备份仅含元数据</strong>
+                    <p>
+                      其中 {backupPrepared.preview.metadataBookCount} 本书籍只有书名/格式元数据，没有正文与原始字节，无法恢复书籍。
+                      导入仅会把匹配当前书库的进度、标注、书签、会话与生词合并进来；不会修改现有书籍、进度或设置，也不会删除任何数据。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="backup-stats">
+                    <div>
+                      <span>书籍</span>
+                      <strong>{backupPrepared.preview.bookCount}</strong>
+                      <small>
+                        {backupPrepared.preview.conflicts.books > 0
+                          ? `冲突 ${backupPrepared.preview.conflicts.books} 本将跳过 · 可新增 ${backupPrepared.preview.willAdd.books} 本`
+                          : `无冲突 · 可新增 ${backupPrepared.preview.willAdd.books} 本`}
+                      </small>
+                    </div>
+                    <div>
+                      <span>原始文件</span>
+                      <strong>{backupPrepared.preview.originalFileCount}</strong>
+                      <small>{backupPrepared.preview.missingOriginalCount > 0 ? `${backupPrepared.preview.missingOriginalCount} 本无原始文件（旧版/示例书）` : '全部含原始字节'}</small>
+                    </div>
+                    <div>
+                      <span>阅读进度</span>
+                      <strong>{backupPrepared.preview.progressCount}</strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.progress}</small>
+                    </div>
+                    <div>
+                      <span>阅读会话</span>
+                      <strong>{backupPrepared.preview.sessionCount}</strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.sessions}</small>
+                    </div>
+                    <div>
+                      <span>整段标注 / 书签</span>
+                      <strong>
+                        {backupPrepared.preview.annotationCount}
+                        {backupPrepared.preview.bookmarkCount > 0 ? ` / ${backupPrepared.preview.bookmarkCount}` : ''}
+                      </strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.annotations}</small>
+                    </div>
+                    <div>
+                      <span>选区标注</span>
+                      <strong>{backupPrepared.preview.selectionCount}</strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.selectionAnnotations}</small>
+                    </div>
+                    <div>
+                      <span>译文</span>
+                      <strong>{backupPrepared.preview.translationCount}</strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.translations}</small>
+                    </div>
+                    <div>
+                      <span>生词本</span>
+                      <strong>{backupPrepared.preview.vocabularyCount}</strong>
+                      <small>可新增 {backupPrepared.preview.willAdd.vocabulary}</small>
+                    </div>
+                    <div>
+                      <span>解压数据量</span>
+                      <strong>{(backupPrepared.preview.totalUncompressedBytes / 1024 / 1024).toFixed(2)} MB</strong>
+                      <small>已通过结构与 SHA-256 校验</small>
+                    </div>
+                  </div>
+                )}
+
+                <div className="backup-mode-section">
+                  <span className="backup-mode-title">导入方式</span>
+                  <div className="backup-mode-options" role="radiogroup" aria-label="导入方式">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={backupMode === 'merge'}
+                      className={clsx('backup-mode-card', backupMode === 'merge' && 'is-active')}
+                      onClick={() => setBackupMode('merge')}
+                      data-backup-mode="merge"
+                    >
+                      <span className="backup-mode-radio" aria-hidden="true" />
+                      <span>
+                        <strong>合并到现有书库（推荐）</strong>
+                        <small>
+                          绝不覆盖或删除当前书库、进度、标注、会话与设置；相同 ID 的书籍/记录跳过，仅新增不冲突部分。
+                          {backupPrepared.preview.kind === 'zip' ? ' 合并模式不会更改现有设置与 AI Key。' : ''}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={backupMode === 'replace'}
+                      className={clsx('backup-mode-card', backupMode === 'replace' && 'is-danger is-active')}
+                      onClick={() => setBackupMode('replace')}
+                      disabled={!backupPrepared.preview.canReplace}
+                      data-backup-mode="replace"
+                    >
+                      <span className="backup-mode-radio" aria-hidden="true" />
+                      <span>
+                        <strong>清空现有书库并按备份还原{backupPrepared.preview.canReplace ? '' : '（旧版 JSON 不可用）'}</strong>
+                        <small>
+                          {backupPrepared.preview.canReplace
+                            ? `会先删除当前 ${books.length} 本书及本地进度、标注、会话、译文与原始文件，再恢复为备份中的完整状态（含设置）。需再次确认；AI Key 仅在备份与本机服务商/地址一致时保留。`
+                            : '旧版 JSON 备份不含书籍正文与原始字节，不能用于清空还原；请使用“合并到现有书库”。'}
+                        </small>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </Modal>
+
+          <ConfirmDialog
+            open={backupReplaceConfirm}
+            title="清空现有书库并还原？"
+            description={
+              backupPrepared ? (
+                <>
+                  将删除当前 {books.length} 本书、进度、整段标注、选区标注、书签、会话、译文与原始文件，然后还原
+                  {backupPrepared.fileName} 中的 {backupPrepared.preview.bookCount} 本书与全部记录。此操作不可撤销，建议先导出当前书库备份。
+                </>
+              ) : undefined
+            }
+            confirmLabel="确认清空并还原"
+            loading={backupApplying}
+            tone="danger"
+            onConfirm={() => void runBackupImport('replace')}
+            onCancel={() => {
+              if (!backupApplying) setBackupReplaceConfirm(false);
+            }}
+          />
         </section>
 
         {/* 关于 Read I.N.G */}

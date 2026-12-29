@@ -20,6 +20,7 @@ import type {
   ReadingProgress,
   SelectionAnnotation,
   SelectionHighlightColor,
+  VocabularyEntry,
 } from '../types';
 import { useApp } from '../store/AppContext';
 import { useToast } from '../components/ToastProvider';
@@ -30,6 +31,8 @@ import { clampNumber, displayPercent } from '../hooks/trackerHelpers';
 import { parseVolumeKeyDirection, planPageTurn } from '../hooks/pagingHelpers';
 import { resolvePageTurn } from '../lib/paged';
 import { patchSelectionAnnotation, type SelectionDraft } from '../lib/selection';
+import { definitionFromCandidates, detectWordLanguage, lookupLexiconCandidates } from '../lib/lexicon';
+import { isDuplicateVocabulary, normalizeVocabularyWord } from '../lib/vocabulary';
 import ReaderToolbar from '../components/reader/ReaderToolbar';
 import ChapterView from '../components/reader/ChapterView';
 import TocDrawer, { type TocDrawerTab } from '../components/reader/TocDrawer';
@@ -45,6 +48,7 @@ import SelectionPopover from '../components/reader/SelectionPopover';
 import { useReaderSelection, type SelectionAnchorRect } from '../components/reader/useReaderSelection';
 import type { BookSearchResult } from '../lib/search';
 import { IDLE_CHAPTER_JOB, useTranslationEngine } from '../components/reader/useTranslationEngine';
+import { useForwardTranslation } from '../hooks/useForwardTranslation';
 import {
   READER_FONT_STACKS,
   collectVisibleSourceBlockIds,
@@ -66,6 +70,26 @@ type PendingIntent =
   | { kind: 'visible' };
 
 type PendingIntentWithAi = PendingIntent & { aiSnapshot?: AIConfig; nonce: number };
+
+interface ReaderExternalTarget {
+  chapterIndex: number;
+  blockId: number;
+  annotationId?: string;
+}
+
+function parseReaderTarget(search: string, chapterCount: number): ReaderExternalTarget | null {
+  if (!search || chapterCount <= 0) return null;
+  const params = new URLSearchParams(search);
+  const chapterRaw = params.get('chapter');
+  const blockRaw = params.get('block');
+  if (chapterRaw === null || blockRaw === null) return null;
+  const chapterIndex = Number(chapterRaw);
+  const blockId = Number(blockRaw);
+  if (!Number.isInteger(chapterIndex) || chapterIndex < 0 || chapterIndex >= chapterCount) return null;
+  if (!Number.isInteger(blockId) || blockId < 0) return null;
+  const annotationId = params.get('ann') || undefined;
+  return { chapterIndex, blockId, annotationId };
+}
 
 const EMPTY_STRINGS: Record<number, string> = {};
 const EMPTY_FLAGS: Record<number, boolean> = {};
@@ -178,10 +202,14 @@ function ReaderView({ book }: { book: Book }) {
     selectionAnnotations,
     saveSelectionAnnotation,
     removeSelectionAnnotation,
+    vocabulary,
+    saveVocabulary,
   } = useApp();
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const vocabularyRef = useRef(vocabulary);
+  vocabularyRef.current = vocabulary;
 
   // -------------------------------------------------------------------------
   // 阅读偏好：本地乐观更新 + 串行化持久化（避免异步写库回写造成滑块回跳）
@@ -272,11 +300,15 @@ function ReaderView({ book }: { book: Book }) {
   // 章节与初始进度
   // -------------------------------------------------------------------------
   const initialProgressRef = useRef<ReadingProgress | null>(progress[book.id] ?? null);
+  const externalTarget = useMemo(
+    () => parseReaderTarget(location.search, book.chapters.length),
+    [location.search, book.chapters.length],
+  );
   const initialChapter = useMemo(() => {
     const maxIdx = Math.max(0, book.chapters.length - 1);
-    const raw = initialProgressRef.current?.chapterIndex ?? 0;
+    const raw = externalTarget ? externalTarget.chapterIndex : initialProgressRef.current?.chapterIndex ?? 0;
     return clampNumber(Math.floor(Number.isFinite(raw) ? raw : 0), 0, maxIdx);
-  }, [book.chapters.length]);
+  }, [book.chapters.length, externalTarget]);
   const [chapterIndex, setChapterIndex] = useState(initialChapter);
   const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
   const scrollRef = useRef<HTMLElement | null>(null);
@@ -343,10 +375,52 @@ function ReaderView({ book }: { book: Book }) {
     enabled: true,
   });
   const selectionUiOpen = selection.state !== null;
+  const selectionOpenEdit = selection.openEdit;
+  const externalTargetKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!externalTarget) return;
+    const key = `${externalTarget.chapterIndex}:${externalTarget.blockId}:${externalTarget.annotationId ?? ''}`;
+    if (externalTargetKeyRef.current === key) return;
+    externalTargetKeyRef.current = key;
+    const target = externalTarget;
+    let popoverTimer: number | null = null;
+    const openTimer = window.setTimeout(() => {
+      const jumped = jumpToBlock(target.blockId, target.chapterIndex);
+      if (!jumped) {
+        setChapterIndex(target.chapterIndex);
+      }
+      if (target.annotationId) {
+        popoverTimer = window.setTimeout(() => {
+          const root = scrollRef.current;
+          if (!root) return;
+          const marks = Array.from(root.querySelectorAll<HTMLElement>('mark.selection-mark'));
+          const mark = marks.find((el) =>
+            (el.getAttribute('data-selection-ids') || '').split(/\s+/).includes(target.annotationId as string),
+          );
+          if (!mark) return;
+          const rect = mark.getBoundingClientRect();
+          selectionOpenEdit(target.annotationId as string, {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+          });
+        }, 260);
+      }
+    }, 180);
+    return () => {
+      window.clearTimeout(openTimer);
+      if (popoverTimer !== null) window.clearTimeout(popoverTimer);
+    };
+  }, [externalTarget, jumpToBlock, selectionOpenEdit, scrollRef]);
   const activePopoverAnnotation =
     selection.state?.mode === 'edit'
       ? selectionAnnotations.find((a) => a.id === selection.state?.annotationId) ?? null
       : null;
+  const selectionBlockId =
+    selection.state?.mode === 'new'
+      ? selection.state.draft?.ranges[0]?.blockId ?? null
+      : activePopoverAnnotation?.ranges[0]?.blockId ?? null;
 
   // 中英朗读（系统语音，不占用底部）
   const onTtsError = useCallback((message: string) => {
@@ -388,7 +462,23 @@ function ReaderView({ book }: { book: Book }) {
     startBlocksJob,
     stopAll: stopAllTranslations,
     clearChapter,
+    injectTranslations,
   } = engine;
+
+  const forward = useForwardTranslation({
+    book,
+    ai: settings.ai,
+    targetLanguage: settings.ai.targetLanguage,
+    currentChapterIndex: chapterIndex,
+    getStartBlockId: () => {
+      const ids = paged ? pager.visibleBlockIds() : collectVisibleSourceBlockIds(scrollRef.current);
+      return ids[0] ?? frontierBlockId;
+    },
+    loadChapterTranslations,
+    saveChapterTranslation,
+    injectTranslations,
+    toast,
+  });
 
   // 切章 / 切换目标语言后的首帧（engine effect 尚未执行）不展示上一章的译文状态，避免闪烁
   const engineKey = `${book.id}:${chapterIndex}:${settings.ai.targetLanguage}`;
@@ -1001,6 +1091,73 @@ function ReaderView({ book }: { book: Book }) {
     [openSelectionEdit],
   );
 
+  const handleCopySelectionText = useCallback(async (text: string): Promise<boolean> => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) toastRef.current.success('已复制选区文本');
+    else toastRef.current.error('复制失败，请手动选择文本复制');
+    return ok;
+  }, []);
+
+  const handleAddVocabularyFromSelection = useCallback(
+    async (payload: {
+      word: string;
+      quote: string;
+      contextBefore: string;
+      contextAfter: string;
+      blockId: number | null;
+    }): Promise<void> => {
+      const { book: bk, chapter: ch, chapterIndex: chIdx } = latestRef.current;
+      const word = payload.word.replace(/\s+/g, ' ').trim();
+      if (!word) return;
+      const language = detectWordLanguage(word, bk.language);
+      const duplicate = isDuplicateVocabulary(vocabularyRef.current, word, language);
+      if (duplicate) {
+        toastRef.current.info(`生词本已有「${duplicate.word}」（${duplicate.language}），未重复添加`);
+        return;
+      }
+      const candidates = lookupLexiconCandidates(word, {
+        saved: vocabularyRef.current,
+        fallbackLanguage: language,
+      });
+      const definition = definitionFromCandidates(candidates, language);
+      const now = Date.now();
+      const context = [payload.contextBefore, payload.quote, payload.contextAfter]
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join(' … ')
+        .slice(0, 2000);
+      const entry: VocabularyEntry = {
+        id: newId(),
+        word: word.slice(0, 160),
+        normalizedWord: normalizeVocabularyWord(word),
+        language,
+        source: 'selection',
+        status: 'new',
+        createdAt: now,
+        updatedAt: now,
+        bookId: bk.id,
+        chapterIndex: chIdx,
+        bookTitle: bk.title,
+        chapterTitle: ch?.title ?? `第 ${chIdx + 1} 章`,
+      };
+      if (definition) entry.definition = definition;
+      if (context) entry.context = context;
+      if (payload.contextBefore.trim()) entry.contextBefore = payload.contextBefore.trim().slice(0, 300);
+      if (payload.contextAfter.trim()) entry.contextAfter = payload.contextAfter.trim().slice(0, 300);
+      if (payload.blockId !== null) entry.blockId = payload.blockId;
+      try {
+        await saveVocabulary(entry);
+        toastRef.current.success(
+          definition ? '已加入生词本（附离线释义，可在标注中心复习）' : '已加入生词本（暂无离线释义，可稍后编辑补充）',
+        );
+      } catch (err) {
+        console.warn('[readest] 收藏生词失败', err);
+        toastRef.current.error('收藏生词失败，请重试');
+      }
+    },
+    [saveVocabulary],
+  );
+
   // 切换章节 / 布局 / 打开其他弹层时收起选区浮层；编辑目标被删除时也收起
   useEffect(() => {
     closeSelectionPopover();
@@ -1426,8 +1583,6 @@ function ReaderView({ book }: { book: Book }) {
       hasNextChapter={hasNextChapter}
       nextChapterTitle={nextChapterTitle}
       onNextChapter={goNextChapter}
-      onTranslate={handleTranslateBlock}
-      onToggleHighlight={handleToggleHighlight}
       onSaveNote={handleSaveNote}
       onDeleteNote={handleDeleteAnnotation}
       onRetranslate={handleRetranslateBlock}
@@ -1498,6 +1653,11 @@ function ReaderView({ book }: { book: Book }) {
         data-reader-scroll
         data-reader-layout={paged ? 'page' : 'scroll'}
         onClick={handleReaderClick}
+        onContextMenu={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (target && typeof target.closest === 'function' && target.closest('[data-selection-popover], textarea, input')) return;
+          event.preventDefault();
+        }}
         onPointerDown={handleReaderPointerDown}
         onPointerUp={handleReaderPointerUp}
         onPointerCancel={handleReaderPointerCancel}
@@ -1585,6 +1745,26 @@ function ReaderView({ book }: { book: Book }) {
           onUpdate={handleUpdateSelection}
           onDelete={handleDeleteSelection}
           onClose={closeSelectionPopover}
+          onCopyText={handleCopySelectionText}
+          onAddVocabulary={handleAddVocabularyFromSelection}
+          legacyTarget={
+            selectionBlockId !== null
+              ? {
+                  blockId: selectionBlockId,
+                  highlighted: highlights.has(selectionBlockId),
+                  note: notes.get(selectionBlockId)?.note,
+                }
+              : null
+          }
+          onToggleLegacyHighlight={handleToggleHighlight}
+          onSaveLegacyNote={async (blockId, noteText) => {
+            await handleSaveNote(blockId, noteText);
+          }}
+          onTranslateLegacyBlock={handleTranslateBlock}
+          ai={settings.ai}
+          bookTitle={book.title}
+          chapterTitle={chapter.title}
+          onOpenAiSettings={handleOpenAiSettings}
         />
       ) : null}
 
@@ -1645,6 +1825,15 @@ function ReaderView({ book }: { book: Book }) {
         onClearChapter={handleClearChapter}
         onOpenSettings={handleOpenAiSettings}
         onConnectAI={() => openAiSetup(null)}
+        forwardJob={forward.job}
+        onForwardStart={(chars) => {
+          if (!prefsRef.current.showTranslations) updatePrefs({ showTranslations: true });
+          void forward.start(chars);
+        }}
+        onForwardPause={forward.pause}
+        onForwardResume={forward.resume}
+        onForwardCancel={forward.cancel}
+        onForwardRetry={() => void forward.retryFailed()}
       />
 
       <TtsPanel

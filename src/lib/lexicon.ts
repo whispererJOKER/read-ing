@@ -1,0 +1,191 @@
+import type { VocabularyEntry } from '../types';
+import { lensGloss, lookupWordLens, type WordLensEntry } from './wordLens';
+import { STARTER_LEXICON } from './lexiconData';
+
+export interface LexiconDefinition {
+  text: string;
+  source: string;
+  cefr?: string;
+  pos?: string;
+  phonetic?: string;
+  example?: string;
+}
+
+export interface LexiconCandidate {
+  word: string;
+  language: string;
+  normalizedWord: string;
+  definitions: LexiconDefinition[];
+  cefr?: string;
+}
+
+export const LEXICON_LANGUAGE_LABELS: Record<string, string> = {
+  en: 'English',
+  zh: '中文',
+  ja: '日本語',
+  ko: '한국어',
+  fr: 'Français',
+  de: 'Deutsch',
+  es: 'Español',
+  ru: 'Русский',
+  und: '未识别',
+};
+
+const STARTER_INDEX = new Map<string, typeof STARTER_LEXICON>();
+for (const entry of STARTER_LEXICON) {
+  const key = `${entry.language}:${normalizeLexiconToken(entry.word)}`;
+  const list = STARTER_INDEX.get(key);
+  if (list) list.push(entry);
+  else STARTER_INDEX.set(key, [entry]);
+}
+
+export function normalizeLexiconToken(raw: string): string {
+  return String(raw ?? '')
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80);
+}
+
+export function detectWordLanguage(word: string, fallback?: string): string {
+  const text = String(word ?? '');
+  const fb = fallback && fallback !== 'mixed' ? fallback : '';
+  const normalized = normalizeLexiconToken(text);
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja';
+  if (/[\uac00-\ud7af]/.test(text)) return 'ko';
+  if (/[\u0400-\u04ff]/.test(text)) return 'ru';
+  if (/[\u4e00-\u9fff]/.test(text)) {
+    const has = (lang: string) => STARTER_INDEX.has(`${lang}:${normalized}`);
+    if (fb === 'ja' && has('ja')) return 'ja';
+    if (fb === 'zh' && has('zh')) return 'zh';
+    if (has('zh') && !has('ja')) return 'zh';
+    if (has('ja') && !has('zh')) return 'ja';
+    return fb === 'ja' ? 'ja' : 'zh';
+  }
+  if (/[a-z]/i.test(text)) {
+    const langs = ['en', 'fr', 'de', 'es'];
+    const hits = langs.filter((lang) => STARTER_INDEX.has(`${lang}:${normalized}`));
+    if (fb && hits.includes(fb)) return fb;
+    if (hits.includes('en')) return 'en';
+    if (hits.length > 0) return hits[0];
+    return fb && langs.includes(fb) ? fb : 'en';
+  }
+  return fb || 'und';
+}
+
+export function extractLookupTerms(text: string, maxTerms = 6): string[] {
+  const raw = String(text ?? '').trim();
+  if (!raw) return [];
+  const whole = normalizeLexiconToken(raw);
+  const out: string[] = [];
+  const push = (value: string) => {
+    const token = normalizeLexiconToken(value);
+    if (token && token.length <= 40 && !out.includes(token)) out.push(token);
+  };
+  if (whole && whole.length <= 40) push(whole);
+  const parts = raw.split(/[\s,.;:!?，。；：！？、"'“”‘’()（）\[\]{}<>《》\n\r]+/u);
+  for (const part of parts) {
+    if (out.length >= maxTerms) break;
+    push(part);
+  }
+  if (whole) push(whole);
+  return out.slice(0, maxTerms);
+}
+
+function fromWordLens(entry: WordLensEntry, matched: string): LexiconCandidate {
+  const cefr = entry.level.toUpperCase();
+  const gloss = lensGloss(entry);
+  const full = entry.senses
+    .slice(0, 4)
+    .map((sense) => `${sense.pos ? `${sense.pos} ` : ''}${sense.zh}`)
+    .join('；');
+  return {
+    word: entry.word,
+    language: 'en',
+    normalizedWord: normalizeLexiconToken(matched) || entry.word,
+    cefr,
+    definitions: [
+      {
+        text: `${full || gloss}（CEFR ${cefr}）`,
+        source: 'WordMaster / CEFR-J / Octanove',
+        cefr,
+        pos: entry.senses[0]?.pos,
+        phonetic: entry.phonetic,
+        example: entry.example,
+      },
+    ],
+  };
+}
+
+/**
+ * 离线多语言词汇候选聚合：Word Lens CEFR 英语词表 + 项目原创多语言基础词表 + 本机生词本。
+ * 不联网、不声称穷尽所有词典；无命中时返回空数组，条目仍可无释义收藏。
+ */
+export function lookupLexiconCandidates(
+  query: string,
+  options: { saved?: VocabularyEntry[]; fallbackLanguage?: string; maxCandidates?: number } = {},
+): LexiconCandidate[] {
+  const maxCandidates = options.maxCandidates ?? 6;
+  const terms = extractLookupTerms(query);
+  const candidates = new Map<string, LexiconCandidate>();
+  const add = (candidate: LexiconCandidate) => {
+    if (candidates.size >= maxCandidates) return;
+    const key = `${candidate.normalizedWord}:${candidate.language}`;
+    const existing = candidates.get(key);
+    if (!existing) {
+      candidates.set(key, { ...candidate, definitions: [...candidate.definitions] });
+      return;
+    }
+    for (const def of candidate.definitions) {
+      if (!existing.definitions.some((d) => d.text === def.text && d.source === def.source)) existing.definitions.push(def);
+    }
+  };
+  for (const term of terms) {
+    const lens = lookupWordLens(term);
+    if (lens) add(fromWordLens(lens, term));
+    const starterMatches = STARTER_LEXICON.filter((e) => normalizeLexiconToken(e.word) === term);
+    const ordered = options.fallbackLanguage
+      ? [...starterMatches.filter((e) => e.language === options.fallbackLanguage), ...starterMatches.filter((e) => e.language !== options.fallbackLanguage)]
+      : starterMatches;
+    for (const entry of ordered) {
+      add({
+        word: entry.word,
+        language: entry.language,
+        normalizedWord: term,
+        definitions: [{ text: entry.definition, source: '项目内置多语言基础词表（原创）', pos: entry.pos, example: entry.example }],
+      });
+    }
+  }
+  for (const saved of options.saved ?? []) {
+    const norm = saved.normalizedWord || normalizeLexiconToken(saved.word);
+    if (!terms.includes(norm)) continue;
+    add({
+      word: saved.word,
+      language: saved.language,
+      normalizedWord: norm,
+      definitions: [
+        {
+          text: saved.definition?.trim() || '（生词本已收藏，暂无释义）',
+          source: '本机生词本',
+          pos: undefined,
+        },
+      ],
+    });
+  }
+  return [...candidates.values()];
+}
+
+export function definitionFromCandidates(candidates: LexiconCandidate[], language?: string): string | undefined {
+  if (candidates.length === 0) return undefined;
+  const preferred = language
+    ? candidates.find((c) => c.language === language) ?? candidates[0]
+    : candidates[0];
+  const parts: string[] = [];
+  for (const def of preferred.definitions.slice(0, 3)) {
+    if (!def.text || parts.includes(def.text)) continue;
+    parts.push(def.text);
+  }
+  return parts.length > 0 ? parts.join('；') : undefined;
+}

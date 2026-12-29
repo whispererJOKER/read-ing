@@ -1,0 +1,206 @@
+/* Read I.N.G · 完整本地备份导入预览 */
+
+.set-data-row--backup {
+  align-items: flex-start;
+  background: var(--surface-raised);
+}
+
+.set-data-icon--backup {
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+
+.set-data-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.backup-actions {
+  flex: 0 0 auto;
+}
+
+.backup-last-summary {
+  margin-top: 5px;
+  color: var(--sage-ink);
+  font-weight: 600;
+}
+
+.backup-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.backup-privacy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--success-soft);
+  color: var(--success-ink);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.backup-privacy-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.backup-warning {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.backup-warning strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.backup-warning p {
+  margin: 0;
+}
+
+.backup-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.backup-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.backup-stats span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.backup-stats strong {
+  font-family: var(--font-num);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.backup-stats small {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted-2);
+}
+
+.backup-mode-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup-mode-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.backup-mode-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.backup-mode-card:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.backup-mode-card.is-active {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.backup-mode-card.is-danger.is-active {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.backup-mode-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.backup-mode-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--muted-2);
+  border-radius: 50%;
+  background: var(--surface-raised);
+}
+
+.backup-mode-card.is-active .backup-mode-radio {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 4px var(--surface-raised);
+  background: var(--accent);
+}
+
+.backup-mode-card.is-danger.is-active .backup-mode-radio {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.backup-mode-card strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.backup-mode-card small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .backup-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .backup-actions {
+    width: 100%;
+  }
+
+  .backup-actions .btn {
+    flex: 1 1 auto;
+  }
+}

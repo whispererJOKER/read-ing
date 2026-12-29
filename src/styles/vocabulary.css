@@ -1,0 +1,298 @@
+/* Read I.N.G · 生词本 */
+.notebook-view-tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-tint);
+}
+
+.notebook-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.notebook-view-tab span {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(34, 31, 26, 0.08);
+  font-size: 11px;
+  text-align: center;
+}
+
+.notebook-view-tab.is-active {
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.notebook-view-tab.is-active span {
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+
+.vocab-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  margin-bottom: 2px;
+}
+
+.vocab-toolbar-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vocab-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+[data-vocabulary-panel] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vocab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vocab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px 18px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background: var(--surface);
+  border-left: 4px solid var(--line-strong);
+}
+
+.vocab-card.is-new {
+  border-left-color: var(--accent);
+}
+
+.vocab-card.is-learning {
+  border-left-color: var(--gold);
+}
+
+.vocab-card.is-mastered {
+  border-left-color: var(--sage);
+}
+
+.vocab-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.vocab-word-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vocab-word {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.vocab-lang {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.vocab-status-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-tint);
+  color: var(--ink-soft);
+}
+
+.vocab-status-badge.is-new {
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+}
+
+.vocab-status-badge.is-learning {
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+}
+
+.vocab-status-badge.is-mastered {
+  background: var(--sage-soft);
+  color: var(--sage-ink);
+}
+
+.vocab-card-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vocab-status-select {
+  min-width: 104px;
+}
+
+.vocab-status-select .select {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 12px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.vocab-definition {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.vocab-definition.is-empty {
+  color: var(--muted-2);
+  font-style: italic;
+}
+
+.vocab-context {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--surface-tint);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.vocab-context > span {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--muted-2);
+}
+
+.vocab-context mark {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--gold-soft);
+  color: var(--ink);
+}
+
+.vocab-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted-2);
+}
+
+.vocab-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.vocab-editor-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vocab-editor-row .notebook-editor-field {
+  flex: 1 1 180px;
+}
+
+.vocab-editor-lang {
+  flex: 0 0 140px;
+}
+
+.vocab-editor-lang .select {
+  height: 42px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+
+.vocab-lookup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+
+.vocab-lookup-note {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .vocab-toolbar {
+    padding: 13px;
+  }
+
+  .vocab-toolbar-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .vocab-toolbar-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .vocab-card {
+    padding: 13px 13px 10px;
+  }
+
+  .vocab-card-tools {
+    width: 100%;
+  }
+
+  .vocab-status-select {
+    flex: 1 1 100px;
+  }
+}

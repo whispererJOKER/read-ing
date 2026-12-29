@@ -1,5 +1,6 @@
 import { DEFAULT_AI_CONFIG } from './defaults';
 import { stripHtml } from './words';
+import { buildBatchTranslationMessages, parseBatchTranslationResponse, type BatchTranslationBatch } from './translationBatch';
 import type {
   AIConfig,
   AIConnectionTestResult,
@@ -586,6 +587,77 @@ export async function translateText(ai: AIConfig, text: string, opts: TranslateO
   const result = full.trim();
   if (!result) throw new Error('AI 返回了空译文，请重试或更换模型。');
   return result;
+}
+
+export interface BatchTranslateOptions {
+  targetLanguage?: string;
+  customPrompt?: string;
+  bookTitle?: string;
+  chapterTitle?: string;
+  signal?: AbortSignal;
+}
+
+/** 批量翻译：复用同一 OpenAI 兼容端点，非流式 JSON 输出；响应经 ID 齐全/唯一/顺序校验后返回 */
+export async function translateBatchItems(
+  ai: AIConfig,
+  batch: BatchTranslationBatch,
+  opts: BatchTranslateOptions = {},
+): Promise<Map<string, string>> {
+  validateForRequest(ai);
+  if (!batch || batch.items.length === 0) return new Map();
+  const messages = buildBatchTranslationMessages(ai, batch, opts);
+  const url = chatCompletionsUrl(ai.baseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  const apiKey = (ai.apiKey || '').trim();
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (isCommandCodeBaseUrl(ai.baseUrl)) headers['CommandCode-Session-Id'] = createCommandCodeSessionId();
+  const rawTemp = typeof ai.temperature === 'number' && Number.isFinite(ai.temperature) ? ai.temperature : 0.2;
+  const temperature = Math.min(2, Math.max(0, rawTemp));
+  const { signal } = opts;
+  if (signal?.aborted) throw createAbortError();
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: (ai.model || '').trim(),
+        messages,
+        temperature,
+        stream: false,
+      }),
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) throw createAbortError();
+    throw new Error(NETWORK_ERROR_MESSAGE);
+  }
+  let raw = '';
+  try {
+    raw = await res.text();
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) throw createAbortError();
+    throw new Error('读取批量翻译响应失败，请重试。');
+  }
+  if (signal?.aborted) throw createAbortError();
+  if (!res.ok) throw new Error(describeHttpError(res.status, raw));
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new Error('AI 服务返回了无法解析的批量翻译响应。');
+  }
+  const obj = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+  if (obj.error) throw new Error(`AI 服务返回错误：${apiErrorDetail(raw) || 'AI 服务返回错误'}`);
+  const choices = obj.choices;
+  const first = Array.isArray(choices) && choices.length > 0 ? (choices[0] as Record<string, unknown>) : undefined;
+  const message = first?.message as Record<string, unknown> | undefined;
+  const content = (extractContent(message?.content) || extractContent(first?.text)).trim();
+  if (!content) throw new Error('AI 返回了空译文，请重试或更换模型。');
+  return parseBatchTranslationResponse(content, batch.items.map((item) => item.id));
 }
 
 /** 将整段 SSE 文本解析为译文（非 ReadableStream 环境的兜底） */

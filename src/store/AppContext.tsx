@@ -13,20 +13,35 @@ import type {
   Annotation,
   AppSettings,
   Book,
+  BookFileRecord,
   ExportBookMeta,
   ExportData,
+  PdfFileRecord,
   ReaderPreferences,
   ReadingProgress,
   ReadingSession,
   SelectionAnnotation,
   TranslationEntry,
+  VocabularyEntry,
 } from '../types';
 import * as db from '../lib/db';
+import { normalizeVocabularyEntry } from '../lib/vocabulary';
 import { createDefaultSettings, mergeSettings } from '../lib/defaults';
-import { detectBookFormat, finalizeBook, parseBookFile } from '../lib/parsers';
+import { detectBookFormat, finalizeBook, parseBookFile, readFileBytes } from '../lib/parsers';
 import { parsePdfFile } from '../lib/pdf';
 import { getSampleBooks } from '../lib/samples';
 import { computeStats } from '../lib/stats';
+import {
+  BACKUP_LIMITS,
+  buildBackupArchive,
+  parseBackupBytes,
+  previewBackup,
+  sha256Hex,
+  type ParsedBackup,
+  type PreparedBackup,
+} from '../lib/backup';
+import type { BackupCommitSummary } from '../lib/db';
+import { APP_VERSION } from '../lib/version';
 
 /**
  * 应用全局状态：启动并行加载 IndexedDB → 首次写入示例书（seeded 标记）→ 提供全部读写方法。
@@ -47,6 +62,8 @@ export interface AppContextValue {
   annotations: Annotation[];
   /** 全部选区标注（按书/章过滤由页面处理） */
   selectionAnnotations: SelectionAnnotation[];
+  /** 全部生词本条目 */
+  vocabulary: VocabularyEntry[];
   /** 启动加载失败时的可读错误信息 */
   error?: string;
 
@@ -68,6 +85,9 @@ export interface AppContextValue {
   /** 新增或覆盖一条选区标注 */
   saveSelectionAnnotation(annotation: SelectionAnnotation): Promise<void>;
   removeSelectionAnnotation(id: string): Promise<void>;
+  /** 新增或覆盖一条生词本条目 */
+  saveVocabulary(entry: VocabularyEntry): Promise<void>;
+  removeVocabulary(id: string): Promise<void>;
   loadChapterTranslations(
     bookId: string,
     chapterIndex: number,
@@ -79,6 +99,12 @@ export interface AppContextValue {
   resetStats(): Promise<void>;
   /** 导出 JSON（脱敏：不含 apiKey；书本仅导出元数据，不包含正文） */
   exportData(): Promise<Blob>;
+  /** 导出完整 ZIP 备份（书籍原始字节、PDF、进度、设置脱敏、会话、新旧标注、书签、译文） */
+  exportBackup(): Promise<Blob>;
+  /** 读取并完整校验备份文件，返回预览信息；不会写入任何数据 */
+  prepareBackupImport(file: File): Promise<PreparedBackup>;
+  /** 事务导入已校验的备份；merge 不覆盖现有数据，replace 仅在显式确认后清空还原 */
+  applyBackupImport(prepared: PreparedBackup, mode: 'merge' | 'replace'): Promise<BackupCommitSummary>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -112,10 +138,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectionAnnotations, setSelectionAnnotations] = useState<SelectionAnnotation[]>([]);
+  const [vocabulary, setVocabulary] = useState<VocabularyEntry[]>([]);
   const [error, setError] = useState<string | undefined>(undefined);
 
-  const stateRef = useRef({ books, progress, settings, sessions, annotations, selectionAnnotations });
-  stateRef.current = { books, progress, settings, sessions, annotations, selectionAnnotations };
+  const stateRef = useRef({ books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary });
+  stateRef.current = { books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary };
 
   const bootstrappedRef = useRef(false);
 
@@ -132,6 +159,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           loadedSessions,
           loadedAnnotations,
           loadedSelections,
+          loadedVocabulary,
         ] = await Promise.all([
           db.getSettings(),
           db.getAllBooks(),
@@ -139,6 +167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           db.getAllSessions(),
           db.getAllAnnotations(),
           db.getAllSelectionAnnotations(),
+          db.getAllVocabulary(),
         ]);
 
         let nextSettings = loadedSettings;
@@ -162,6 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSessions(sortSessions(loadedSessions));
         setAnnotations(loadedAnnotations);
         setSelectionAnnotations(loadedSelections);
+        setVocabulary(loadedVocabulary);
         setError(undefined);
       } catch (err) {
         console.error('[readest] 初始化本地数据失败', err);
@@ -172,6 +202,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  const reloadAllFromDb = useCallback(async (): Promise<void> => {
+    const [loadedSettings, loadedBooks, loadedProgress, loadedSessions, loadedAnnotations, loadedSelections, loadedVocabulary] =
+      await Promise.all([
+        db.getSettings(),
+        db.getAllBooks(),
+        db.getAllProgress(),
+        db.getAllSessions(),
+        db.getAllAnnotations(),
+        db.getAllSelectionAnnotations(),
+        db.getAllVocabulary(),
+      ]);
+    const nextBooks = sortBooks(loadedBooks);
+    const nextProgress = toProgressMap(loadedProgress);
+    const nextSessions = sortSessions(loadedSessions);
+    stateRef.current = {
+      books: nextBooks,
+      progress: nextProgress,
+      settings: loadedSettings,
+      sessions: nextSessions,
+      annotations: loadedAnnotations,
+      selectionAnnotations: loadedSelections,
+      vocabulary: loadedVocabulary,
+    };
+    setSettings(loadedSettings);
+    setBooks(nextBooks);
+    setProgress(nextProgress);
+    setSessions(nextSessions);
+    setAnnotations(loadedAnnotations);
+    setSelectionAnnotations(loadedSelections);
+    setVocabulary(loadedVocabulary);
+  }, []);
+
   // -------------------------------------------------------------------------
   // 书库
   // -------------------------------------------------------------------------
@@ -180,13 +242,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (detectBookFormat(file.name || '', file.type || '') === 'pdf') {
       const { parsed, data } = await parsePdfFile(file);
       const book = finalizeBook(parsed);
-      await db.putPdfFile({ bookId: book.id, data, size: data.byteLength, addedAt: Date.now() });
-      await db.putBook(book);
+      await db.putBookWithSource(book, {
+        kind: 'pdf',
+        record: { bookId: book.id, data, size: data.byteLength, addedAt: Date.now() },
+      });
       setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
       return book;
     }
+    const raw = await readFileBytes(file);
+    const bytes = new Uint8Array(raw);
     const book = await parseBookFile(file);
-    await db.putBook(book);
+    if (bytes.length > 0) {
+      await db.putBookWithSource(book, {
+        kind: 'book',
+        record: {
+          bookId: book.id,
+          data: bytes,
+          size: bytes.length,
+          sha256: await sha256Hex(bytes),
+          fileName: file.name || book.sourceFileName || `${book.id}.${book.format}`,
+          mediaType: file.type || 'application/octet-stream',
+          addedAt: Date.now(),
+        },
+      });
+    } else {
+      await db.putBook(book);
+    }
     setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
     return book;
   }, []);
@@ -203,6 +284,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     setAnnotations((prev) => prev.filter((a) => a.bookId !== bookId));
     setSelectionAnnotations((prev) => prev.filter((a) => a.bookId !== bookId));
+    setVocabulary((prev) => prev.filter((v) => v.bookId !== bookId));
   }, []);
 
   const restoreSamples = useCallback(async (): Promise<void> => {
@@ -305,6 +387,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSelectionAnnotations((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
+  const saveVocabulary = useCallback(async (entry: VocabularyEntry): Promise<void> => {
+    const normalized = normalizeVocabularyEntry(entry);
+    if (!normalized) throw new Error('无效的生词条目');
+    await db.putVocabulary(normalized);
+    setVocabulary((prev) => {
+      const index = prev.findIndex((item) => item.id === normalized.id);
+      if (index === -1) return [...prev, normalized];
+      const next = prev.slice();
+      next[index] = normalized;
+      return next;
+    });
+  }, []);
+
+  const removeVocabulary = useCallback(async (id: string): Promise<void> => {
+    await db.deleteVocabulary(id);
+    setVocabulary((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
   // -------------------------------------------------------------------------
   // 译文缓存
   // -------------------------------------------------------------------------
@@ -347,8 +447,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let freshSessions: ReadingSession[];
     let freshAnnotations: Annotation[];
     let freshSelections: SelectionAnnotation[];
+    let freshVocabulary: VocabularyEntry[];
     try {
-      [freshSettings, freshBooks, freshProgress, freshSessions, freshAnnotations, freshSelections] =
+      [freshSettings, freshBooks, freshProgress, freshSessions, freshAnnotations, freshSelections, freshVocabulary] =
         await Promise.all([
           db.getSettings(),
           db.getAllBooks(),
@@ -356,6 +457,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           db.getAllSessions(),
           db.getAllAnnotations(),
           db.getAllSelectionAnnotations(),
+          db.getAllVocabulary(),
         ]);
     } catch {
       // 数据库不可用时退回内存状态
@@ -366,6 +468,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       freshSessions = s.sessions;
       freshAnnotations = s.annotations;
       freshSelections = s.selectionAnnotations;
+      freshVocabulary = s.vocabulary;
     }
 
     const stats = computeStats(freshSessions);
@@ -402,11 +505,168 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessions: freshSessions,
       annotations: freshAnnotations,
       selectionAnnotations: freshSelections,
+      vocabulary: freshVocabulary,
       stats,
     };
 
     return new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   }, []);
+
+  const exportBackup = useCallback(async (): Promise<Blob> => {
+    const [
+      freshSettings,
+      freshBooks,
+      freshProgress,
+      freshSessions,
+      freshAnnotations,
+      freshSelections,
+      freshTranslations,
+      freshBookFiles,
+      freshPdfFiles,
+      freshVocabulary,
+    ] = await Promise.all([
+      db.getSettings(),
+      db.getAllBooks(),
+      db.getAllProgress(),
+      db.getAllSessions(),
+      db.getAllAnnotations(),
+      db.getAllSelectionAnnotations(),
+      db.getAllTranslations(),
+      db.getAllBookFiles(),
+      db.getAllPdfFiles(),
+      db.getAllVocabulary(),
+    ]);
+    const { data } = await buildBackupArchive({
+      appVersion: APP_VERSION,
+      settings: freshSettings,
+      books: freshBooks,
+      progress: freshProgress,
+      sessions: freshSessions,
+      annotations: freshAnnotations,
+      selectionAnnotations: freshSelections,
+      translations: freshTranslations,
+      vocabulary: freshVocabulary,
+      bookFiles: freshBookFiles,
+      pdfFiles: freshPdfFiles,
+    });
+    return new Blob([data as unknown as BlobPart], { type: 'application/zip' });
+  }, []);
+
+  const prepareBackupImport = useCallback(async (file: File): Promise<PreparedBackup> => {
+    if (!file) throw new Error('未选择备份文件');
+    if (file.size > BACKUP_LIMITS.maxZipBytes) throw new Error('备份文件超过大小上限（256 MiB）');
+    const raw = await readFileBytes(file);
+    const bytes = new Uint8Array(raw);
+    const payload: ParsedBackup = await parseBackupBytes(bytes, file.name || '');
+    const [existingBooks, existingProgress, existingSessions, existingAnnotations, existingSelections, existingTranslations, existingVocabulary] =
+      await Promise.all([
+        db.getAllBooks(),
+        db.getAllProgress(),
+        db.getAllSessions(),
+        db.getAllAnnotations(),
+        db.getAllSelectionAnnotations(),
+        db.getAllTranslations(),
+        db.getAllVocabulary(),
+      ]);
+    const preview = previewBackup(payload, {
+      books: existingBooks,
+      progress: existingProgress,
+      sessions: existingSessions,
+      annotations: existingAnnotations,
+      selectionAnnotations: existingSelections,
+      translations: existingTranslations,
+      vocabulary: existingVocabulary,
+    });
+    return { fileName: file.name || 'backup', payload, preview };
+  }, []);
+
+  const applyBackupImport = useCallback(
+    async (prepared: PreparedBackup, mode: 'merge' | 'replace'): Promise<BackupCommitSummary> => {
+      const { payload } = prepared;
+      if (mode === 'replace' && payload.kind !== 'zip') {
+        throw new Error('旧版 JSON 备份仅含元数据，不支持清空还原；请使用合并导入');
+      }
+      const localSettings = await db.getSettings();
+      const importedSettings = mergeSettings(payload.settings);
+      importedSettings.seeded = true;
+      const sameAi = localSettings.ai.provider === importedSettings.ai.provider && localSettings.ai.baseUrl === importedSettings.ai.baseUrl;
+      importedSettings.ai.apiKey = sameAi ? localSettings.ai.apiKey : '';
+
+      const now = Date.now();
+      const bookFiles: BookFileRecord[] = [];
+      const pdfFiles: PdfFileRecord[] = [];
+      for (const [bookId, source] of payload.sources) {
+        if (source.kind === 'pdf') {
+          pdfFiles.push({ bookId, data: source.bytes, size: source.bytes.length, addedAt: now });
+        } else {
+          bookFiles.push({
+            bookId,
+            data: source.bytes,
+            size: source.bytes.length,
+            sha256: source.sha256,
+            fileName: source.fileName,
+            mediaType: source.mediaType,
+            addedAt: now,
+          });
+        }
+      }
+
+      let books = payload.books;
+      let progress = payload.progress;
+      let annotations = payload.annotations;
+      let selectionAnnotations = payload.selectionAnnotations;
+      let sessions = payload.sessions;
+      let translations = payload.translations;
+      let vocabulary = payload.vocabulary;
+
+      if (payload.kind === 'legacy-json') {
+        books = [];
+        const currentBooks = await db.getAllBooks();
+        const lookup = new Map(currentBooks.map((b) => [b.id, b]));
+        const hasBlock = (bookId: string, chapterIndex: number, blockId: number): boolean => {
+          const book = lookup.get(bookId);
+          const chapter = book?.chapters[chapterIndex];
+          return !!chapter && chapter.blocks.some((block) => block.id === blockId);
+        };
+        progress = payload.progress.filter((p) => {
+          const book = lookup.get(p.bookId);
+          if (!book || p.chapterIndex >= book.chapters.length) return false;
+          if (p.anchorBlockId > 0 && !hasBlock(p.bookId, p.chapterIndex, p.anchorBlockId)) return false;
+          return true;
+        });
+        annotations = payload.annotations.filter((a) => hasBlock(a.bookId, a.chapterIndex, a.blockId));
+        selectionAnnotations = payload.selectionAnnotations.filter((sel) => {
+          const book = lookup.get(sel.bookId);
+          const chapter = book?.chapters[sel.chapterIndex];
+          if (!book || !chapter) return false;
+          return sel.ranges.every((range) => {
+            const block = chapter.blocks.find((b) => b.id === range.blockId);
+            return !!block && range.end <= block.text.length;
+          });
+        });
+        translations = [];
+        vocabulary = payload.vocabulary.filter((entry) => !entry.bookId || lookup.has(entry.bookId));
+      }
+
+      const summary = await db.commitBackupPlan({
+        books,
+        bookFiles,
+        pdfFiles,
+        progress,
+        sessions,
+        annotations,
+        selectionAnnotations,
+        translations,
+        vocabulary,
+        settings: mode === 'replace' ? importedSettings : undefined,
+        replace: mode === 'replace',
+        allowExistingBookRefs: payload.kind === 'legacy-json',
+      });
+      await reloadAllFromDb();
+      return summary;
+    },
+    [reloadAllFromDb],
+  );
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -417,6 +677,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessions,
       annotations,
       selectionAnnotations,
+      vocabulary,
       error,
       importBook,
       deleteBook,
@@ -432,11 +693,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeAnnotation,
       saveSelectionAnnotation,
       removeSelectionAnnotation,
+      saveVocabulary,
+      removeVocabulary,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,
       resetStats,
       exportData,
+      exportBackup,
+      prepareBackupImport,
+      applyBackupImport,
     }),
     [
       ready,
@@ -446,6 +712,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessions,
       annotations,
       selectionAnnotations,
+      vocabulary,
       error,
       importBook,
       deleteBook,
@@ -460,11 +727,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeAnnotation,
       saveSelectionAnnotation,
       removeSelectionAnnotation,
+      saveVocabulary,
+      removeVocabulary,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,
       resetStats,
       exportData,
+      exportBackup,
+      prepareBackupImport,
+      applyBackupImport,
     ],
   );
 

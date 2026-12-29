@@ -125,6 +125,25 @@ function parseTranslationRequest(userContent) {
   return { source, targetLanguage };
 }
 
+function parseBatchRequest(userContent) {
+  const content = String(userContent || '');
+  const markerIndex = content.indexOf('【批量翻译】');
+  if (markerIndex < 0) return null;
+  const raw = content.slice(markerIndex + '【批量翻译】'.length).trim();
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.items)) return null;
+    return {
+      targetLanguage: String(parsed.targetLanguage || '简体中文'),
+      items: parsed.items
+        .filter((item) => item && typeof item.id === 'string' && typeof item.text === 'string')
+        .map((item) => ({ id: item.id, text: item.text })),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function isConnectionTest(userContent, body) {
   const content = String(userContent || '').trim().toLowerCase();
   // 只把明确的 ping / pong 或 max_tokens 很小的请求当作连接测试，避免把 "Hello" 之类的正文误判为 ping
@@ -223,9 +242,22 @@ async function handleCompletion(req, res, body, log) {
 
   let reply;
   let kind;
+  const batch = parseBatchRequest(userContent);
   if (isConnectionTest(userContent, body)) {
     kind = 'ping';
     reply = /\bping\b/i.test(userContent) ? 'pong' : 'OK';
+  } else if (batch) {
+    kind = 'batch';
+    if (/badbatch/i.test(model) && batch.items.length > 0) {
+      reply = JSON.stringify({ translations: [{ id: batch.items[0].id, text: '模拟坏批量响应（缺少其余 ID）' }] });
+    } else {
+      const translations = batch.items
+        .slice()
+        .reverse()
+        .map((item) => ({ id: item.id, text: mockTranslate(item.text, batch.targetLanguage) }))
+        .reverse();
+      reply = JSON.stringify({ translations });
+    }
   } else {
     kind = 'translate';
     const { source, targetLanguage } = parseTranslationRequest(userContent);
