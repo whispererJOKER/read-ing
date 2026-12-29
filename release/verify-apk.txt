@@ -1,53 +1,56 @@
-Read I.N.G · Android APK 最终校验记录（v1.0.1 CEFR Final Delivery Build）
-Generated: 2026-12-29 (local) · Build finished: 2026-12-28T23:29:29.360Z (build-info.json)
+Read I.N.G · Android APK 最终校验记录（v1.0.2 Final Delivery Build）
+Generated: 2026-12-29 (local) · Build finished: 2026-12-29T00:26:55.975Z (build-info.json)
 Working dir: D:\AI\app\reading
 
 ======================================================================
 1. 产物与哈希
 ======================================================================
-APK path      : release/Read-ING-Android-v1.0.1.apk
-APK size      : 38,400,346 bytes (36.62 MB)
-APK SHA-256   : 07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2
-SHA256 file   : release/Read-ING-Android-v1.0.1.apk.sha256
-                07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2  Read-ING-Android-v1.0.1.apk
+APK path      : release/Read-ING-Android-v1.0.2.apk
+APK size      : 39,102,636 bytes (37.29 MB)
+APK SHA-256   : d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2
+SHA256 file   : release/Read-ING-Android-v1.0.2.apk.sha256
+                d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2  Read-ING-Android-v1.0.2.apk
 Build info    : release/build-info.json
-  app=Read I.N.G, appId=com.readest.reader, version=1.0.1, variant=Release, signed=true,
-  builtAt=2026-12-28T23:29:29.360Z, apk=release/Read-ING-Android-v1.0.1.apk,
+  app=Read I.N.G, appId=com.readest.reader, version=1.0.2, variant=Release, signed=true,
+  builtAt=2026-12-29T00:26:55.975Z, apk=release/Read-ING-Android-v1.0.2.apk,
   apkSource=android/app/build/outputs/apk/release/app-release.apk,
-  sizeBytes=38400346, sizeMB=36.62,
-  sha256=07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2,
-  distIndexSha256=17005b506a3cb3632676bc10287ee0fffb8528ea575eed77855b71be7766f859
+  sizeBytes=39102636, sizeMB=37.29,
+  sha256=d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2,
+  distIndexSha256=f2cbf609e97bdb5e1fed751910bd260c9b8cbe0f738dd3b8afd3842418d9350a
 Build command : npm.cmd run android:apk  (= node scripts/build-android.mjs: npm run build -> cap sync android -> gradle assembleRelease --no-daemon -> copy to release/)
-Build log     : release/build-android-v1.0.1.log
-  web build: npm.cmd run build done in 14.9s
+Build log     : release/build-android-v1.0.2.log
+  web build: npm.cmd run build done in 15.3s
   cap sync android done in 2.1s
-  gradle assembleRelease: BUILD SUCCESSFUL in 40s (229 actionable tasks: 38 executed, 191 up-to-date)
+  gradle assembleRelease: BUILD SUCCESSFUL in 41s (229 actionable tasks: 46 executed, 183 up-to-date; Gradle 步骤 42.1s)
   [build-android] SUCCESS · Variant: Release (signed)
-Build note    : 本次首次执行即成功，未出现 Gradle daemon JVM 崩溃。构建前确认 4173 / 4183 / 4193 端口空闲。
-Dist digests  : dist/index.html SHA-256        = 17005b506a3cb3632676bc10287ee0fffb8528ea575eed77855b71be7766f859
+Build note    : 构建前确认 4173 / 4183 / 4193 端口均空闲；本次首次执行 assembleRelease 即成功，未出现 Gradle daemon JVM 崩溃。
+Dist digests  : dist/index.html SHA-256        = f2cbf609e97bdb5e1fed751910bd260c9b8cbe0f738dd3b8afd3842418d9350a
                 dist/manifest.webmanifest SHA-256 = 37877272eb62aadedfde2e7621c1aa39484dd2f4b94df40c18cf9ac02c474fac
                 dist/sw.js SHA-256             = d88504338f93958bdb10ec6e0aa433b5b905805f25342da695e2a4a7fecefb4a
-                dist/assets/index-DBobU9rt.js  = 1,303,062 bytes (1.24 MB) — CEFR 版（含 A1/A2/B1/B2/C1/C2 与单词透镜逻辑）
-                dist/assets/index-CLOcXNkF.css = 591,675 bytes (0.56 MB)
-                dist/assets/** woff2 字体分片   = 324 个
-Size vs v1.0.0: 32,634,454 bytes (31.12 MB) -> 38,400,346 bytes (36.62 MB)，+5.50 MB；主要为离线字体分片（324 个 woff2）与 JS/CSS 增长，属预期。
-
-本次构建说明（CEFR 改造最终构建）:
-  - 本 APK 替换此前 2026-12-29 01:27（UTC 2026-12-28T17:27:34Z）构建的旧 v1.0.1（旧：38,400,120 字节，
-    SHA-256 140bfe63c39e0168c10aeaed8b95c8b52c248c2faa568df3720f917267669bf3），旧 v1.0.1 APK / .sha256 / build-info.json 已被覆盖。
-  - 与旧 v1.0.1 的差异仅为前端构建产物与文档：入口 JS 由 index-Boi9cWxu.js 变为 index-DBobU9rt.js（CEFR 六级英语水平：
-    A1/A2/B1/B2/C1/C2 与单词透镜最终版本），CSS 由 index-CqtxuKEZ.css 变为 index-CLOcXNkF.css；原生层（Java/Kotlin、插件、
-    资源、AndroidManifest）与签名证书完全未变。
+                dist/assets/index-Cf-qnJ_Z.js  = 3,312,837 bytes (3.16 MB) — 入口 JS（v1.0.2：TXT GBK/GB18030 自动识别 +
+                                                 CEFR 8276 词表“当前及以上”单词透镜 + 设置文案；含约 2 MB 词典数据）
+                dist/assets/index-DyVHkCGm.css = 591,860 bytes (0.56 MB)
+                dist/assets/web-DH78Tkiv.js    = 8,672 bytes（App 插件 Web 实现懒加载分片）
+                dist/assets/web-D7itL5B1.js    = 758 bytes（Share 插件 Web 实现懒加载分片）
+                dist/assets/web-UQAZHdXQ.js    = 361 bytes（Filesystem 插件 Web 实现懒加载分片）
+                dist/assets/** woff2 字体分片   = 324 个（本次未变）
+Size vs v1.0.1: 38,400,346 bytes (36.62 MB) -> 39,102,636 bytes (37.29 MB)，+702,290 bytes (+0.67 MB)。
+  入口 JS 由 v1.0.1 的 1,303,062 bytes (1.24 MB) 增至 3,312,837 bytes (3.16 MB)，原始体积 +2,009,775 bytes (约 +1.92 MB)，
+  主要为随包内置的 CEFR 8276 词表与单词透镜数据（约 2 MB）；压缩进 APK 后实际增加约 0.67 MB。
+  离线字体分片（324 个 woff2）、原生层（Java/Kotlin、插件、资源、AndroidManifest）与签名证书完全未变。
 
 历史版本（保留未删除）:
-  release/Read-ING-Android-v1.0.0.apk          32,634,454 bytes  SHA-256 b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c
-  release/Read-ING-Android-v1.0.0.apk.sha256   同上
-  release/build-android.log                    v1.0.0 构建日志（历史）
+  v1.0.1（CEFR 最终版，2026-12-28T23:29:29Z）:
+    release/Read-ING-Android-v1.0.1.apk          38,400,346 bytes  SHA-256 07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2
+    release/Read-ING-Android-v1.0.1.apk.sha256   同上；release/build-android-v1.0.1.log 保留
+  v1.0.0（2026-12-28T15:49:19Z）:
+    release/Read-ING-Android-v1.0.0.apk          32,634,454 bytes  SHA-256 b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c
+    release/Read-ING-Android-v1.0.0.apk.sha256   同上；release/build-android.log 保留
 
 ======================================================================
 2. aapt2 dump badging（build-tools 35.0.0）
 ======================================================================
-package: name='com.readest.reader' versionCode='2' versionName='1.0.1' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+package: name='com.readest.reader' versionCode='3' versionName='1.0.2' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 minSdkVersion:'23'
 targetSdkVersion:'35'
 uses-permission: name='android.permission.INTERNET'
@@ -55,7 +58,7 @@ uses-permission: name='com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSI
 application: label='Read I.N.G' icon='res/BW.xml'
 launchable-activity: name='com.readest.reader.MainActivity'  label='Read I.N.G' icon=''
 => package name com.readest.reader: PASS
-=> versionCode 2 / versionName 1.0.1 / versionCode='2': PASS
+=> versionCode 3 / versionName 1.0.2 / versionCode='3': PASS
 => application-label 'Read I.N.G', launchable-activity label 'Read I.N.G': PASS
 => launchable-activity com.readest.reader.MainActivity: PASS
 => minSdk 23 / targetSdk 35 / compileSdk 35: PASS
@@ -79,7 +82,7 @@ Verified using v2 scheme (APK Signature Scheme v2): true
 Number of signers: 1
 Signer #1 certificate DN: CN=Readest, OU=Readest, O=Readest, L=Local, ST=Local, C=CN
 Signer #1 certificate SHA-256 digest: 6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a
-（证书 DN 中的 Readest 为本地签名证书技术标识，保持不变；与 v1.0.0 及旧 v1.0.1 同一 keystore，可覆盖升级并保留数据。）
+（证书 DN 中的 Readest 为本地签名证书技术标识；与 v1.0.0 / v1.0.1 同一 keystore，可覆盖升级并保留数据。）
 => Release 签名有效（v1 + v2）: PASS
 
 ======================================================================
@@ -106,9 +109,9 @@ APK assets/public/** 中与 dist 逐文件 SHA-256 一致 : 337
 mismatched                                       : 0
 missing                                          : 0
 APK assets/public 条目数                         : 339（337 个 dist 文件 + Capacitor 自动生成的 0 字节 cordova.js / cordova_plugins.js）
-  public/assets 条目数 329（其中 324 个 woff2 字体分片）；public 非 assets 条目 10
+  public/assets 条目数 329（324 个 woff2 字体分片 + index-Cf-qnJ_Z.js + index-DyVHkCGm.css + 3 个 web-*.js）；public 非 assets 条目 10
 非 dist 的额外文件                                : 无
-=> 337/337 一致，0 缺失 / 0 不一致: PASS（dist 仅包含 8 个顶层 shell 文件，不含 docs/screenshots 等非应用文件）
+=> 337/337 一致，0 缺失 / 0 不一致: PASS（dist 不含 docs/screenshots 等非应用文件）
 
 APK assets/public 顶层文件:
   assets/public/cordova.js                      0
@@ -118,7 +121,7 @@ APK assets/public 顶层文件:
   assets/public/icons/icon-192.png          33119
   assets/public/icons/icon-512.png         187250
   assets/public/icons/maskable-512.png      187310
-  assets/public/index.html                   1316（SHA-256 17005b506a3cb3632676bc10287ee0fffb8528ea575eed77855b71be7766f859，与 dist/index.html 一致）
+  assets/public/index.html                   1316（SHA-256 f2cbf609e97bdb5e1fed751910bd260c9b8cbe0f738dd3b8afd3842418d9350a，与 dist/index.html 一致）
   assets/public/manifest.webmanifest         1626
   assets/public/sw.js                        6869（SHA-256 d88504338f93958bdb10ec6e0aa433b5b905805f25342da695e2a4a7fecefb4a，与 dist/sw.js 一致）
 
@@ -126,15 +129,18 @@ APK assets/public 顶层文件:
 6. APK zip 审计（意外文件 / 大小 / 条目）
 ======================================================================
 zip entries total          : 804
-uncompressed total         : 42.49 MB
+uncompressed total         : 44.41 MB（v1.0.1 为 42.49 MB，增量主要来自入口 JS 内约 2 MB 词典数据）
 suspicious entries (node_modules / src/ / *.map / keystore / .git / .env / local.properties / hs_err) : 0
 largest entries:
   6.90 MB  classes.dex
   6.26 MB  assets/public/assets/noto-serif-sc-extra-wght-normal-CgZvrNjz.woff2
   4.49 MB  assets/public/assets/noto-sans-sc-extra-wght-normal-BpzSSRR2.woff2
-  1.24 MB  assets/public/assets/index-DBobU9rt.js（CEFR 版入口 JS）
+  3.16 MB  assets/public/assets/index-Cf-qnJ_Z.js（v1.0.2 入口 JS：GBK/GB18030 识别 + CEFR 8276 词表单词透镜）
   0.75 MB  res/YH.png (优化后的启动图资源)
   0.74 MB  res/W7.png (优化后的启动图资源)
+  0.69 MB  res/fJ.png (优化后的启动图资源)
+  0.68 MB  res/GE.png (优化后的启动图资源)
+  0.56 MB  assets/public/assets/index-DyVHkCGm.css
 => 无 keystore / node_modules / src / source map 等意外文件: PASS
 
 ======================================================================
@@ -153,8 +159,8 @@ aapt2 dump resources 确认存在:
 
 从 APK zip 内直接读取 PNG（JSZip），用 sharp 解码为 RGBA 后与当前 android/app/src/main/res 源资源逐像素比较：
   drawable/splash                    : 26/26 configs pixel-identical（"Read I.N.G" 新字标启动图）
-  mipmap/ic_launcher                 : 6/6 configs pixel-identical
-  mipmap/ic_launcher_round           : 6/6 configs pixel-identical
+  mipmap/ic_launcher                 : 6/6 configs pixel-identical（+ anydpi-v26 adaptive icon XML）
+  mipmap/ic_launcher_round           : 6/6 configs pixel-identical（+ anydpi-v26 adaptive icon XML）
   mipmap/ic_launcher_foreground      : 6/6 configs pixel-identical
   mipmap/ic_launcher_background      : 6/6 configs pixel-identical
   TOTAL                              : 50/50 pixel-identical
@@ -175,7 +181,7 @@ aapt2 dump resources 确认存在:
   icons                  : icon-192 192x192 / icon-512 512x512 / maskable-512 512x512 / apple-touch-icon 180x180，均存在
   SW 注册与激活           : /sw.js，scope /，通过
   SW 缓存名               : read-ing-shell-v1.0.0
-  入口 JS/CSS 预缓存       : /assets/index-CLOcXNkF.css, /assets/index-DBobU9rt.js
+  入口 JS/CSS 预缓存       : /assets/index-DyVHkCGm.css, /assets/index-Cf-qnJ_Z.js
   运行时静态资源缓存       : 通过（hashed JS + 字体等）
   离线导航回退到缓存壳     : 通过（#root 渲染）
   原生壳模拟下 SW 注册数   : 0（注入 window.androidBridge + Capacitor.isNativePlatform，通过）
@@ -185,8 +191,9 @@ aapt2 dump resources 确认存在:
 ======================================================================
 9. 校验结论
 ======================================================================
-- v1.0.1 CEFR 最终 Release 签名 APK（Read I.N.G / com.readest.reader / versionCode 2 / versionName 1.0.1）构建一次成功，并通过全部静态、签名、资源、前端一致性与 PWA 校验。
-- 此版包含 CEFR 六级英语水平（A1/A2/B1/B2/C1/C2）与单词透镜的最终前端构建；这些属于 Web 层资源/逻辑更新，不需要原生层改动。原生音量键翻页（MainActivity.dispatchKeyEvent + readest:volume-key）、返回键（nativeShell backButton）、原生导出（Filesystem Cache + Share，经 ui-utils.downloadBlob → saveBlobForUser）以及 App / Filesystem / Share 3 个 Capacitor 插件均保留并已打入本 APK。
-- release/ 中保留历史版本 v1.0.0 APK 与 .sha256（32,634,454 字节，SHA-256 b7149f14…b415c），未删除；旧的非 CEFR v1.0.1 已被本次构建覆盖。
+- v1.0.2 最终 Release 签名 APK（Read I.N.G / com.readest.reader / versionCode 3 / versionName 1.0.2）构建一次成功，并通过全部静态、签名、资源、前端一致性与 PWA 校验。
+- v1.0.2 功能（TXT GBK/GB18030 编码自动识别、标准 CEFR 8276 词表“当前及以上”单词透镜、设置文案）属于 Web 层资源/逻辑更新，不需要原生层改动；入口 JS 由 v1.0.1 的 1.24 MB 增至 3.16 MB（+约 2 MB 词典数据），APK 体积由 36.62 MB 增至 37.29 MB（+0.67 MB）。
+- 原生音量键翻页（MainActivity.dispatchKeyEvent + readest:volume-key）、返回键（nativeShell backButton）、原生导出（Filesystem Cache + Share，经 ui-utils.downloadBlob → saveBlobForUser）以及 App / Filesystem / Share 3 个 Capacitor 插件均保留并已打入本 APK；原生层与 v1.0.1 完全一致。
+- release/ 中保留历史版本 v1.0.0（32,634,454 字节，SHA-256 b7149f14…b415c）与 v1.0.1（38,400,346 字节，SHA-256 07ada232…8d9e2）APK、.sha256 与对应构建日志，未删除。
 - 未在本机真机/模拟器上安装（无设备）；音量键翻页、返回键、系统分享导出、edge-to-edge 与新启动图的实机表现仍需真机复核。
 - 未执行任何 git 提交、推送或 GitHub Release。

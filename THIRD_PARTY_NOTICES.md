@@ -1,0 +1,26 @@
+# Third-Party Notices
+
+Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordLensData.json` 是对下列公开数据源的筛选、去重、字段裁剪与重排整理（衍生作品）。再分发本仓库或本文件时，请保留本声明并遵守相应许可。
+
+## WordMaster Word Lists
+
+- 来源：<https://github.com/lratusa/wordmaster-wordlists>（English CEFR 列表：`english/cefr_a1.json` … `english/cefr_c2.json`）
+- 许可：README 声明为 MIT License。
+- 用途：提供词条、中文释义（`translation_cn`）、词性、音标（`phonetic`）与例句（`examples`）；并由其汇集 CEFR 分级信息。
+
+## CEFR-J Vocabulary Profile（A1–B2）
+
+- 版权：© Tono Laboratory, Tokyo University of Foreign Studies (TUFS)。
+- 说明：CEFR-J Vocabulary Profile 可供研究与商业用途使用，但须署名 Tono Laboratory, TUFS / CEFR-J。
+- 用途：`src/lib/wordLensData.json` 中 A1–B2 词条的 CEFR 等级归属。
+
+## Octanove Vocabulary Profile（C1–C2）
+
+- 许可：Creative Commons Attribution-ShareAlike 4.0 International（CC BY-SA 4.0），<https://creativecommons.org/licenses/by-sa/4.0/>。
+- 用途：`src/lib/wordLensData.json` 中 C1–C2 词条的 CEFR 等级归属。
+
+## 衍生数据说明
+
+- `src/lib/wordLensData.json` 由 `scripts/build-wordlens-data.mjs` 从上述数据自动生成：仅保留单词词条，剔除了短语、功能词与常见虚词，同一单词取最低 CEFR 等级，并压缩为 `word / phonetic / level / pos / zh / exEn / exZh` 字段。
+- 其中源自 Octanove Vocabulary Profile（C1/C2）的部分按 CC BY-SA 4.0 相同方式共享；源自 CEFR-J Vocabulary Profile（A1–B2）的部分保留对 Tono Laboratory, TUFS 的署名；中文释义、音标与例句来自 WordMaster Word Lists。
+- `src/lib/wordLensCurated.ts` 为本项目原创的补充词表（用于覆盖 WordMaster 未收录的词条与不规则屈折别名），与上述数据在运行时合并。

@@ -26,18 +26,19 @@ describe('annotateEnglishHtml · Word Lens', () => {
     expect((out.match(/<ruby class="word-lens"/g) || []).length).toBe(2);
   });
 
-  it('只包裹与 level 匹配的词汇（级别过滤）', () => {
+  it('包裹当前等级及以上的词汇（级别过滤）', () => {
     const hardest = lookupWordLens('irreplaceable')!;
     expect(hardest.level).toBe('c2');
-    const a2Only = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'a2', true);
-    expect(a2Only).toMatch(/>lantern<rt>/);
-    expect(a2Only).not.toContain('data-word="irreplaceable"');
-    const c2Only = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'c2', true);
-    expect(c2Only).not.toMatch(/>lantern<rt>/);
-    expect(c2Only).toContain(`data-word="${hardest.word}"`);
-    // 中间级别 B1：lantern（A2）与 irreplaceable（C2）都不包裹
-    const b1Only = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'b1', true);
-    expect(b1Only).toBe('<p>The lantern was irreplaceable.</p>');
+    const a2 = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'a2', true);
+    expect(a2).toMatch(/>lantern<rt>/);
+    expect(a2).toContain('data-word="irreplaceable"');
+    const c2 = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'c2', true);
+    expect(c2).not.toMatch(/>lantern<rt>/);
+    expect(c2).toContain(`data-word="${hardest.word}"`);
+    // 选择 B1：不包裹 A2 的 lantern，仍包裹 C2 的 irreplaceable
+    const b1 = annotateEnglishHtml('<p>The lantern was irreplaceable.</p>', 'b1', true);
+    expect(b1).not.toMatch(/>lantern<rt>/);
+    expect(b1).toContain('data-word="irreplaceable"');
   });
 
   it('跳过 a / code / pre / ruby / script / style 内部文本', () => {

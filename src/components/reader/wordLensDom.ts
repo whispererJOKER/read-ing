@@ -1,5 +1,5 @@
 import type { EnglishLevel } from '../../types';
-import { lensGloss, lookupWordLens } from '../../lib/wordLens';
+import { lensGloss, lookupWordLens, meetsWordLensLevel } from '../../lib/wordLens';
 
 const SKIP_TAGS = new Set(['A', 'CODE', 'PRE', 'RUBY', 'RT', 'RP', 'SCRIPT', 'STYLE', 'TEXTAREA']);
 const WORD_RE = /[A-Za-z]+(?:['’\-][A-Za-z]+)*/g;
@@ -50,7 +50,7 @@ export function annotateEnglishHtml(html: string, level: EnglishLevel, enabled: 
     while ((match = WORD_RE.exec(value))) {
       const token = match[0];
       const entry = lookupWordLens(token);
-      if (!entry || entry.level !== level) continue;
+      if (!entry || !meetsWordLensLevel(entry.level, level)) continue;
 
       if (!fragment) fragment = doc.createDocumentFragment();
       if (match.index > lastIndex) {

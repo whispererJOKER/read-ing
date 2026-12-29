@@ -367,7 +367,7 @@ export default function SettingsPage() {
                 </span>
               </div>
               <p className="set-card-sub">
-                在英文书的单词上方显示小号中文释义；点击单词可查看悬浮词典。内置离线词典，不调用 AI 或网络；推荐词汇随英语水平变化（按 CEFR 欧洲语言共同参考框架 A1–C2）。
+                内置离线 CEFR 词表（CEFR-J / Octanove，约 8,800 词，含音标、中文释义与例句）。单词透镜会在英文书单词上方显示小号中文释义，点击单词可查看悬浮词典；不调用 AI 或网络。
               </p>
             </div>
           </header>
@@ -377,7 +377,7 @@ export default function SettingsPage() {
               <span className="set-field-label" id="set-level-label">
                 英语水平
               </span>
-              <p className="set-field-desc">按 CEFR 欧洲语言共同参考框架（A1–C2）选择当前英语水平，决定单词透镜的推荐词汇与释义侧重，点击后立即保存。</p>
+              <p className="set-field-desc">按 CEFR 欧洲语言共同参考框架（A1–C2）选择当前英语水平，点击后立即保存。</p>
             </div>
             <div
               className="set-levels"
@@ -410,6 +410,9 @@ export default function SettingsPage() {
                 );
               })}
             </div>
+            <p className="set-level-note">
+              单词透镜按<strong>当前等级及以上</strong>标注：选 B1 会标注 B1–C2 词汇（包括较生僻的进阶词），等级越低标注越密，C2 只标 C2。
+            </p>
           </div>
 
           <div className="set-lens-row">
@@ -440,7 +443,7 @@ export default function SettingsPage() {
 
           <p className="set-english-foot">
             <ShieldCheck aria-hidden="true" />
-            内置离线词典，不调用 AI 或网络；水平与开关变更后立即保存到本机。
+            词表数据来源：CEFR-J / Octanove / WordMaster（详见 THIRD_PARTY_NOTICES.md）；离线运行，不调用 AI 或网络。
           </p>
         </section>
 
@@ -668,7 +671,7 @@ export default function SettingsPage() {
                 <h2 id="set-about-title" className="set-card-title set-about-name">
                   Read I.N.G
                 </h2>
-                <span className="badge badge-accent">v1.0.1</span>
+                <span className="badge badge-accent">v1.0.2</span>
               </div>
               <p className="set-about-tag">读懂每一页 · 本地优先的 AI 双语精读与阅读科学工作台</p>
             </div>
@@ -775,7 +778,7 @@ export default function SettingsPage() {
           </div>
 
           <footer className="set-about-foot">
-            <span>Read I.N.G v1.0.1</span>
+            <span>Read I.N.G v1.0.2</span>
             <span aria-hidden="true">·</span>
             <span>离线可用，数据属于你</span>
             <span aria-hidden="true">·</span>

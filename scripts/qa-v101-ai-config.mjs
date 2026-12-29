@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G v1.0.1 · AI 配置回退修复定向回归（Command Code 预设 / dirty 保护 / Session-Id / 错误映射）
+ * Read I.N.G v1.0.2 · AI 配置回退修复定向回归（Command Code 预设 / dirty 保护 / Session-Id / 错误映射）
  *
  * 运行：node scripts/qa-v101-ai-config.mjs        （前置：npm.cmd run build）
  * 行为：
@@ -214,7 +214,7 @@ async function main() {
   for (const f of await fsp.readdir(OUT_DIR).catch(() => [])) {
     if (/^(fail-|evidence-|results\.json)/.test(f)) await fsp.rm(path.join(OUT_DIR, f), { recursive: true, force: true }).catch(() => {});
   }
-  log(`Read I.N.G v1.0.1 AI config QA · ${new Date().toISOString()} · node ${process.version}`);
+  log(`Read I.N.G v1.0.2 AI config QA · ${new Date().toISOString()} · node ${process.version}`);
 
   let ctx = null;
   let fatal = null;
@@ -558,7 +558,14 @@ async function main() {
       const req = posts[0] || { headers: {}, body: {}, url: '' };
       const sid = req.headers['commandcode-session-id'] || '';
       ccSessions.push(sid);
-      const sourceSnippet = await page.evaluate((id) => (document.querySelector(`.reader-source[data-block-id="${id}"] .reader-prose`)?.textContent || '').trim().slice(0, 60), firstPara);
+      // v1.0.2：正文含单词透镜 ruby/rt 释义，取原文时需排除 rt（只保留英文原文，与请求中发送的纯文本一致）
+      const sourceSnippet = await page.evaluate((id) => {
+        const prose = document.querySelector(`.reader-source[data-block-id="${id}"] .reader-prose`);
+        if (!prose) return '';
+        const clone = prose.cloneNode(true);
+        clone.querySelectorAll('rt').forEach((rt) => rt.remove());
+        return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      }, firstPara);
       check('译文内联显示且内容来自拦截响应（【Command Code 模拟译文】+ 原文）', t.exists && t.text.startsWith('【Command Code 模拟译文】') && t.text.includes(sourceSnippet), `text=${t.text.slice(0, 80)}…`);
       check('译文卡片眉题显示目标语言与模型', t.eyebrow.includes('AI 译文 · 繁體中文') && t.eyebrow.includes(userAI.model), t.eyebrow);
       check('翻译请求：URL 正确、POST、Bearer Key、body.model 正确、stream=true', req.url === `${CC_BASE}/chat/completions` && req.method === 'POST' && req.headers['authorization'] === `Bearer ${userAI.apiKey}` && req.body?.model === userAI.model && req.body?.stream === true, JSON.stringify({ url: req.url, model: req.body?.model, stream: req.body?.stream }));
@@ -751,7 +758,7 @@ async function main() {
     // =======================================================================
     // 8 版本号与全局异常汇总
     // =======================================================================
-    await runStep('8', '版本号 v1.0.1 与全局异常汇总', async (entry) => {
+    await runStep('8', '版本号 v1.0.2 与全局异常汇总', async (entry) => {
       await openSettings();
       const ver = await page.evaluate(() => ({
         about: (document.querySelector('.set-about')?.textContent || '').replace(/\s+/g, ' ').match(/v\d+\.\d+\.\d+/)?.[0] || '',
@@ -759,7 +766,7 @@ async function main() {
         sidebar: (document.querySelector('.sidebar-version')?.textContent || '').trim(),
         title: document.title,
       }));
-      check('界面版本文案为 v1.0.1（关于区 / 页脚 / 侧栏）', ver.about === 'v1.0.1' && ver.foot === 'Read I.N.G v1.0.1' && ver.sidebar.startsWith('Read I.N.G v1.0.1'), JSON.stringify(ver));
+      check('界面版本文案为 v1.0.2（关于区 / 页脚 / 侧栏）', ver.about === 'v1.0.2' && ver.foot === 'Read I.N.G v1.0.2' && ver.sidebar.startsWith('Read I.N.G v1.0.2'), JSON.stringify(ver));
       // 仅允许拦截 403/400 阶段产生的 HTTP>=400 与浏览器资源加载 error；其余应为 0
       const allowedStatus = badResponses.filter((r) => r.url.startsWith('https://api.commandcode.ai/') && (r.status === 403 || r.status === 400));
       const otherBad = badResponses.filter((r) => !allowedStatus.includes(r));
@@ -792,7 +799,7 @@ async function main() {
   };
   const report = { ranAt: new Date().toISOString(), durationMs: Date.now() - startedAt, env, previewUrl: env.previewUrl, mockBaseUrl: env.mockBaseUrl, summary, results, data, fatal };
   await fsp.writeFile(path.join(OUT_DIR, 'results.json'), JSON.stringify(report, null, 2), 'utf8');
-  log('\n================ v1.0.1 AI CONFIG QA SUMMARY ================');
+  log('\n================ v1.0.2 AI CONFIG QA SUMMARY ================');
   for (const r of results) log(`${r.status === 'PASS' ? 'PASS' : 'FAIL'}  ${r.id.padEnd(2)} ${r.title.slice(0, 58)}  [${r.checks.filter((c) => c.ok).length}/${r.checks.length}${r.error ? ', ERROR' : ''}]`);
   log(`steps: ${summary.passed}/${summary.total} passed, ${summary.failed} failed; checks: ${summary.checks - summary.checksFailed}/${summary.checks} passed; duration=${(report.durationMs / 1000).toFixed(1)}s`);
   log(`results: ${path.join(OUT_DIR, 'results.json')}`);
@@ -803,7 +810,7 @@ async function main() {
 const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 main().catch(async (err) => {
-  console.error('v1.0.1 QA fatal:', err);
+  console.error('v1.0.2 QA fatal:', err);
   await stopProcs().catch(() => {});
   process.exitCode = 1;
 });

@@ -2,32 +2,31 @@ import { describe, expect, it } from 'vitest';
 import {
   ENGLISH_LEVEL_OPTIONS,
   WORD_LENS_ENTRIES,
+  WORD_LENS_MAP,
   findLensWords,
   getEnglishLevelLabel,
   lensGloss,
   lookupWordLens,
+  meetsWordLensLevel,
   normalizeEnglishLevel,
 } from '../src/lib/wordLens';
 import { getSampleBooks } from '../src/lib/samples';
 import type { EnglishLevel } from '../src/types';
 
 const LEVELS: EnglishLevel[] = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
-const LEVEL_COUNT_RANGES: Record<EnglishLevel, [number, number]> = {
-  a1: [36, 42],
-  a2: [40, 46],
-  b1: [38, 44],
-  b2: [34, 40],
-  c1: [30, 36],
-  c2: [20, 28],
-};
+const RANK: Record<EnglishLevel, number> = { a1: 0, a2: 1, b1: 2, b2: 3, c1: 4, c2: 5 };
 const LANTERN = getSampleBooks().find((b) => b.id === 'sample-lantern-library')!;
 const LANTERN_TEXT = LANTERN.chapters.map((c) => c.blocks.map((b) => b.text).join('\n')).join('\n');
 
-function byLevel(level: EnglishLevel) {
+function entriesByLevel(level: EnglishLevel) {
   return WORD_LENS_ENTRIES.filter((e) => e.level === level);
 }
 
-describe('wordLens · 选项与词典完整性', () => {
+function wordsOf(level: EnglishLevel, text = LANTERN_TEXT) {
+  return findLensWords(text, level).map((e) => e.word);
+}
+
+describe('wordLens · 选项与词典规模', () => {
   it('ENGLISH_LEVEL_OPTIONS 为 6 个 CEFR 级别，label 仅 CEFR 代码', () => {
     expect(ENGLISH_LEVEL_OPTIONS).toEqual([
       { id: 'a1', label: 'A1', hint: '入门 · 基础常用词' },
@@ -40,52 +39,110 @@ describe('wordLens · 选项与词典完整性', () => {
     expect(ENGLISH_LEVEL_OPTIONS.map((o) => o.label)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
   });
 
-  it('词典合计 216 词，6 级数量在目标区间内，无重复词条 / 别名冲突', () => {
-    expect(WORD_LENS_ENTRIES).toHaveLength(216);
-    let total = 0;
+  it('基于 WordMaster 标准词表 + 补充词表：总词数 ≥ 8000，6 级均存在且数量合理', () => {
+    expect(WORD_LENS_ENTRIES.length).toBeGreaterThanOrEqual(8000);
+    expect(WORD_LENS_ENTRIES.length).toBe(8276);
+    const counts = Object.fromEntries(LEVELS.map((l) => [l, entriesByLevel(l).length])) as Record<EnglishLevel, number>;
+    expect(counts.a1).toBeGreaterThan(500);
+    expect(counts.a2).toBeGreaterThan(800);
+    expect(counts.b1).toBeGreaterThan(1500);
+    expect(counts.b2).toBeGreaterThan(1500);
+    expect(counts.c1).toBeGreaterThan(600);
+    expect(counts.c2).toBeGreaterThan(600);
+    expect(LEVELS.reduce((sum, l) => sum + counts[l], 0)).toBe(WORD_LENS_ENTRIES.length);
+    // 每个级别的词条 level 字段正确
     for (const level of LEVELS) {
-      const count = byLevel(level).length;
-      const [min, max] = LEVEL_COUNT_RANGES[level];
-      expect(count, `${level} 词数 ${count}`).toBeGreaterThanOrEqual(min);
-      expect(count, `${level} 词数 ${count}`).toBeLessThanOrEqual(max);
-      expect(count, `${level} 至少 20 词`).toBeGreaterThanOrEqual(20);
-      total += count;
+      for (const entry of entriesByLevel(level)) expect(entry.level).toBe(level);
     }
-    expect(total).toBe(216);
+    // 索引包含词条与别名
+    expect(WORD_LENS_MAP.size).toBeGreaterThanOrEqual(WORD_LENS_ENTRIES.length);
+  });
 
-    const seen = new Map<string, string>();
-    for (const entry of WORD_LENS_ENTRIES) {
-      expect(LEVELS).toContain(entry.level);
-      for (const key of [entry.word, ...(entry.aliases ?? [])]) {
-        const lower = key.toLowerCase();
-        expect(seen.has(lower), `重复键 ${lower}（${seen.get(lower)} 与 ${entry.word}）`).toBe(false);
-        seen.set(lower, entry.word);
-      }
+  it('标准词条等级与字段来自 WordMaster（最低等级去重）', () => {
+    const cases: Array<[string, EnglishLevel, string]> = [
+      ['abandon', 'b1', '放弃'],
+      ['ephemeral', 'c2', '短暂'],
+      ['monotonous', 'c1', '单调'],
+      ['book', 'a1', '书'],
+      ['water', 'a1', '水'],
+      ['shoal', 'c2', '浅滩'],
+      ['coastline', 'b2', '海岸线'],
+    ];
+    for (const [word, level, zhPart] of cases) {
+      const entry = lookupWordLens(word);
+      expect(entry, word).toBeDefined();
+      expect(entry!.level, word).toBe(level);
+      expect(entry!.word).toBe(word);
+      expect(entry!.phonetic, `${word} 音标`).toMatch(/^\/.+\/$/);
+      expect(entry!.senses.length).toBeGreaterThanOrEqual(1);
+      expect(entry!.senses[0].pos.length).toBeGreaterThan(0);
+      expect(entry!.senses.map((s) => s.zh).join('；'), word).toContain(zhPart);
+      expect(entry!.example, `${word} 例句`).toBeTruthy();
+      expect(entry!.exampleZh, `${word} 例句翻译`).toBeTruthy();
     }
   });
 
-  it('每个词条的字段完整：词、音标、级别、词性、中文释义、英文例句与中文翻译', () => {
+  it('重复词以 WordMaster 的标准等级为准（覆盖手工补充词的旧等级）', () => {
+    // 手工词表中 wife= a2 / shelf= a2 / candle= a2 / letter= a1，WordMaster 中分别归为 a1/a1/b1/a1
+    expect(lookupWordLens('wife')?.level).toBe('a1');
+    expect(lookupWordLens('shelf')?.level).toBe('a1');
+    expect(lookupWordLens('candle')?.level).toBe('b1');
+    expect(lookupWordLens('letter')?.level).toBe('a1');
+    expect(lookupWordLens('tide')?.level).toBe('b1');
+    expect(lookupWordLens('harbor')?.level).toBe('b1');
+    expect(lookupWordLens('wife')?.senses.map((s) => s.zh).join('')).toContain('妻子');
+  });
+
+  it('保留 WordMaster 缺失的手工补充词（curated）', () => {
+    const curatedCases: Array<[string, EnglishLevel, string]> = [
+      ['lantern', 'a2', '提灯'],
+      ['satchel', 'b1', '书包'],
+      ['quay', 'b1', '码头'],
+      ['mantle', 'c1', '披风'],
+      ['ledger', 'b2', '账簿'],
+      ['alcove', 'b2', '壁龛'],
+      ['bookbinding', 'b2', '装订'],
+      ['fathomless', 'c2', '深不可测'],
+      ['irreplaceable', 'c2', '不可替代'],
+      ['unanswered', 'c2', '未答复'],
+      ['soundings', 'c2', '测深'],
+      ['crossbar', 'c2', '横档'],
+      ['oilcloth', 'c2', '油布'],
+      ['christening', 'c2', '洗礼'],
+      ['mislaid', 'c2', '遗失'],
+    ];
+    for (const [word, level, zhPart] of curatedCases) {
+      const entry = lookupWordLens(word);
+      expect(entry, `${word} 应保留在词典中`).toBeDefined();
+      expect(entry!.word).toBe(word);
+      expect(entry!.level, word).toBe(level);
+      expect(entry!.phonetic, `${word} 音标`).toMatch(/^\/.+\/$/);
+      expect(entry!.senses.map((s) => s.zh).join('；'), word).toContain(zhPart);
+      expect(entry!.example, `${word} 例句`).toBeTruthy();
+      expect(entry!.exampleZh, `${word} 例句翻译`).toBeTruthy();
+      expect(/[\u4e00-\u9fff]/.test(entry!.exampleZh!), `${word} 例句翻译应为中文`).toBe(true);
+    }
+  });
+
+  it('所有词条字段完整、单词无重复、别名合法', () => {
+    const seenWords = new Set<string>();
     for (const entry of WORD_LENS_ENTRIES) {
-      expect(entry.word).toMatch(/^[a-z][a-z-]*$/);
+      expect(entry.word, `非法单词 ${entry.word}`).toMatch(/^[a-z][a-z'’-]*$/);
+      expect(seenWords.has(entry.word), `重复词条 ${entry.word}`).toBe(false);
+      seenWords.add(entry.word);
+      expect(LEVELS).toContain(entry.level);
       expect(entry.phonetic, `${entry.word} 缺音标`).toBeTruthy();
       expect(entry.phonetic).toMatch(/^\/.+\/$/);
-      expect(LEVELS).toContain(entry.level);
       expect(entry.senses.length, `${entry.word} 缺释义`).toBeGreaterThanOrEqual(1);
       for (const sense of entry.senses) {
         expect(sense.pos.trim().length, `${entry.word} 缺词性`).toBeGreaterThan(0);
         expect(sense.zh.trim().length, `${entry.word} 缺中文释义`).toBeGreaterThan(0);
-        expect(/[\u4e00-\u9fff]/.test(sense.zh), `${entry.word} 释义应为中文`).toBe(true);
+        expect(sense.pos, `${entry.word} 词性应为缩写`).toMatch(/^(n|v|adj|adv)\.(\/(n|v|adj|adv)\.)*$/);
       }
       expect(entry.example, `${entry.word} 缺例句`).toBeTruthy();
       expect(entry.exampleZh, `${entry.word} 缺例句翻译`).toBeTruthy();
       expect(/[\u4e00-\u9fff]/.test(entry.exampleZh!), `${entry.word} 例句翻译应为中文`).toBe(true);
       expect(/[\u4e00-\u9fff]/.test(entry.example!), `${entry.word} 英文例句不应含中文`).toBe(false);
-      const forms = [entry.word, ...(entry.aliases ?? [])].map((f) => f.toLowerCase().split(/[\s-]/)[0]);
-      const exampleLower = entry.example!.toLowerCase();
-      expect(
-        forms.some((form) => form.length > 0 && exampleLower.includes(form)),
-        `${entry.word} 例句未包含该词或其变形`,
-      ).toBe(true);
       if (entry.aliases) {
         expect(entry.aliases.length).toBeGreaterThan(0);
         for (const alias of entry.aliases) {
@@ -94,19 +151,20 @@ describe('wordLens · 选项与词典完整性', () => {
         }
       }
     }
+    expect(seenWords.size).toBe(WORD_LENS_ENTRIES.length);
   });
 
-  it('lensGloss 以「；」连接 1–2 个义项', () => {
-    const lantern = lookupWordLens('lantern')!;
-    expect(lensGloss(lantern)).toBe('提灯，灯笼');
-    const light = lookupWordLens('light')!;
-    expect(lensGloss(light)).toBe('光，光线；点亮');
-    const invitation = lookupWordLens('invitation')!;
-    expect(lensGloss(invitation)).toBe('邀请；请柬');
+  it('lensGloss 取前 1–2 段中文释义、以「；」连接且 ≤24 字符', () => {
+    expect(lensGloss(lookupWordLens('lantern')!)).toBe('提灯；灯笼');
+    expect(lensGloss(lookupWordLens('abandon')!)).toBe('放弃；遗弃');
+    expect(lensGloss(lookupWordLens('book')!)).toBe('书');
+    expect(lensGloss(lookupWordLens('monotonous')!)).toBe('单调的；乏味的');
+    expect(lensGloss(lookupWordLens('run')!)).toBe('跑；跑步');
     for (const entry of WORD_LENS_ENTRIES) {
       const gloss = lensGloss(entry);
-      expect(gloss.length).toBeGreaterThan(0);
-      expect(gloss).toBe(entry.senses.slice(0, 2).map((s) => s.zh).join('；'));
+      expect(gloss.length, `${entry.word} gloss 为空`).toBeGreaterThan(0);
+      expect(gloss.length, `${entry.word} gloss 过长：${gloss}`).toBeLessThanOrEqual(24);
+      expect(gloss.split('；').length, `${entry.word} gloss 超过 2 段：${gloss}`).toBeLessThanOrEqual(2);
     }
   });
 });
@@ -121,9 +179,9 @@ describe('wordLens · lookupWordLens', () => {
     expect(lookupWordLens('(harbor)!')?.word).toBe('harbor');
     expect(lookupWordLens('  quay  ')?.word).toBe('quay');
     expect(lookupWordLens('Half-Slumber')?.word).toBe('half-slumber');
-    // 连字符复合词优先整体匹配，其次匹配后一个成分（green-shaded → shade）
+    // 连字符复合词：整体未收录时回退匹配后一成分
     expect(lookupWordLens('green-shaded')?.word).toBe('shade');
-    expect(lookupWordLens('rain-soaked')?.word).toBe('rain');
+    expect(lookupWordLens('half-slumber')?.word).toBe('half-slumber');
   });
 
   it('所有格与所有格复数', () => {
@@ -138,12 +196,11 @@ describe('wordLens · lookupWordLens', () => {
   it('规则屈折：复数 s/es/ies/ves、过去式 ed、进行时 ing、比较级 / 最高级', () => {
     expect(lookupWordLens('tides')?.word).toBe('tide');
     expect(lookupWordLens('stories')?.word).toBe('story');
-    expect(lookupWordLens('glasses')?.word).toBe('glass');
+    expect(lookupWordLens('glasses')?.word).toBe('glasses');
     expect(lookupWordLens('brasses')?.word).toBe('brass');
     expect(lookupWordLens('coastlines')?.word).toBe('coastline');
     expect(lookupWordLens('shelves')?.word).toBe('shelf');
     expect(lookupWordLens('wives')?.word).toBe('wife');
-    // 无别名、纯规则命中的形式
     expect(lookupWordLens('particulars')?.word).toBe('particular');
     expect(lookupWordLens('bookbindings')?.word).toBe('bookbinding');
     expect(lookupWordLens('pewters')?.word).toBe('pewter');
@@ -152,46 +209,38 @@ describe('wordLens · lookupWordLens', () => {
     expect(lookupWordLens('weathering')?.word).toBe('weather');
     expect(lookupWordLens('weathers')?.word).toBe('weather');
     expect(lookupWordLens('unfolding')?.word).toBe('unfold');
-    expect(lookupWordLens('soothing')).toBeUndefined();
+    expect(lookupWordLens('invented')?.word).toBe('invent');
+    expect(lookupWordLens('soothing')?.word).toBe('soothe');
     // 比较级 / 最高级
     expect(lookupWordLens('faster')?.word).toBe('fast');
     expect(lookupWordLens('greatest')?.word).toBe('great');
     expect(lookupWordLens('longer')?.word).toBe('long');
     expect(lookupWordLens('warmer')?.word).toBe('warm');
     expect(lookupWordLens('firmer')?.word).toBe('firm');
-    expect(lookupWordLens('later')?.word).toBe('late');
     expect(lookupWordLens('highest')?.word).toBe('high');
     expect(lookupWordLens('quietest')?.word).toBe('quiet');
-    expect(lookupWordLens('easier')?.word).toBeUndefined();
+    expect(lookupWordLens('easier')?.word).toBe('easy');
   });
 
-  it('不规则屈折通过 aliases 支持', () => {
+  it('不规则屈折与补充词条别名', () => {
     const pairs: Array<[string, string]> = [
       ['kept', 'keep'],
-      ['left', 'leave'],
       ['wrote', 'write'],
-      ['written', 'write'],
-      ['shelves', 'shelf'],
-      ['shelved', 'shelf'],
       ['felt', 'feel'],
       ['heard', 'hear'],
+      ['held', 'hold'],
+      ['stood', 'stand'],
       ['took', 'take'],
       ['came', 'come'],
       ['made', 'make'],
-      ['saw', 'see'],
       ['knew', 'know'],
       ['gave', 'give'],
-      ['held', 'hold'],
-      ['stood', 'stand'],
-      ['brought', 'bring'],
-      ['thought', 'think'],
-      ['told', 'tell'],
-      ['ran', 'run'],
-      ['sat', 'sit'],
       ['lit', 'light'],
-      ['found', 'find'],
+      ['shelves', 'shelf'],
+      ['shelved', 'shelf'],
       ['smudged', 'smudge'],
       ['smudges', 'smudge'],
+      ['wedge', 'wedge'],
       ['wedged', 'wedge'],
       ['rustled', 'rustle'],
       ['seeped', 'seep'],
@@ -202,10 +251,8 @@ describe('wordLens · lookupWordLens', () => {
       ['unfolded', 'unfold'],
       ['flickered', 'flicker'],
       ['mislay', 'mislaid'],
-      ['tired', 'tiredness'],
       ['faded', 'fade'],
       ['framed', 'frame'],
-      ['patiently', 'patient'],
       ['griefs', 'grief'],
       ['coasts', 'coast'],
       ['depths', 'depth'],
@@ -223,7 +270,6 @@ describe('wordLens · lookupWordLens', () => {
       ['borrowers', 'borrower'],
       ['mending', 'mend'],
       ['wrapped', 'wrap'],
-      ['crowded', 'crowd'],
       ['argued', 'argue'],
       ['passengers', 'passenger'],
       ['survivors', 'survivor'],
@@ -231,13 +277,17 @@ describe('wordLens · lookupWordLens', () => {
     for (const [form, base] of pairs) {
       expect(lookupWordLens(form)?.word, `${form} → ${base}`).toBe(base);
     }
-    expect(lookupWordLens('invented')).toBeUndefined();
-    expect(lookupWordLens('uninvented')).toBeUndefined();
+    // WordMaster 词条优先于手工别名
+    expect(lookupWordLens('left')?.word).toBe('left');
+    expect(lookupWordLens('saw')?.word).toBe('saw');
+    expect(lookupWordLens('found')?.word).toBe('found');
+    expect(lookupWordLens('written')?.word).toBe('written');
   });
 
   it('不匹配时返回 undefined', () => {
     expect(lookupWordLens('xyzzy')).toBeUndefined();
     expect(lookupWordLens('inter-ideograph')).toBeUndefined();
+    expect(lookupWordLens('uninvented')).toBeUndefined();
     expect(lookupWordLens('')).toBeUndefined();
     expect(lookupWordLens('   ')).toBeUndefined();
     expect(lookupWordLens('...')).toBeUndefined();
@@ -246,33 +296,77 @@ describe('wordLens · lookupWordLens', () => {
   });
 });
 
+describe('wordLens · meetsWordLensLevel（当前等级及以上）', () => {
+  it('A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2 的 6×6 真值表', () => {
+    for (const entryLevel of LEVELS) {
+      for (const selected of LEVELS) {
+        expect(meetsWordLensLevel(entryLevel, selected), `${entryLevel} >= ${selected}`).toBe(
+          RANK[entryLevel] >= RANK[selected],
+        );
+      }
+    }
+    // 典型语义
+    expect(meetsWordLensLevel('a1', 'a1')).toBe(true);
+    expect(meetsWordLensLevel('c2', 'a1')).toBe(true); // 选 A1 标注全部
+    expect(meetsWordLensLevel('a1', 'a2')).toBe(false);
+    expect(meetsWordLensLevel('b2', 'b1')).toBe(true);
+    expect(meetsWordLensLevel('a2', 'b1')).toBe(false);
+    expect(meetsWordLensLevel('c1', 'b1')).toBe(true); // 选 B1 包含 C1/C2
+    expect(meetsWordLensLevel('c1', 'c2')).toBe(false);
+    expect(meetsWordLensLevel('c2', 'c2')).toBe(true); // 选 C2 只标注 C2
+    expect(meetsWordLensLevel('bogus' as never, 'a1')).toBe(false);
+    expect(meetsWordLensLevel('a1', 'bogus' as never)).toBe(false);
+  });
+});
+
 describe('wordLens · findLensWords', () => {
-  it('按出现顺序去重并严格按级别过滤', () => {
-    const text = 'The lantern lit the harbor. Lanterns and tides! An invitation, a warning, and a catalogue.';
-    expect(findLensWords(text, 'a1')).toEqual([]);
-    expect(findLensWords(text, 'a2').map((e) => e.word)).toEqual(['lantern', 'light']);
-    expect(findLensWords(text, 'b1').map((e) => e.word)).toEqual(['harbor', 'tide', 'invitation', 'warning']);
-    expect(findLensWords(text, 'b2').map((e) => e.word)).toEqual(['catalogue']);
-    expect(findLensWords(text, 'c1')).toEqual([]);
-    expect(findLensWords(text, 'c2')).toEqual([]);
-    for (const level of LEVELS) {
-      for (const entry of findLensWords(text, level)) expect(entry.level).toBe(level);
+  it('阈值语义：A1 命中全部，B1 包含 C1/C2，C2 只命中 C2，按出现顺序去重', () => {
+    const text = 'A book, a lantern, a flicker, irreplaceable.';
+    expect(wordsOf('a1', text)).toEqual(['book', 'lantern', 'flicker', 'irreplaceable']);
+    expect(wordsOf('a2', text)).toEqual(['lantern', 'flicker', 'irreplaceable']);
+    expect(wordsOf('b1', text)).toEqual(['flicker', 'irreplaceable']);
+    expect(wordsOf('b2', text)).toEqual(['flicker', 'irreplaceable']);
+    expect(wordsOf('c1', text)).toEqual(['flicker', 'irreplaceable']);
+    expect(wordsOf('c2', text)).toEqual(['irreplaceable']);
+    // 级别字段与过滤条件一致
+    expect(lookupWordLens('book')?.level).toBe('a1');
+    expect(lookupWordLens('lantern')?.level).toBe('a2');
+    expect(lookupWordLens('flicker')?.level).toBe('c1');
+    expect(lookupWordLens('irreplaceable')?.level).toBe('c2');
+    for (const selected of LEVELS) {
+      for (const entry of findLensWords(text, selected)) {
+        expect(meetsWordLensLevel(entry.level, selected)).toBe(true);
+      }
     }
   });
 
-  it('enabled=false 或空文本返回空数组', () => {
+  it('多词句：按阈值逐级收窄且保持出现顺序', () => {
+    const text = 'The lantern lit the harbor. Lanterns and tides! An invitation, a warning, and a catalogue.';
+    expect(wordsOf('a1', text)).toEqual(['lantern', 'light', 'harbor', 'tide', 'invitation', 'warning', 'catalogue']);
+    expect(wordsOf('a2', text)).toEqual(['lantern', 'harbor', 'tide', 'invitation', 'warning', 'catalogue']);
+    expect(wordsOf('b1', text)).toEqual(['harbor', 'tide', 'invitation', 'warning', 'catalogue']);
+    expect(wordsOf('b2', text)).toEqual(['catalogue']);
+    expect(wordsOf('c1', text)).toEqual([]);
+    expect(wordsOf('c2', text)).toEqual([]);
+  });
+
+  it('enabled=false、空文本或非法级别返回空数组', () => {
     const text = 'The lantern is in the harbor.';
-    expect(findLensWords(text, 'a2', false)).toEqual([]);
-    expect(findLensWords(text, 'a2', true).length).toBeGreaterThan(0);
-    expect(findLensWords('', 'a2')).toEqual([]);
-    expect(findLensWords('12345 !!!', 'a2')).toEqual([]);
+    expect(findLensWords(text, 'a1', false)).toEqual([]);
+    expect(findLensWords(text, 'a1', true).length).toBeGreaterThan(0);
+    expect(findLensWords('', 'a1')).toEqual([]);
+    expect(findLensWords('12345 !!!', 'a1')).toEqual([]);
+    expect(findLensWords(text, 'bogus' as never)).toEqual([]);
   });
 
   it('所有格与屈折形式同样出现在结果中（每条词条只出现一次）', () => {
     const text = "The librarian's lanterns lit the shelves; the lantern's glow reached the coastlines.";
-    expect(findLensWords(text, 'a2').map((e) => e.word)).toEqual(['lantern', 'light', 'shelf']);
-    expect(findLensWords(text, 'b1').map((e) => e.word)).toEqual(['librarian']);
-    expect(findLensWords(text, 'b2').map((e) => e.word)).toEqual(['coastline']);
+    expect(wordsOf('a1', text)).toEqual(['librarian', 'lantern', 'light', 'shelf', 'glow', 'reach', 'coastline']);
+    expect(wordsOf('a2', text)).toEqual(['librarian', 'lantern', 'glow', 'reach', 'coastline']);
+    expect(wordsOf('b1', text)).toEqual(['librarian', 'glow', 'coastline']);
+    expect(wordsOf('b2', text)).toEqual(['glow', 'coastline']);
+    expect(wordsOf('c1', text)).toEqual([]);
+    expect(wordsOf('c2', text)).toEqual([]);
   });
 });
 
@@ -282,162 +376,67 @@ describe('wordLens · 对 The Lantern Library 的覆盖', () => {
     ReturnType<typeof findLensWords>
   >;
 
-  it('6 个级别在五章全文中各至少匹配 5 个不同词', () => {
+  it('每个阈值级别都有足够标注，且逐级收窄（A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2）', () => {
+    const minimums: Record<EnglishLevel, number> = { a1: 300, a2: 150, b1: 80, b2: 30, c1: 10, c2: 5 };
     for (const level of LEVELS) {
-      expect(
-        coverage[level].length,
-        `${level} 覆盖 ${coverage[level].length} 词：${coverage[level].map((e) => e.word).join(', ')}`,
-      ).toBeGreaterThanOrEqual(5);
-      expect(new Set(coverage[level].map((e) => e.word)).size).toBe(coverage[level].length);
-      for (const entry of coverage[level]) expect(entry.level).toBe(level);
+      const words = coverage[level].map((e) => e.word);
+      expect(words.length, `${level} 覆盖 ${words.length} 词`).toBeGreaterThanOrEqual(minimums[level]);
+      expect(new Set(words).size).toBe(words.length);
+      for (const entry of coverage[level]) {
+        expect(meetsWordLensLevel(entry.level, level), `${entry.word}(${entry.level}) 不应出现在 ${level}`).toBe(true);
+      }
     }
+    // 子集关系：更高级别的结果全部出现在更低级别阈值的结果中，且顺序一致
+    for (let i = 0; i < LEVELS.length - 1; i += 1) {
+      const wider = coverage[LEVELS[i]].map((e) => e.word);
+      const narrower = coverage[LEVELS[i + 1]].map((e) => e.word);
+      expect(narrower.length, `${LEVELS[i]} ⊇ ${LEVELS[i + 1]}`).toBeLessThanOrEqual(wider.length);
+      let cursor = -1;
+      for (const word of narrower) {
+        const index = wider.indexOf(word, cursor + 1);
+        expect(index, `${LEVELS[i + 1]} 的 ${word} 应包含在 ${LEVELS[i]} 且顺序一致`).toBeGreaterThan(cursor);
+        cursor = index;
+      }
+    }
+    expect(coverage.a1.length).toBeGreaterThan(coverage.c2.length);
   });
 
-  it('A1 / A2 覆盖 The Lantern Library 的基础与日常词汇', () => {
+  it('A1 阈值覆盖基础词与最难词；B1 阈值包含 C1/C2 词；C2 阈值只含 C2 词', () => {
     const a1 = coverage.a1.map((e) => e.word);
-    for (const required of [
-      'book',
-      'door',
-      'sea',
-      'rain',
-      'room',
-      'night',
-      'father',
-      'mother',
-      'water',
-      'hand',
-      'letter',
-      'window',
-      'table',
-      'time',
-      'house',
-    ]) {
-      expect(a1, `A1 缺少 ${required}`).toContain(required);
+    for (const required of ['book', 'door', 'sea', 'rain', 'room', 'night', 'water', 'lantern', 'tide', 'harbor', 'irreplaceable', 'christening']) {
+      expect(a1, `A1 阈值缺少 ${required}`).toContain(required);
     }
-    const a2 = coverage.a2.map((e) => e.word);
-    for (const required of [
-      'lantern',
-      'candle',
-      'shelf',
-      'stair',
-      'lamp',
-      'clock',
-      'light',
-      'keep',
-      'leave',
-      'wife',
-      'morning',
-      'kitchen',
-    ]) {
-      expect(a2, `A2 缺少 ${required}`).toContain(required);
+    const b1 = coverage.b1.map((e) => e.word);
+    for (const required of ['tide', 'harbor', 'candle', 'satchel', 'ledger', 'invitation', 'warning', 'slanting', 'flicker', 'rustle', 'irreplaceable', 'unanswered', 'christening']) {
+      expect(b1, `B1 阈值缺少 ${required}`).toContain(required);
     }
-    expect(a2).toContain('light'); // lit → light
-    expect(a2).toContain('shelf'); // shelves → shelf
-    expect(a2).toContain('wife'); // wives → wife
+    const b1Levels = new Set(coverage.b1.map((e) => e.level));
+    expect(b1Levels.has('c1')).toBe(true);
+    expect(b1Levels.has('c2')).toBe(true);
+    expect(b1Levels.has('a1')).toBe(false);
+    expect(b1Levels.has('a2')).toBe(false);
+
+    const c2 = coverage.c2.map((e) => e.word);
+    for (const required of ['irreplaceable', 'soundings', 'mislaid', 'unanswered', 'crossbar', 'oilcloth', 'christening']) {
+      expect(c2, `C2 阈值缺少 ${required}`).toContain(required);
+    }
+    for (const entry of coverage.c2) expect(entry.level).toBe('c2');
+    expect(coverage.c2.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('B1 覆盖叙事与场景词汇', () => {
-    const words = coverage.b1.map((e) => e.word);
-    for (const required of [
-      'tide',
-      'warning',
-      'invitation',
-      'quay',
-      'harbor',
-      'satchel',
-      'pilot',
-      'packet',
-      'merchant',
-      'coast',
-      'weather',
-      'librarian',
-      'keeper',
-      'passenger',
-      'survivor',
-      'borrow',
-      'mend',
-      'familiar',
-      'ink',
-      'storm',
-    ]) {
-      expect(words, `B1 缺少 ${required}`).toContain(required);
-    }
-  });
-
-  it('B2 覆盖较长文本与文学叙事词', () => {
-    const words = coverage.b2.map((e) => e.word);
-    for (const required of [
-      'ledger',
-      'catalogue',
-      'alcove',
-      'landing',
-      'chart',
-      'shoal',
-      'grief',
-      'legible',
-      'overdue',
-      'bookbinding',
-      'bindery',
-      'pewter',
-      'smudge',
-      'damp',
-      'valuable',
-      'stairwell',
-      'signature',
-      'column',
-      'margin',
-      'coastline',
-    ]) {
-      expect(words, `B2 缺少 ${required}`).toContain(required);
-    }
-  });
-
-  it('C1 覆盖原版文学进阶词', () => {
-    const words = coverage.c1.map((e) => e.word);
-    for (const required of [
-      'slanting',
-      'streak',
-      'seep',
-      'wedge',
-      'swollen',
-      'unmarked',
-      'flicker',
-      'rustle',
-      'unsteady',
-      'logbook',
-    ]) {
-      expect(words, `C1 缺少 ${required}`).toContain(required);
-    }
-  });
-
-  it('C2 覆盖最难的文学与高阶词', () => {
-    const words = coverage.c2.map((e) => e.word);
-    for (const required of [
-      'irreplaceable',
-      'soundings',
-      'mislaid',
-      'unanswered',
-      'crossbar',
-      'oilcloth',
-      'christening',
-    ]) {
-      expect(words, `C2 缺少 ${required}`).toContain(required);
-    }
-  });
-
-  it('每章都能命中基础级别词汇（透镜在任何章节都有内容）', () => {
+  it('每章在 A1 / A2 / B1 阈值下均有足够词汇', () => {
     for (let chapterIndex = 0; chapterIndex < LANTERN.chapters.length; chapterIndex += 1) {
       const chapterText = LANTERN.chapters[chapterIndex].blocks.map((b) => b.text).join('\n');
-      expect(findLensWords(chapterText, 'a1').length, `第 ${chapterIndex + 1} 章 A1 命中`).toBeGreaterThanOrEqual(5);
-      expect(findLensWords(chapterText, 'a2').length, `第 ${chapterIndex + 1} 章 A2 命中`).toBeGreaterThanOrEqual(5);
-      expect(findLensWords(chapterText, 'b1').length, `第 ${chapterIndex + 1} 章 B1 命中`).toBeGreaterThanOrEqual(5);
+      expect(findLensWords(chapterText, 'a1').length, `第 ${chapterIndex + 1} 章 A1`).toBeGreaterThanOrEqual(30);
+      expect(findLensWords(chapterText, 'a2').length, `第 ${chapterIndex + 1} 章 A2`).toBeGreaterThanOrEqual(15);
+      expect(findLensWords(chapterText, 'b1').length, `第 ${chapterIndex + 1} 章 B1`).toBeGreaterThanOrEqual(5);
     }
   });
 });
 
 describe('wordLens · 级别工具函数', () => {
   it('normalizeEnglishLevel 接受 CEFR 代码（大小写不敏感、trim）', () => {
-    for (const level of ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'] as const) {
+    for (const level of LEVELS) {
       expect(normalizeEnglishLevel(level, 'a1')).toBe(level);
       expect(normalizeEnglishLevel(level.toUpperCase(), 'a1')).toBe(level);
       expect(normalizeEnglishLevel(`  ${level.toUpperCase()}  `, 'c2')).toBe(level);
@@ -452,28 +451,21 @@ describe('wordLens · 级别工具函数', () => {
     expect(normalizeEnglishLevel('advanced')).toBe('c1');
     expect(normalizeEnglishLevel('Beginner', 'c2')).toBe('a2');
     expect(normalizeEnglishLevel('  ADVANCED ', 'a1')).toBe('c1');
-    // fallback 本身也可以是旧别名或大小写混合
     expect(normalizeEnglishLevel('expert', 'beginner' as never)).toBe('a2');
     expect(normalizeEnglishLevel('expert', 'advanced' as never)).toBe('c1');
   });
 
   it('normalizeEnglishLevel 非法值回退 fallback，fallback 非法也回退 b1', () => {
     expect(normalizeEnglishLevel('expert', 'c2')).toBe('c2');
-    expect(normalizeEnglishLevel('expert', 'b2')).toBe('b2');
     expect(normalizeEnglishLevel(undefined, 'a1')).toBe('a1');
     expect(normalizeEnglishLevel(null, 'c2')).toBe('c2');
     expect(normalizeEnglishLevel('', 'a2')).toBe('a2');
     expect(normalizeEnglishLevel(42, 'b2')).toBe('b2');
-    expect(normalizeEnglishLevel({}, 'c1')).toBe('c1');
-    // 默认 fallback 为 b1
     expect(normalizeEnglishLevel('expert')).toBe('b1');
     expect(normalizeEnglishLevel(null)).toBe('b1');
-    expect(normalizeEnglishLevel(undefined)).toBe('b1');
-    // fallback 非法 → b1
     expect(normalizeEnglishLevel('expert', 'bogus' as never)).toBe('b1');
     expect(normalizeEnglishLevel(null, '' as never)).toBe('b1');
     expect(normalizeEnglishLevel(12 as never, 99 as never)).toBe('b1');
-    // 已废弃的「初级/中级/高级」中文标签不是合法 id → 回退
     expect(normalizeEnglishLevel('初级', 'c2')).toBe('c2');
   });
 

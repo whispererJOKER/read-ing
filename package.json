@@ -1,7 +1,7 @@
 {
   "name": "readest",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Readest · 本地优先的 AI 双语精读与阅读科学工作台",
   "type": "module",
   "scripts": {

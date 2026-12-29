@@ -5,7 +5,7 @@
 Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**、**可配置 AI 翻译**、**真实阅读统计**。它不要求账号、不依赖后端，书籍、进度、笔记、统计与 API Key 全部保存在你的设备上。
 
 - GitHub 仓库：<https://github.com/whispererJOKER/read-ing>
-- v1.0.1 Release（APK 下载）：<https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.1>
+- v1.0.2 Release（APK 下载）：<https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.2>
 
 | 书库 | 阅读器 · 双语翻译 |
 | --- | --- |
@@ -17,9 +17,9 @@ Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**�
 
 ## 亮点
 
-- **书库与导入**：内置 3 本原创示例书（《慢读的艺术》6,164 字、*The Lantern Library* 3,090 词、《纸上星空》1,382 字），支持拖放/选择导入 **EPUB、TXT、Markdown**，8 套编辑感生成封面，搜索、筛选、排序、继续阅读、导入错误提示与恢复示例书。
+- **书库与导入**：内置 3 本原创示例书（《慢读的艺术》6,164 字、*The Lantern Library* 3,090 词、《纸上星空》1,382 字），支持拖放/选择导入 **EPUB、TXT、Markdown**（TXT 自动识别 UTF-8 / UTF-16 BOM / GBK·GB18030 / Big5 回退），8 套编辑感生成封面，搜索、筛选、排序、继续阅读、导入错误提示与恢复示例书。
 - **沉浸式阅读器**：纸感 / 护眼 / 夜间三主题；**8 种字体**、字号、字重（300–700）、字间距、行距、段间距、首行缩进、左对齐/两端对齐、版心宽度可调并自动持久化；目录、章节进度、恢复上次阅读位置、顶部阅读进度条；书签、段落划线、内联笔记；键盘快捷键。阅读界面不显示悬浮计时条或计时按钮，计时与统计在后台自动完成。
-- **英文排版与单词透镜**：英文书默认**两端对齐 + 自动断词**（左右边缘齐平，可切回左对齐）；英文单词上方按所选 **CEFR 英语水平（A1 / A2 / B1 / B2 / C1 / C2，默认 B1）**显示小号中文释义（离线词典 216 词），点击单词弹出悬浮词典（音标、词汇级别、词性释义、英文例句与中文翻译），无需 AI 或网络，可在设置中开关；中文书不启用透镜。
+- **英文排版与单词透镜**：英文书默认**两端对齐 + 自动断词**（左右边缘齐平，可切回左对齐）；英文单词上方按所选 **CEFR 英语水平（A1 / A2 / B1 / B2 / C1 / C2，默认 B1）**显示小号中文释义（离线标准 CEFR 词表 **8,276 词**），标注**当前等级及以上**的词汇（如 B1 会显示 B1–C2，包括较生僻的进阶词；等级越低越密，C2 只标 C2），点击单词弹出悬浮词典（音标、词汇自身级别、词性释义、英文例句与中文翻译），无需 AI 或网络，可在设置中开关；中文书不启用透镜。
 - **可配置 AI 翻译**：支持 DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama、**Command Code** 与任意自定义 **OpenAI 兼容**接口；可测试连接、保存配置；阅读中支持**单段流式翻译**与**整章翻译**（并发 2、进度、取消、失败重试），译文内联显示在原文下方形成双语对照，按「书 + 章 + 目标语言 + 段落」缓存，刷新后仍在；可隐藏/显示或清除本章译文；未配置时优雅引导而非报错。
 - **阅读速度与统计**：基于**真实活跃阅读时间**与**新读完字词数**计算字/分钟；空闲自动暂停（默认 90 秒，可调）、切后台不计时；报告包含今日目标环、平均速度、累计时长、读完字词/约当页数、连续与最长阅读天数、速度趋势、每日时长、24 小时/时段分布、12 周热力图、每本书明细、最近阅读记录；支持导出 JSON（不含 API Key、正文与译文）与重置统计。
 - **Android App + PWA**：Capacitor 7 打包的 Release 签名 APK；**音量键翻页**（阅读器内音量下 = 下一页、音量上 = 上一页）；返回键优先关闭弹层/抽屉，再返回上一页，根路由退出；原生导出通过系统分享面板保存 JSON；PWA 支持安装与离线应用壳。
@@ -47,14 +47,14 @@ npm.cmd run preview -- --host 127.0.0.1 --port 4173   # 生产预览（PWA 生�
 **直接安装**（已构建的 Release 签名包）：
 
 ```powershell
-adb install -r D:\AI\app\reading\release\Read-ING-Android-v1.0.1.apk
+adb install -r D:\AI\app\reading\release\Read-ING-Android-v1.0.2.apk
 ```
 
-或把 `release/Read-ING-Android-v1.0.1.apk` 传到 Android 手机（Android 7.0+，minSdk 23）点击安装（需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
+或把 `release/Read-ING-Android-v1.0.2.apk` 传到 Android 手机（Android 7.0+，minSdk 23）点击安装（需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
 
-- **最终 APK**：`release/Read-ING-Android-v1.0.1.apk` · **36.62 MB**（38,400,346 字节）· Release 签名（v1 + v2）· versionCode 2 / versionName 1.0.1 · minSdk 23 / targetSdk 35（可直接覆盖安装 v1.0.0 并保留数据）
-- **SHA-256**：`07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2`
-- 校验记录：`release/verify-apk.txt`、`release/build-info.json`（APK 内前端产物与最终 `dist/` 逐文件一致 337/337；启动图与图标 50/50 像素一致；体积较 v1.0.0 增大约 5.5 MB，主要来自新增离线字体分片）。旧版 v1.0.0 继续保留在 [v1.0.0 Release](https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.0) 与 `release/`。
+- **最终 APK**：`release/Read-ING-Android-v1.0.2.apk` · **37.29 MB**（39,102,636 字节）· Release 签名（v1 + v2）· versionCode 3 / versionName 1.0.2 · minSdk 23 / targetSdk 35（可直接覆盖安装旧版并保留数据）
+- **SHA-256**：`d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2`
+- 校验记录：`release/verify-apk.txt`、`release/build-info.json`（APK 内前端产物与最终 `dist/` 逐文件一致；启动图与图标 50/50 像素一致；v1.0.2 体积较 v1.0.1 增加约 0.67 MB，来自 8,276 词离线 CEFR 词表等）。旧版 v1.0.0 / v1.0.1 继续保留在 GitHub Releases 与 `release/`。
 
 **从源码重建**（本机 JDK / Android SDK 位于临时工具目录，详见 `docs/android.md`）：
 
@@ -119,8 +119,9 @@ mock 服务仅用于开发 / 验收：对 *The Lantern Library* 第一章开头�
 - **Aa 排版面板**：阅读主题、8 种正文字体（思源宋体、思源黑体、霞鹜文楷、系统默认、Lora、Inter、Instrument Serif、JetBrains Mono）、字号 15–30px、字重 300–700、字间距 0–0.20em、行距 1.4–2.4、段间距 0.4–2.4em、首行缩进（2 字符，开启时自动关闭首字下沉）、左对齐/两端对齐、版心宽度 560–900px、显示 AI 译文开关。所有调整即时生效并自动保存。
 - **字体回退**：英文类字体（Lora / Inter / Instrument Serif / JetBrains Mono）不包含中文字形，中文会自动回退到思源宋体/思源黑体；霞鹜文楷使用离线字体包；全部字体随应用打包，无需联网。
 - **英文两端对齐**：英文书正文标记 `lang="en"`，`text-align: justify` + `hyphens: auto` 自动断词，左右边缘齐平、末行左对齐；可在 Aa 面板切换为左对齐。中文书两端对齐使用 `text-justify: inter-ideograph`。
-- **单词透镜（Word Lens）**：内置离线词典（`src/lib/wordLens.ts`，216 个词条），词条包含音标、词性、中文释义、英文例句与中文翻译，并支持常见屈折形式（复数、过去式、进行时、所有格等）。词汇按 **CEFR 欧洲语言共同参考框架**分为 6 级：A1 入门 40 词、A2 基础 44 词、B1 中级 42 词、B2 中高级 38 词、C1 高级 32 词、C2 精通 20 词；透镜只标注**与当前英语水平一致**的词条。*The Lantern Library* 五章中各级可标注的不同单词数约为 A1 40 / A2 42 / B1 41 / B2 35 / C1 10 / C2 7。点击标注或键盘 Enter/Space 打开悬浮词典（徽章显示当前级别，如 `B1 词汇`）；点击外部、Esc、滚动或切换章节自动关闭。
+- **单词透镜（Word Lens）**：内置离线 **标准 CEFR 词表**（`src/lib/wordLensData.json`，来自 CEFR-J Vocabulary Profile A1–B2 与 Octanove Vocabulary Profile C1/C2，经 WordMaster 提供中文释义、音标与例句；另加 57 条原创文学补词），合并 **8,276 词**（A1 861 / A2 1,143 / B1 2,072 / B2 2,392 / C1 924 / C2 884），支持常见屈折形式（复数、过去式、进行时、所有格等）。透镜标注**当前等级及以上**的词汇：选 B1 会显示 B1–C2（*The Lantern Library* 五章可标注不同词数约 138 个，包含 *irreplaceable*、*fathomless* 等生僻词），选 C1 只显示 C1–C2，选 C2 只显示 C2；等级越低标注越密（A1 约 453 个）。点击标注或键盘 Enter/Space 打开悬浮词典（徽章显示该词自身级别，如 `B1 词汇` / `C2 词汇`）；点击外部、Esc、滚动或切换章节自动关闭。
 - **设置 → 英语阅读**：按 CEFR 选择英语水平（A1 / A2 / B1 / B2 / C1 / C2，默认 B1）与「显示单词透镜」开关，点击即保存；设置页不会因这些操作丢失 AI 面板里未保存的输入。旧版本存储的 beginner / intermediate / advanced 会自动映射为 A2 / B1 / C1。
+- **数据来源与许可**：CEFR 分级数据来自 CEFR-J Vocabulary Profile（© Tono Laboratory, TUFS）与 Octanove Vocabulary Profile C1/C2（CC BY-SA 4.0），中文释义、音标与例句来自 WordMaster Word Lists（README 声明 MIT）；详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 - 词典是面向阅读辅助的精简文学/常用词表，不是完整英汉词典；可通过扩展 `src/lib/wordLens.ts` 继续增补词条。
 
 ## 阅读速度与统计口径
@@ -162,9 +163,9 @@ npm.cmd run pwa:verify   # 针对 preview 地址校验 PWA（脚本可传 URL）
 npm.cmd run e2e          # 全链路浏览器验收（自动启动/关闭 preview 与 mock，全新 profile，约 6 分钟）
 ```
 
-- **单元测试**：12 个测试文件、**229 项**全部通过，覆盖字数口径、解析器（EPUB/TXT/MD）、统计引擎、AI 流式/错误映射（含 Command Code 预设、会话请求头与 403/400 错误）、IndexedDB 与 AppContext、示例书、tracker 计时/进度与音量键翻页辅助逻辑、单词透镜 CEFR 六级词典/屈折/样本覆盖与排版偏好规范化等。
+- **单元测试**：12 个测试文件、**232 项**全部通过，覆盖字数口径、解析器（EPUB/TXT（含 GBK/UTF-8/UTF-16）/MD）、统计引擎、AI 流式/错误映射（含 Command Code 预设、会话请求头与 403/400 错误）、IndexedDB 与 AppContext、示例书、tracker 计时/进度与音量键翻页辅助逻辑、单词透镜标准 CEFR 词表/阈值语义/屈折/样本覆盖与排版偏好规范化等。
 - **v1.0.1 定向回归**：Command Code 配置与请求拦截（预设、`CommandCode-Session-Id`、403/400 错误、表单输入防回退）53/53 断言通过，脚本见 `scripts/qa-v101-ai-config.mjs`。
-- **浏览器验收**：**E2E 27/27 步骤、277/277 断言全部通过**（426 秒 ≈ 7 分 6 秒，未预期 console/page/网络错误 0，Recharts 警告 0，本地 mock AI 请求 30 次）。覆盖首次书库、搜索筛选、TXT / MD / 真实 EPUB 导入与损坏文件、删除/恢复示例书、**书架封面中心点击进入阅读**、无底部计时 HUD 的 IndexedDB 真实计时/字数/速度（空闲自动暂停、位置恢复、回看不重复计）、8 字体与字重/字间距/段间距/首行缩进/对齐/版心、英文两端对齐与自动断词、**单词透镜 CEFR A1/B2/C2/B1 切换、悬浮词典、开关与持久化**、书签/划线/笔记、未配置引导与 mock AI 流式单段/整章翻译/取消/401 重试/多语言缓存、报告口径核对、导出脱敏、重置统计、键盘快捷键（`p` 已无效）、音量键事件模拟、移动端 390×844 触摸冒烟。完整证据与真实数据摘要见 [`docs/qa-report.md`](docs/qa-report.md)。
+- **浏览器验收**：**E2E 28/28 步骤、283/283 断言全部通过**（439.5 秒 ≈ 7 分 20 秒，未预期 console/page/网络错误 0，Recharts 警告 0，本地 mock AI 请求 30 次）。覆盖首次书库、搜索筛选、TXT（含**真实 GBK 字节 TXT 导入与阅读**）/ MD / 真实 EPUB 导入与损坏文件、删除/恢复示例书、**书架封面中心点击进入阅读**、无底部计时 HUD 的 IndexedDB 真实计时/字数/速度（空闲自动暂停、位置恢复、回看不重复计）、8 字体与字重/字间距/段间距/首行缩进/对齐/版心、英文两端对齐与自动断词、**8,276 词标准 CEFR 词表单词透镜（A1–C2 六档阈值嵌套，默认 B1 含 C1/C2 生僻词，悬浮词典、开关与持久化）**、书签/划线/笔记、未配置引导与 mock AI 流式单段/整章翻译/取消/401 重试/多语言缓存、报告口径核对、导出脱敏、重置统计、键盘快捷键（`p` 已无效）、音量键事件模拟、移动端 390×844 触摸冒烟。完整证据与真实数据摘要见 [`docs/qa-report.md`](docs/qa-report.md)。
 - **PWA**：`npm run pwa:verify` **39/39** 通过（新品牌 manifest、图标尺寸、Service Worker 注册、离线壳、原生环境不注册 SW）。
 - **Android**：Gradle `assembleRelease` 构建成功、`apksigner` 验证通过、APK 内前端文件与最终 `dist/` 逐文件一致 337/337（最终值见 `release/build-info.json` 与 `release/verify-apk.txt`）。详见 [`docs/android.md`](docs/android.md)。
 - **自动截图**：E2E 生成 **13 张**最终截图（`library.png`、`library-import.png`、`reader.png`、`reader-dark.png`、`reader-translation.png`、`reader-word-lens.png`、`reader-notes.png`、`stats.png`、`settings-ai.png`、`settings-english.png`、`mobile-library.png`、`mobile-reader.png`、`mobile-stats.png`），全部基于 Read I.N.G v1.0.1 最终构建与真实阅读会话；AI 译文由本地 mock 提供。
@@ -181,12 +182,12 @@ D:\AI\app\reading
 │  ├─ store\            AppContext（IndexedDB 状态与全部读写）
 │  ├─ styles\           tokens、base、layout、library、stats、settings、reader 等
 │  ├─ types.ts / App.tsx / main.tsx
-├─ tests\               Vitest 单测（229 项）
+├─ tests\               Vitest 单测（232 项）
 ├─ scripts\             mock-ai-server、e2e、qa-v101-ai-config、build-android、generate-brand-assets、verify-pwa
 ├─ android\             Capacitor Android 原生工程
 ├─ resources\           图标与启动图源文件
 ├─ public\              manifest、Service Worker、PWA 图标
-├─ release\             Read-ING-Android-v1.0.1.apk、校验与构建记录
+├─ release\             Read-ING-Android-v1.0.2.apk、校验与构建记录
 ├─ docs\                design-spec.md、qa-report.md、android.md、screenshots\
 └─ .tools\node\         便携 Node 22（仅本机，不提交）
 ```
@@ -194,20 +195,23 @@ D:\AI\app\reading
 ## 设计与文档
 
 - 产品与体验设计基线：[`docs/design-spec.md`](docs/design-spec.md)
+- 对标 Readest 功能计划：[`docs/readest-parity-plan.md`](docs/readest-parity-plan.md)
+- 第三方数据与许可：[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 - Android 构建、安装、原生能力与限制：[`docs/android.md`](docs/android.md)
 - QA 验收报告：[`docs/qa-report.md`](docs/qa-report.md)
 - 最终截图：`docs/screenshots/`
 
 ## 已知边界
 
-- **格式**：支持无 DRM 的 EPUB（以重排小说/非虚构为主）、UTF-8 / UTF-16 BOM 的 TXT、Markdown；不支持 PDF、固定版式/漫画 EPUB、DRM 加密电子书、MOBI/AZW3。复杂 EPUB 样式会被重置为统一的阅读排版，仅保留段落、标题、引用、列表、代码、分隔线与内联图片。
-- **英文排版与词典**：自动断词由浏览器/WebView 的 `hyphens: auto` 支持程度决定（Android WebView 各版本可能略有差异）；单词透镜词典为内置 216 词的精选离线词表，按 CEFR A1–C2 分级，仅标注与当前所选等级一致的词条，不是完整词典，也不提供发音音频；混合语言书籍按中文书处理（不启用透镜）。
+- **格式**：支持无 DRM 的 EPUB（以重排小说/非虚构为主）、TXT（UTF-8 / UTF-16 BOM 自动识别；GBK/GB18030 自动识别；Big5 作为回退，部分 Big5 文件可能被 GB18030 优先误判）、Markdown；不支持 PDF、固定版式/漫画 EPUB、DRM 加密电子书、MOBI/AZW3。复杂 EPUB 样式会被重置为统一的阅读排版，仅保留段落、标题、引用、列表、代码、分隔线与内联图片。
+- **对标 Readest**：Readest 功能清单与分阶段实现计划见 [`docs/readest-parity-plan.md`](docs/readest-parity-plan.md)；当前版本已覆盖 AI 翻译、高级阅读统计、CEFR 单词透镜、字体排版等，PDF/MOBI/KF8/FB2/CBZ/HTML、分页模式、TTS、并行阅读、OPDS、同步等将在后续阶段补齐。
+- **英文排版与词典**：自动断词由浏览器/WebView 的 `hyphens: auto` 支持程度决定（Android WebView 各版本可能略有差异）；单词透镜词表为基于标准 CEFR 词表整理的 8,276 词离线精选词表（非完整词典，无发音音频），仅标注当前 CEFR 等级及以上的词条；混合语言书籍按中文书处理（不启用透镜）。
 - **AI 协议**：仅支持 OpenAI 兼容 Chat Completions（含流式）；不支持 Anthropic 原生 Messages 协议或需要特殊签名的云厂商私有协议。浏览器直连接口需要对方允许 CORS。
 - **数据存储**：全部数据保存在当前浏览器 / App WebView 的 IndexedDB 中；清除站点数据、卸载 App 或更换设备会丢失数据（请用「导出数据」备份元数据与统计）。导出不包含书籍正文与译文缓存；APK 与 PWA 的数据互不互通。
 - **统计**：阅读速度为近似量化口径；页数为按 300 字/页估算，并非真实印刷页码。
 - **Android**：未在真机/模拟器上安装实测；系统音量键、返回键、分享面板、各厂商 WebView/ROM 差异需真机复核。`allowBackup=false`，不参与系统云备份。阅读器内调音量需离开阅读器。
 - **AI 配置**：切换应用内「服务商」预设会按预设填入 Base URL 与推荐模型（API Key 不会被清空）；手动填写的未保存内容在保存阅读偏好等其他设置时不会被覆盖，但只有点击「保存设置」后才会持久化。
-- **签名**：`release/Read-ING-Android-v1.0.1.apk` 使用本地生成的专用 Release keystore 签名；如需上架应用商店请替换为你自己的正式签名并妥善保管密钥。
+- **签名**：`release/Read-ING-Android-v1.0.2.apk` 使用本地生成的专用 Release keystore 签名；如需上架应用商店请替换为你自己的正式签名并妥善保管密钥。
 - **示例内容与素材**：三本示例书、封面、图标、启动图均为本项目原创；不含任何第三方专有素材。项目与同名开源项目无关联，未使用其代码或资源。
 
 ## 说明

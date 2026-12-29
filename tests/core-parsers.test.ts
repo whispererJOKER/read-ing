@@ -298,6 +298,38 @@ describe('TXT 解析', () => {
     expect(utf16Book.language).toBe('en');
     expect(utf16Book.chapters[0].blocks[0].text).toBe('Hi there.');
   });
+
+  it('decodeTextBuffer / parseBookFile：UTF-8（含中文与 BOM）正确解码', async () => {
+    const text = '第一章 旧信\n雨落在码头上。\n';
+    const utf8 = new TextEncoder().encode(text);
+    expect(decodeTextBuffer(utf8.buffer.slice(0) as ArrayBuffer)).toBe(text);
+    const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...utf8]);
+    expect(decodeTextBuffer(withBom.buffer as ArrayBuffer)).toBe(text);
+    const book = await parseBookFile(makeFile([utf8], 'utf8.txt', 'text/plain'));
+    expect(book.chapters[0].title).toBe('第一章 旧信');
+    expect(book.chapters[0].blocks[0].text).toBe('雨落在码头上。');
+  });
+
+  it('decodeTextBuffer / parseBookFile：GBK / GB18030 编码的中文 TXT 正确解码并解析', async () => {
+    // "第一章 旧信\n雨落在码头上。\n\n第二章 归航\n她找到了那封信。\n" 的 GBK 字节
+    const gbkBytes = new Uint8Array([
+      181, 218, 210, 187, 213, 194, 32, 190, 201, 208, 197, 10, 211, 234, 194, 228, 212, 218, 194, 235, 205, 183, 201, 207,
+      161, 163, 10, 10, 181, 218, 182, 254, 213, 194, 32, 185, 233, 186, 189, 10, 203, 253, 213, 210, 181, 189, 193, 203,
+      196, 199, 183, 226, 208, 197, 161, 163, 10,
+    ]);
+    const expectedText = '第一章 旧信\n雨落在码头上。\n\n第二章 归航\n她找到了那封信。\n';
+    expect(() => new TextDecoder('utf-8', { fatal: true }).decode(gbkBytes)).toThrow();
+    expect(decodeTextBuffer(gbkBytes.buffer as ArrayBuffer)).toBe(expectedText);
+
+    const book = await parseBookFile(makeFile([gbkBytes], 'gbk小说.txt', 'text/plain'));
+    expect(book.title).toBe('gbk小说');
+    expect(book.format).toBe('txt');
+    expect(book.language).toBe('zh');
+    expect(book.chapters.map((c) => c.title)).toEqual(['第一章 旧信', '第二章 归航']);
+    expect(book.chapters[0].blocks.map((b) => b.text)).toEqual(['雨落在码头上。']);
+    expect(book.chapters[1].blocks.map((b) => b.text)).toEqual(['她找到了那封信。']);
+  });
+
 });
 
 // ---------------------------------------------------------------------------

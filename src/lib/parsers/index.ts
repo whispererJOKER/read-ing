@@ -42,19 +42,25 @@ export async function readFileBytes(file: Blob): Promise<ArrayBuffer> {
   });
 }
 
-/** 解码文本文件：支持 UTF-8（含 BOM）与 UTF-16 LE/BE BOM */
+/** 解码文本文件：UTF-16 LE/BE BOM，否则严格 UTF-8 → GB18030（兼容 GBK/GB2312）→ Big5，最后回退宽松 UTF-8 */
 export function decodeTextBuffer(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   if (bytes.length >= 2) {
     if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-      return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+      return new TextDecoder('utf-16le').decode(bytes.subarray(2)).replace(/^\uFEFF/, '');
     }
     if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-      return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+      return new TextDecoder('utf-16be').decode(bytes.subarray(2)).replace(/^\uFEFF/, '');
     }
   }
-  const text = new TextDecoder('utf-8').decode(bytes);
-  return text.replace(/^\uFEFF/, '');
+  for (const encoding of ['utf-8', 'gb18030', 'big5']) {
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
+    } catch {
+      // 尝试下一种编码
+    }
+  }
+  return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
 }
 
 /** 按扩展名（优先）与 MIME 判断书籍格式；不支持时返回 null */

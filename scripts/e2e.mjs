@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G v1.0.1 · 浏览器端到端验收脚本（playwright-core + 系统 Edge，headless）
+ * Read I.N.G v1.0.2 · 浏览器端到端验收脚本（playwright-core + 系统 Edge，headless）
  * 说明：v1.0.1 起阅读器底部计时 HUD / 暂停按钮 / p 快捷键已移除；计时、字数、速度、自动暂停全部从 IndexedDB 的 sessions & progress 读取验证。
+ * v1.0.2：单词透镜升级为标准 CEFR 词表（8276 词，阈值语义：当前等级及以上，等级越低越密）；TXT 支持 GBK/GB18030 自动识别解码；版本号 v1.0.2。
  *
  * 前置：npm.cmd run build（dist/ 已是最新生产构建）。脚本会自行启动：
  *   - vite preview（默认 127.0.0.1:4173，若占用则尝试 4183；--strictPort）
@@ -321,15 +322,25 @@ async function makeFixtures() {
   const epubBuf = await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' });
 
   const corruptName = '损坏的书.epub';
+  // v1.0.2：真实 GBK/GB18030 编码中文 TXT（与 tests/core-parsers.test.ts 相同的 GBK 字节样本）
+  // 期望解码文本："第一章 旧信\n雨落在码头上。\n\n第二章 归航\n她找到了那封信。\n"
+  const gbkName = 'gbk旧信.txt';
+  const gbkBytes = Buffer.from([
+    181, 218, 210, 187, 213, 194, 32, 190, 201, 208, 197, 10, 211, 234, 194, 228, 212, 218, 194, 235, 205, 183, 201, 207,
+    161, 163, 10, 10, 181, 218, 182, 254, 213, 194, 32, 185, 233, 186, 189, 10, 203, 253, 213, 210, 181, 189, 193, 203,
+    196, 199, 183, 226, 208, 197, 161, 163, 10,
+  ]);
   const files = {
     txt: { name: txtName, path: path.join(FIXTURE_DIR, txtName), title: '导入测试-中文随笔', badge: 'TXT' },
     md: { name: mdName, path: path.join(FIXTURE_DIR, mdName), title: '笔记样例', badge: 'MD' },
     epub: { name: epubName, path: path.join(FIXTURE_DIR, epubName), title: '灯下小书', badge: 'EPUB' },
+    gbk: { name: gbkName, path: path.join(FIXTURE_DIR, gbkName), title: 'gbk旧信', badge: 'TXT' },
     corrupt: { name: corruptName, path: path.join(FIXTURE_DIR, corruptName) },
   };
   await fsp.writeFile(files.txt.path, txtContent, 'utf8');
   await fsp.writeFile(files.md.path, mdContent, 'utf8');
   await fsp.writeFile(files.epub.path, epubBuf);
+  await fsp.writeFile(files.gbk.path, gbkBytes);
   await fsp.writeFile(files.corrupt.path, 'this is definitely not a zip archive — readest e2e corrupt fixture', 'utf8');
   return files;
 }
@@ -517,7 +528,10 @@ function inspectReaderChrome() {
       return r.bottom > vh - 170 && r.top > vh * 0.5;
     })
     .map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`);
+  // v1.0.2：单词透镜 ruby.word-lens 也是 role=button，其 aria-label 为「单词：中文释义」（如 pause：暂停；停顿），
+  // 属于正文内容而非暂停控件；按 aria-label 匹配「暂停」时需排除正文 .reader-prose 内的 ruby。
   const pauseBtns = Array.from(root.querySelectorAll('button, [role="button"]'))
+    .filter((b) => !b.closest('.reader-prose'))
     .filter((b) => /暂停|继续计时|暂停计时/.test(`${b.getAttribute('aria-label') || ''} ${b.textContent || ''}`))
     .map((b) => b.getAttribute('aria-label') || (b.textContent || '').trim().slice(0, 20));
   // 只检查正文滚动容器之外的界面文本（工具栏 / 可能残留的底部控件），避免误伤正文里的「阅读」等词
@@ -762,7 +776,7 @@ async function runDesktop(ctx, page, env) {
       themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
     }));
     data.brand = brand;
-    recordCheck(entry, '品牌为 Read I.N.G v1.0.1（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.0.1') && !/Readest/.test(bodyText), JSON.stringify(brand));
+    recordCheck(entry, '品牌为 Read I.N.G v1.0.2（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.0.2') && !/Readest/.test(bodyText), JSON.stringify(brand));
     const heroText = (await page.locator('.hero').innerText()).replace(/\s+/g, ' ');
     recordCheck(entry, '无进度时 Hero 显示「开始阅读」而非虚假进度', heroText.includes('开始阅读') && heroText.includes('开始阅读'.length ? '翻开第一页' : ''), heroText.slice(0, 120));
 
@@ -989,6 +1003,78 @@ async function runDesktop(ctx, page, env) {
     await page.waitForSelector('.modal', { state: 'detached' });
     const dbAfterDel = await readDB(page);
     recordCheck(entry, '确认删除后书架 5 本且 DB 同步移除', (await page.locator('article.book-card').count()) === 5 && dbAfterDel.books.length === 5 && !dbAfterDel.books.some((b) => b.title === env.fixtures.md.title));
+    await dismissToasts(page);
+  });
+
+  // -------------------------------------------------------------------------
+  // A3b v1.0.2：TXT 编码自动识别验收（GBK / GB18030 真实字节；UTF-8 回归已在 A3 覆盖）
+  // -------------------------------------------------------------------------
+  await runStep('A3b', 'TXT 编码验收（v1.0.2）：导入真实 GBK 字节 TXT「gbk旧信.txt」→ 成功 toast、书架出现并带 TXT 角标、点击封面进入阅读器、章节标题与正文为正确中文（非乱码/非问号）、目录 2 章可切章；随后删除该书恢复状态', async (entry) => {
+    await dismissToasts(page);
+    const gbk = env.fixtures.gbk;
+    const [chooserGbk] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.btn-import').click()]);
+    await chooserGbk.setFiles([gbk.path]);
+    const okToast = await waitFor(
+      async () => {
+        const tt = await getToasts(page);
+        return tt.find((x) => x.role !== 'alert' && x.title.includes('导入成功') && x.message.includes(`《${gbk.title}》已加入书架`)) || null;
+      },
+      { timeout: 12000, label: 'gbk-import-toast' },
+    );
+    await page.waitForFunction(() => document.querySelectorAll('article.book-card').length === 6, null, { timeout: 20000 });
+    await page.waitForFunction(() => !document.querySelector('.lib-importing') && !document.querySelector('.btn-import[disabled]'), null, { timeout: 20000 });
+    const titles = await cardTitles(page);
+    const alertToasts = (await getToasts(page)).filter((t) => t.role === 'alert');
+    recordCheck(entry, '导入真实 GBK 字节 TXT 成功：toast「导入成功 / 《gbk旧信》已加入书架」（无错误 alert）、书架 6 本且出现《gbk旧信》', !!okToast && titles.length === 6 && titles.includes(gbk.title) && alertToasts.length === 0, `toast="${okToast?.title} | ${okToast?.message}" titles=${titles.join(' / ')}`);
+
+    const badge = (await page.locator('article.book-card', { hasText: gbk.title }).locator('.book-format-badge').innerText()).trim();
+    const dbGbk = await readDB(page);
+    const gbkBook = dbGbk.books.find((b) => b.title === gbk.title);
+    recordCheck(
+      entry,
+      'GBK TXT 入库解析正确：格式 TXT / 语言 zh / 2 章「第一章 旧信」「第二章 归航」/ 正文「雨落在码头上。」「她找到了那封信。」，无替换符 � / 乱码问号',
+      badge === 'TXT' && !!gbkBook && gbkBook.format === 'txt' && gbkBook.language === 'zh' && gbkBook.chapters.length === 2 && gbkBook.chapters[0].title === '第一章 旧信' && gbkBook.chapters[1].title === '第二章 归航' && gbkBook.chapters[0].blocks[0]?.text === '雨落在码头上。' && gbkBook.chapters[1].blocks[0]?.text === '她找到了那封信。' && !/[?\uFFFD]/.test(JSON.stringify(gbkBook.chapters)),
+      gbkBook ? JSON.stringify({ badge, format: gbkBook.format, language: gbkBook.language, chapters: gbkBook.chapters.map((c) => ({ title: c.title, blocks: c.blocks.map((b) => b.text) })), words: gbkBook.totalWords }) : 'missing',
+    );
+    await dismissToasts(page);
+
+    // 点击封面中心进入阅读器（与 B5 相同的封面中心点击路径）
+    const gbkCard0 = page.locator('article.book-card', { hasText: gbk.title }).first();
+    await gbkCard0.scrollIntoViewIfNeeded();
+    await sleep(450);
+    const gbkCoverBox = await gbkCard0.locator('.book-card-cover').boundingBox();
+    await page.mouse.click(gbkCoverBox.x + gbkCoverBox.width / 2, gbkCoverBox.y + gbkCoverBox.height / 2);
+    await waitReaderReady(page);
+    await sleep(300);
+    const h1 = (await page.locator('.reader-chapter-title').innerText()).trim();
+    const body1 = (await page.locator('.reader-blocks').innerText()).replace(/\s+/g, ' ').trim();
+    const langInfo = await page.evaluate(() => ({ chapter: document.querySelector('.reader-chapter')?.getAttribute('lang'), root: document.querySelector('[data-reader-root]')?.getAttribute('data-reader-lang') }));
+    recordCheck(entry, '点击《gbk旧信》封面中心进入阅读器：首章标题「第一章 旧信」、正文「雨落在码头上。」为正确中文（无乱码/无问号、无替换符），语言为 zh', h1 === '第一章 旧信' && body1.includes('雨落在码头上。') && !/[?\uFFFD]/.test(body1) && body1.length <= 40 && langInfo.chapter === 'zh-CN' && langInfo.root === 'zh', JSON.stringify({ h1, body1: body1.slice(0, 60), langInfo }));
+
+    // 目录切章
+    await page.locator('[data-toolbar-action="toc"]').click();
+    await page.waitForSelector('[data-toc-drawer]');
+    const toc = (await page.locator('[data-toc-drawer] [data-toc-index]').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim());
+    await page.locator('[data-toc-drawer] [data-toc-index="1"]').click();
+    await page.waitForFunction(() => (document.querySelector('.reader-chapter-title')?.textContent || '').trim() === '第二章 归航', null, { timeout: 5000 });
+    await sleep(300);
+    const h2 = (await page.locator('.reader-chapter-title').innerText()).trim();
+    const body2 = (await page.locator('.reader-blocks').innerText()).replace(/\s+/g, ' ').trim();
+    recordCheck(entry, 'GBK TXT 目录 2 章（第一章 旧信 / 第二章 归航）并可切换到第二章：标题与正文「她找到了那封信。」为正确中文（无乱码/无问号）', toc.length === 2 && toc[0].includes('第一章 旧信') && toc[1].includes('第二章 归航') && h2 === '第二章 归航' && body2.includes('她找到了那封信。') && !/[?\uFFFD]/.test(body2), `toc=${toc.join(' | ')} body2=${body2.slice(0, 60)}`);
+    data.gbkTxt = { title: gbk.title, chapters: gbkBook?.chapters.map((c) => c.title), words: gbkBook?.totalWords, h1, h2, body1, body2, toc };
+
+    // 返回书库并删除 GBK 夹具书，恢复 5 本状态（A4 依赖）
+    await page.locator('[data-toolbar-action="back"]').click();
+    await waitLibraryReady(page);
+    await dismissToasts(page);
+    const gbkCard = page.locator('article.book-card', { hasText: gbk.title });
+    await gbkCard.scrollIntoViewIfNeeded();
+    await gbkCard.hover();
+    await gbkCard.locator('.book-card-del').click();
+    await page.waitForSelector('.modal');
+    await page.locator('[data-confirm-action]').click();
+    await page.waitForFunction(() => document.querySelectorAll('article.book-card').length === 5, null, { timeout: 8000 });
+    await page.waitForSelector('.modal', { state: 'detached' });
     await dismissToasts(page);
   });
 
@@ -1932,7 +2018,7 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   // C12b 设置页「英语阅读」卡片（英语水平 / 单词透镜开关）—— v1.0.1 新增
   // -------------------------------------------------------------------------
-  await runStep('C12b', '/settings 英语阅读卡片（CEFR A1–C2）：位于 AI 与阅读统计之间；6 个等级选项且默认 B1+透镜开；切 A1/C2/B1 立即持久化并 toast；方向键循环；关闭透镜刷新保持；恢复开启并截图 settings-english.png', async (entry) => {
+  await runStep('C12b', '/settings 英语阅读卡片（v1.0.2 / CEFR A1–C2）：位于 AI 与阅读统计之间；v1.0.2 新说明/阈值规则提示条/署名脚注；6 个等级选项且默认 B1+透镜开；切 A1/C2/B1 立即持久化并 toast；方向键循环；关闭透镜刷新保持；恢复开启并截图 settings-english.png', async (entry) => {
     await dismissToasts(page);
     const cardState = () =>
       page.evaluate(() => {
@@ -1946,6 +2032,7 @@ async function runDesktop(ctx, page, env) {
           levels,
           toggle: toggle ? { checked: toggle.getAttribute('aria-checked'), role: toggle.getAttribute('role') } : null,
           sub: (sec.querySelector('.set-card-sub')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          note: (sec.querySelector('.set-level-note')?.textContent || '').replace(/\s+/g, ' ').trim(),
           hint: (sec.querySelector('.set-english-foot')?.textContent || '').replace(/\s+/g, ' ').trim(),
         };
       });
@@ -1965,6 +2052,15 @@ async function runDesktop(ctx, page, env) {
     );
     const db0 = await readDB(page);
     recordCheck(entry, 'DB 初始 settings.englishLevel=b1 / wordLensEnabled=true', db0.settings[0]?.englishLevel === 'b1' && db0.settings[0]?.wordLensEnabled === true, JSON.stringify({ englishLevel: db0.settings[0]?.englishLevel, wordLensEnabled: db0.settings[0]?.wordLensEnabled }));
+    const v102Copy = { sub: st0?.sub || '', note: st0?.note || '', foot: st0?.hint || '' };
+    recordCheck(
+      entry,
+      'v1.0.2 英语阅读新文案：说明含「内置离线 CEFR 词表（CEFR-J / Octanove，约 8,800 词，含音标、中文释义与例句）」；规则提示条含「按当前等级及以上」「选 B1 会标注 B1–C2」「等级越低标注越密」「C2 只标 C2」；脚注署名 CEFR-J / Octanove / WordMaster（THIRD_PARTY_NOTICES.md）',
+      v102Copy.sub.includes('内置离线 CEFR 词表') && v102Copy.sub.includes('CEFR-J / Octanove') && v102Copy.sub.includes('约 8,800 词') && v102Copy.sub.includes('音标') && v102Copy.sub.includes('中文释义与例句') &&
+        v102Copy.note.includes('当前等级及以上') && v102Copy.note.includes('选 B1') && v102Copy.note.includes('B1–C2') && v102Copy.note.includes('生僻') && v102Copy.note.includes('等级越低') && v102Copy.note.includes('越密') && v102Copy.note.includes('C2 只标 C2') &&
+        v102Copy.foot.includes('CEFR-J / Octanove / WordMaster') && v102Copy.foot.includes('THIRD_PARTY_NOTICES.md'),
+      JSON.stringify({ sub: v102Copy.sub.slice(0, 70), note: v102Copy.note.slice(0, 90), foot: v102Copy.foot.slice(0, 90) }),
+    );
 
     // 切 A1
     await page.locator('.set-english [data-english-level-option="a1"]').click();
@@ -2028,7 +2124,7 @@ async function runDesktop(ctx, page, env) {
       await page.locator('section.set-english').screenshot({ path: path.join(SHOTS_DIR, 'settings-english.png') });
       log('   shot saved: docs/screenshots/settings-english.png (section.set-english)');
     }
-    data.englishSettings = { order: order.map((c) => c.replace('panel set-card ', '')), defaultState: st0, afterOffReload: stOffR, afterOnReload: stOnR };
+    data.englishSettings = { order: order.map((c) => c.replace('panel set-card ', '')), defaultState: st0, copy: v102Copy, afterOffReload: stOffR, afterOnReload: stOnR };
   });
 
   // -------------------------------------------------------------------------
@@ -2647,9 +2743,9 @@ async function runDesktop(ctx, page, env) {
   });
 
   // -------------------------------------------------------------------------
-  // C18 单词透镜 + 英语水平 + 英文两端对齐/断词（v1.0.1 新增）
+  // C18 单词透镜 + 英语水平 + 英文两端对齐/断词（v1.0.2 阈值语义：当前等级及以上，A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2）
   // -------------------------------------------------------------------------
-  await runStep('C18', '单词透镜与英文排版：默认 justify/hyphens auto；ruby.word-lens 随 CEFR 英语水平（A1/B2/C2/B1）变化且词集互斥、徽章对应当前级别；词典浮层（词/音标/级别/中文释义/例句）点击/切换/外部/Esc/滚动/抽屉关闭；关闭透镜后 0 个 ruby 且刷新保持；截图 reader-word-lens.png', async (entry) => {
+  await runStep('C18', '单词透镜与英文排版（v1.0.2 阈值语义）：默认 justify/hyphens auto；默认 B1 标注 > 25 处且含 C1/C2 生僻词（irreplaceable →「C2 词汇」）；A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2 嵌套（A1 约 220 处、C2 仅 1 处）；徽章显示词自身级别；浮层（词/音标/级别/中文释义/例句）点击/切换/外部/Esc/滚动/抽屉关闭；关闭透镜 0 ruby 刷新保持；重拍 reader-word-lens.png', async (entry) => {
     const CJK_RE = /[\u3400-\u9fff]/;
     const setEnglishLevel = async (lvl, label) => {
       await page.goto(`${base}/#/settings`, { waitUntil: 'domcontentloaded' });
@@ -2783,19 +2879,20 @@ async function runDesktop(ctx, page, env) {
     data.englishAlign = alignState;
     recordCheck(entry, '英文书第 1 章：两端对齐 + 自动断词（data-reader-lang="en" / lang="en" / text-align=justify / hyphens=auto / text-justify=inter-word / overflow-wrap=normal）', alignState.chapter === 'The Lamp on the Quay' && alignState.rootLang === 'en' && alignState.alignAttr === 'justify' && alignState.chapterLang === 'en' && alignState.proseLang === 'en' && alignState.textAlign === 'justify' && alignState.hyphens === 'auto' && (alignState.textJustify === 'inter-word' || alignState.textJustify === 'auto') && alignState.overflowWrap === 'normal' && alignState.wordBreak === 'normal', JSON.stringify(alignState));
 
-    // 2) 默认（CEFR B1）单词透镜
+    // 2) 默认（CEFR B1，阈值语义：标注 B1–C2）单词透镜
     const lensInt = await readLens();
     const intSet = Array.from(new Set(lensInt.words)).sort();
     data.wordLens = { b1: { count: lensInt.count, unique: intSet.length, words: intSet } };
-    recordCheck(entry, '默认（CEFR B1）单词透镜：ruby.word-lens 数量 > 0，全部含中文 rt 释义且位于正文内', lensInt.count > 0 && lensInt.allHaveGloss && lensInt.allInProse, `count=${lensInt.count} unique=${intSet.length} sample=${intSet.slice(0, 8).join(', ')}`);
+    recordCheck(entry, '默认（CEFR B1，阈值语义：标注 B1 及以上）单词透镜：ruby.word-lens 数量 > 25（实际约 43 处），全部含中文 rt 释义且位于正文内，且包含 C2 生僻词 irreplaceable', lensInt.count > 25 && lensInt.allHaveGloss && lensInt.allInProse && intSet.includes('irreplaceable'), `count=${lensInt.count} unique=${intSet.length} hasIrreplaceable=${intSet.includes('irreplaceable')} sample=${intSet.slice(0, 10).join(', ')}`);
 
-    // 3) 点击第一个 ruby → 词典浮层字段
+    // 3) 点击第一个 ruby → 词典浮层字段（徽章应为该词自身级别：B1–C2 之一）
     const firstWordAttr = await page.evaluate(() => document.querySelector('ruby.word-lens')?.getAttribute('data-word') || null);
     const opened1 = await clickRubyWord(firstWordAttr);
     if (!opened1) throw new Error(`无法点击 ruby 打开词典：${firstWordAttr}`);
     const pop1 = await readPopover();
-    const pop1Ok = !!pop1 && pop1.role === 'dialog' && pop1.ariaLabel === '单词透镜' && pop1.dataWord === firstWordAttr && pop1.word === pop1.dataWord && pop1.phonetic.length > 0 && pop1.levelBadge === 'B1 词汇' && pop1.senses.length >= 1 && pop1.senses.every((s) => CJK_RE.test(s)) && pop1.exampleEn.length > 10 && pop1.exampleZh.length > 0 && pop1.rect.l >= 0 && pop1.rect.t >= 0 && pop1.rect.r <= pop1.vw + 1 && pop1.rect.b <= pop1.vh + 1 && pop1.visibility === 'visible';
-    recordCheck(entry, '点击 .word-lens 弹出词典浮层 [data-word-lens-popover]（role=dialog aria-label="单词透镜"）：含单词、音标、级别徽章「B1 词汇」、中文释义、英文例句与中文例句，且完整位于视口内', pop1Ok, JSON.stringify({ ...(pop1 || {}), senses: pop1 ? pop1.senses.slice(0, 2) : [] }));
+    const LEVEL_BADGE_RE = /^(A1|A2|B1|B2|C1|C2) 词汇$/;
+    const pop1Ok = !!pop1 && pop1.role === 'dialog' && pop1.ariaLabel === '单词透镜' && pop1.dataWord === firstWordAttr && pop1.word === pop1.dataWord && pop1.phonetic.length > 0 && LEVEL_BADGE_RE.test(pop1.levelBadge) && /^(B1|B2|C1|C2) 词汇$/.test(pop1.levelBadge) && pop1.senses.length >= 1 && pop1.senses.every((s) => CJK_RE.test(s)) && pop1.exampleEn.length > 10 && pop1.exampleZh.length > 0 && pop1.rect.l >= 0 && pop1.rect.t >= 0 && pop1.rect.r <= pop1.vw + 1 && pop1.rect.b <= pop1.vh + 1 && pop1.visibility === 'visible';
+    recordCheck(entry, '点击 .word-lens 弹出词典浮层 [data-word-lens-popover]（role=dialog aria-label="单词透镜"）：含单词、音标、级别徽章（该词自身级别，B1–C2 之一，形如「B1 词汇」）、中文释义、英文例句与中文例句，且完整位于视口内', pop1Ok, JSON.stringify({ ...(pop1 || {}), senses: pop1 ? pop1.senses.slice(0, 2) : null }));
     data.wordLens.popover1 = pop1;
 
     // 4) 浮层保持打开时点击视口内另一个不同的词 → 切换为该词（不触发滚动/关闭）
@@ -2900,49 +2997,74 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '开启单词透镜时英文段落划线操作仍正常（高亮可加可取消，ruby 数量不变）', hlWithLens.count === lensInt.count && hlWithLens.count > 0, `highlighted rubies=${hlWithLens.count}/${lensInt.count}（翻译流程见 C13–C17，均在透镜开启状态下完成）`);
     await dismissToasts(page);
 
-    // 9) 截图 reader-word-lens.png：第 1 章正文 ruby 标注 + 词典浮层
-    await page.mouse.move(700, 480);
-    for (let j = 0; j < 6; j += 1) {
-      const sc = await getScroll(page);
-      if (sc.scrollTop <= 2) break;
-      await page.mouse.wheel(0, -700);
-      await sleep(180);
-    }
-    await sleep(600);
-    const chromeBeforePop = await page.evaluate(inspectReaderChrome);
-    const shotRubyWord = await page.evaluate(() => {
-      const rubies = Array.from(document.querySelectorAll('ruby.word-lens'));
-      const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
-      const cand = rubies.find((r) => {
-        const b = r.getBoundingClientRect();
-        return b.top > tb + 110 && b.bottom < window.innerHeight - 320 && b.left > 200 && b.right < window.innerWidth - 200;
-      });
-      return cand ? cand.getAttribute('data-word') : null;
-    });
+    // 9) 截图 reader-word-lens.png：默认 B1 阈值下优先命中 C2 生僻词 irreplaceable（浮层徽章「C2 词汇」）
+    //    —— 体现 v1.0.2 阈值语义（选 B1 会标注 B1–C2 进阶/生僻词）；若定位失败则回退到视口内上部的 ruby
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(200);
+    let shotRubyWord = null;
     let shotPop = null;
     let shotOk = false;
-    if (shotRubyWord) {
-      const shotPt = await rubyPoint(shotRubyWord);
-      if (shotPt) {
-        await page.mouse.click(shotPt.x, shotPt.y);
-        await page.waitForSelector('[data-word-lens-popover]', { timeout: 3000 });
+    const shotTries = [];
+    if (intSet.includes('irreplaceable')) {
+      const openedRare = await clickRubyWord('irreplaceable');
+      if (openedRare) {
         await sleep(420);
         shotPop = await readPopover();
-        await dismissToasts(page);
-        shotOk = !!shotPop && shotPop.visibility === 'visible' && shotPop.rect.l >= 0 && shotPop.rect.t >= 0 && shotPop.rect.r <= shotPop.vw && shotPop.rect.b <= shotPop.vh;
+        shotRubyWord = 'irreplaceable';
+        if (shotPop && shotPop.visibility === 'visible' && shotPop.rect.l >= 0 && shotPop.rect.t >= 0 && shotPop.rect.r <= shotPop.vw && shotPop.rect.b <= shotPop.vh && shotPop.levelBadge === 'C2 词汇') {
+          shotOk = true;
+          shotTries.push({ word: 'irreplaceable', badge: shotPop.levelBadge, ok: true });
+        } else {
+          shotTries.push({ word: 'irreplaceable', badge: shotPop?.levelBadge || null, rect: shotPop?.rect || null, ok: false });
+          await page.keyboard.press('Escape');
+          await sleep(220);
+        }
+      } else {
+        shotTries.push({ word: 'irreplaceable', opened: false });
       }
     }
+    if (!shotOk) {
+      await page.mouse.move(700, 480);
+      for (let j = 0; j < 8; j += 1) {
+        const sc = await getScroll(page);
+        if (sc.scrollTop <= 2) break;
+        await page.mouse.wheel(0, -700);
+        await sleep(180);
+      }
+      await sleep(600);
+      const cand = await page.evaluate(() => {
+        const rubies = Array.from(document.querySelectorAll('ruby.word-lens'));
+        const tb = document.querySelector('[data-reader-toolbar]')?.getBoundingClientRect().bottom || 64;
+        const el = rubies.find((r) => {
+          const b = r.getBoundingClientRect();
+          return b.top > tb + 110 && b.bottom < window.innerHeight - 320 && b.left > 200 && b.right < window.innerWidth - 200;
+        });
+        return el ? el.getAttribute('data-word') : null;
+      });
+      if (cand) {
+        const openedCand = await clickRubyWord(cand);
+        if (openedCand) {
+          await sleep(420);
+          shotPop = await readPopover();
+          shotRubyWord = cand;
+          shotOk = !!shotPop && shotPop.visibility === 'visible' && shotPop.rect.l >= 0 && shotPop.rect.t >= 0 && shotPop.rect.r <= shotPop.vw && shotPop.rect.b <= shotPop.vh;
+        }
+      }
+    }
+    await dismissToasts(page);
+    const chromeBeforePop = await page.evaluate(inspectReaderChrome);
     if (shotOk) {
-      recordCheck(entry, 'reader-word-lens.png 取景：ruby 标注正文 + 词典浮层完整位于视口内、无底部计时 HUD / toast', chromeOk(chromeBeforePop), JSON.stringify({ pop: { word: shotPop.word, rect: shotPop.rect, vw: shotPop.vw, vh: shotPop.vh }, chrome: chromeBrief(chromeBeforePop) }).slice(0, 320));
+      recordCheck(entry, 'reader-word-lens.png 取景：默认 B1 阈值下命中 C2 生僻词（irreplaceable → 浮层徽章「C2 词汇」）+ ruby 标注正文，浮层完整位于视口内、无底部计时 HUD / toast', shotPop?.levelBadge === 'C2 词汇' && chromeOk(chromeBeforePop), JSON.stringify({ pop: { word: shotPop.word, badge: shotPop.levelBadge, rect: shotPop.rect, vw: shotPop.vw, vh: shotPop.vh }, tries: shotTries, chrome: chromeBrief(chromeBeforePop) }).slice(0, 340));
       await shot(page, 'reader-word-lens.png');
-      data.wordLens.shot = { word: shotPop?.word, rect: shotPop?.rect, chapter: 'The Lamp on the Quay', rubyCount: lensInt.count };
+      data.wordLens.shot = { word: shotPop?.word, badge: shotPop?.levelBadge, rect: shotPop?.rect, chapter: 'The Lamp on the Quay', rubyCount: lensInt.count };
     } else {
-      recordCheck(entry, 'reader-word-lens.png 取景：找到视口内上部的 ruby 并打开词典、无 HUD/toast', false, JSON.stringify({ shotRubyWord, shotPop: shotPop ? { visibility: shotPop.visibility, rect: shotPop.rect } : null, chrome: chromeBrief(chromeBeforePop) }).slice(0, 300));
+      recordCheck(entry, 'reader-word-lens.png 取景：默认 B1 阈值下命中 C1/C2 生僻词并打开词典（徽章「C2 词汇」）、无 HUD/toast', false, JSON.stringify({ shotRubyWord, tries: shotTries, shotPop: shotPop ? { badge: shotPop.levelBadge, visibility: shotPop.visibility, rect: shotPop.rect } : null, chrome: chromeBrief(chromeBeforePop) }).slice(0, 300));
     }
     await page.keyboard.press('Escape');
     await sleep(250);
 
-    // 10) 切换 CEFR 英语水平（A1 → B2 → C2 → B1）：词集随级别变化、两两互斥，抽样词典徽章精确对应当前级别
+    // 10) 阈值语义（v1.0.2）：当前等级及以上 —— A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2
+    //     按 C2→C1→B2→B1→A2→A1 顺序切级别，收集第 1 章词集/处数；每档对「本级独有词」（选中本级新增、更高档没有的词）抽样徽章，应显示词自身级别
     const ensureChapter0 = async () => {
       const title = (await page.locator('.reader-chapter-title').innerText()).trim();
       if (title === 'The Lamp on the Quay') return;
@@ -2956,76 +3078,80 @@ async function runDesktop(ctx, page, env) {
       }
       await sleep(700);
     };
-    const collectLevel = async (lvl, label) => {
+    const LEVEL_CHAIN = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+    const collectOrder = [['c2', 'C2'], ['c1', 'C1'], ['b2', 'B2'], ['b1', 'B1'], ['a2', 'A2'], ['a1', 'A1']];
+    const lvlData = {};
+    let higherSet = [];
+    for (const [lvl, label] of collectOrder) {
       await setEnglishLevel(lvl, label);
       await openEnglishBook();
       await ensureChapter0();
-      let lens = await readLens();
-      let chapterUsed = lens.chapter;
-      if (lens.count === 0) {
-        // 第 1 章没有该级别词时（例如 CEFR C2 覆盖较少）：用目录依次查看其余章节，取首个有标注的章节
-        for (let ci = 1; ci < 5; ci += 1) {
-          await openTocAndSelect(page, ci);
-          await sleep(900);
-          const l2 = await readLens();
-          if (l2.count > 0) {
-            lens = l2;
-            chapterUsed = l2.chapter;
-            break;
-          }
-        }
-      }
+      const lens = await readLens();
       const set = Array.from(new Set(lens.words)).sort();
+      const exclusive = set.filter((w) => !higherSet.includes(w));
       const badgeSamples = [];
-      for (const w of set.slice(0, 3)) {
+      for (const w of exclusive.slice(0, 2)) {
         const opened = await clickRubyWord(w);
         if (!opened) {
           badgeSamples.push({ word: w, badge: '(open-failed)' });
+          await page.keyboard.press('Escape').catch(() => {});
+          await sleep(150);
           continue;
         }
         const badge = (await page.locator('[data-word-lens-popover] .word-lens-level').innerText()).trim();
         badgeSamples.push({ word: w, badge });
         await page.keyboard.press('Escape');
-        await sleep(220);
+        await sleep(200);
       }
-      return { lens, set, badgeSamples, chapterUsed };
-    };
-    const lvlA1 = await collectLevel('a1', 'A1');
-    const lvlB2 = await collectLevel('b2', 'B2');
-    const lvlC2 = await collectLevel('c2', 'C2');
-    const lvlB1 = await collectLevel('b1', 'B1');
-    data.wordLens.levels = {
-      a1: { count: lvlA1.lens.count, unique: lvlA1.set.length, words: lvlA1.set, badges: lvlA1.badgeSamples, chapterUsed: lvlA1.chapterUsed },
-      b2: { count: lvlB2.lens.count, unique: lvlB2.set.length, words: lvlB2.set, badges: lvlB2.badgeSamples, chapterUsed: lvlB2.chapterUsed },
-      c2: { count: lvlC2.lens.count, unique: lvlC2.set.length, words: lvlC2.set, badges: lvlC2.badgeSamples, chapterUsed: lvlC2.chapterUsed },
-      b1: { count: lvlB1.lens.count, unique: lvlB1.set.length, words: lvlB1.set, badges: lvlB1.badgeSamples, chapterUsed: lvlB1.chapterUsed },
-    };
-    const a1Set = lvlA1.set;
-    const b2Set = lvlB2.set;
-    const c2Set = lvlC2.set;
-    const b1Set = lvlB1.set;
-    const setEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-    const inter = (a, b) => a.filter((x) => b.includes(x));
-    const sets = [a1Set, b2Set, c2Set, b1Set];
-    let pairwiseDisjoint = true;
-    for (let i = 0; i < sets.length; i += 1) {
-      for (let j = i + 1; j < sets.length; j += 1) {
-        if (inter(sets[i], sets[j]).length > 0) pairwiseDisjoint = false;
+      let rareProbe = null;
+      if (lvl === 'b1' && set.includes('irreplaceable')) {
+        const openedRare = await clickRubyWord('irreplaceable');
+        if (openedRare) {
+          const badge = (await page.locator('[data-word-lens-popover] .word-lens-level').innerText()).trim();
+          rareProbe = { word: 'irreplaceable', badge };
+          await page.keyboard.press('Escape');
+          await sleep(200);
+        } else {
+          rareProbe = { word: 'irreplaceable', badge: '(open-failed)' };
+        }
       }
+      const rec = { count: lens.count, unique: set.length, words: set, badges: badgeSamples, rareProbe, chapterUsed: lens.chapter, exclusiveCount: exclusive.length };
+      lvlData[lvl] = rec;
+      data.wordLens.levels ||= {};
+      data.wordLens.levels[lvl] = rec;
+      higherSet = set;
     }
-    const distinctSets = !setEq(a1Set, b1Set) && !setEq(b2Set, b1Set) && !setEq(c2Set, b1Set) && !setEq(a1Set, b2Set) && !setEq(a1Set, c2Set) && !setEq(b2Set, c2Set);
-    const badgeOk = (res, label) => res.lens.count > 0 && res.badgeSamples.length === Math.min(3, res.set.length) && res.badgeSamples.length > 0 && res.badgeSamples.every((x) => x.badge === `${label} 词汇`);
-    const a1Ok = badgeOk(lvlA1, 'A1');
-    const b2Ok = badgeOk(lvlB2, 'B2');
-    const c2Ok = badgeOk(lvlC2, 'C2');
-    const b1Ok = badgeOk(lvlB1, 'B1');
+    // 恢复默认 B1（供后续关闭/恢复透镜与移动端步骤使用）
+    await setEnglishLevel('b1', 'B1');
+
+    const setEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const sets = Object.fromEntries(LEVEL_CHAIN.map((l) => [l, lvlData[l].words]));
+    const isSubset = (a, b) => a.every((x) => b.includes(x));
+    const nested = LEVEL_CHAIN.slice(1).every((l, i) => isSubset(sets[l], sets[LEVEL_CHAIN[i]]) && sets[LEVEL_CHAIN[i]].length > sets[l].length);
+    const countsStrict = LEVEL_CHAIN.every((l, i) => i === 0 || lvlData[LEVEL_CHAIN[i - 1]].count > lvlData[l].count);
+    const a1Count = lvlData.a1.count;
+    const b1Count = lvlData.b1.count;
+    const c2Count = lvlData.c2.count;
+    const a1Larger = a1Count > 150 && a1Count > b1Count * 3;
+    const c2Only = c2Count === 1 && sets.c2.length === 1 && sets.c2[0] === 'irreplaceable';
+    const b1Rare = sets.b1.includes('irreplaceable') && lvlData.b1.rareProbe?.badge === 'C2 词汇';
     recordCheck(
       entry,
-      '切换 CEFR 英语水平（A1 → B2 → C2 → B1）：各档 ruby 非空且词集互不相同、两两互斥（同一词不会出现在两个级别），抽样词典级别徽章分别精确为「A1 词汇」「B2 词汇」「C2 词汇」「B1 词汇」',
-      distinctSets && pairwiseDisjoint && a1Ok && b2Ok && c2Ok && b1Ok,
-      JSON.stringify({ counts: { a1: lvlA1.lens.count, b2: lvlB2.lens.count, c2: lvlC2.lens.count, b1: lvlB1.lens.count }, unique: { a1: a1Set.length, b2: b2Set.length, c2: c2Set.length, b1: b1Set.length }, chapters: { a1: lvlA1.chapterUsed, b2: lvlB2.chapterUsed, c2: lvlC2.chapterUsed, b1: lvlB1.chapterUsed }, pairwiseDisjoint, distinctSets, badges: { a1: lvlA1.badgeSamples, b2: lvlB2.badgeSamples, c2: lvlC2.badgeSamples, b1: lvlB1.badgeSamples } }).slice(0, 760),
+      '阈值语义嵌套（v1.0.2）：第 1 章词集严格嵌套 A1 ⊇ A2 ⊇ B1 ⊇ B2 ⊇ C1 ⊇ C2（更高档词集是更低档子集），标注处数随等级升高逐级递减（A1 显著大于 B1 且 >150 处，约 220；默认 B1 > 25 处，约 43；C2 仅 1 处 irreplaceable）；默认 B1 下包含并点中 C2 生僻词 irreplaceable → 徽章「C2 词汇」',
+      nested && countsStrict && a1Larger && c2Only && b1Rare,
+      JSON.stringify({ counts: Object.fromEntries(LEVEL_CHAIN.map((l) => [l, lvlData[l].count])), unique: Object.fromEntries(LEVEL_CHAIN.map((l) => [l, sets[l].length])), nested, countsStrict, a1Larger, c2Only, b1Rare, rareBadge: lvlData.b1.rareProbe, sample: { b1: sets.b1.slice(0, 12), c2: sets.c2 } }).slice(0, 760),
     );
-    recordCheck(entry, '切回 B1 后第 1 章词集与最初默认 B1 完全一致（同章同 level 稳定）', setEq(b1Set, intSet) && lvlB1.lens.count === lensInt.count && lvlB1.chapterUsed === 'The Lamp on the Quay', `initial=${intSet.length}词/${lensInt.count}处 → 切回=${b1Set.length}词/${lvlB1.lens.count}处`);
+    const badgeOk = (lvl, label) => {
+      const d = lvlData[lvl];
+      return d.badges.length > 0 && d.badges.every((x) => x.badge === `${label} 词汇`);
+    };
+    recordCheck(
+      entry,
+      '徽章显示该词自身级别（不是当前所选等级）：A1 独有词→「A1 词汇」、A2→「A2 词汇」、B1→「B1 词汇」、B2→「B2 词汇」、C1→「C1 词汇」、C2→「C2 词汇」，各档抽样均通过',
+      LEVEL_CHAIN.every((l) => badgeOk(l, l.toUpperCase())),
+      JSON.stringify(Object.fromEntries(LEVEL_CHAIN.map((l) => [l, { exclusive: lvlData[l].exclusiveCount, badges: lvlData[l].badges }]))).slice(0, 640),
+    );
+    recordCheck(entry, 'B1 档收集到的第 1 章词集与最初默认 B1 完全一致（同章同 level 稳定，已切回 B1）', setEq(sets.b1, intSet) && lvlData.b1.count === lensInt.count && lvlData.b1.chapterUsed === 'The Lamp on the Quay' && (await readDB(page)).settings[0]?.englishLevel === 'b1', `initial=${intSet.length}词/${lensInt.count}处 → 收集=${sets.b1.length}词/${lvlData.b1.count}处`);
 
     // 11) 关闭单词透镜：设置关闭 → 英文书 0 个 ruby；刷新仍 0；重新开启恢复
     await page.goto(`${base}/#/settings`, { waitUntil: 'domcontentloaded' });
@@ -3422,8 +3548,8 @@ async function runDesktop(ctx, page, env) {
     }));
     recordCheck(
       entry,
-      '设置页关于区与全页使用新品牌 Read I.N.G v1.0.1（关于 Read I.N.G / v1.0.1 / Read I.N.G v1.0.1），可见文本无旧品牌 Readest',
-      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.0.1') && aboutInfo.version.includes('Read I.N.G v1.0.1') && aboutInfo.sidebar.startsWith('Read I.N.G v1.0.1') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
+      '设置页关于区与全页使用新品牌 Read I.N.G v1.0.2（关于 Read I.N.G / v1.0.2 / Read I.N.G v1.0.2），可见文本无旧品牌 Readest',
+      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.0.2') && aboutInfo.version.includes('Read I.N.G v1.0.2') && aboutInfo.sidebar.startsWith('Read I.N.G v1.0.2') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
       `brand=${aboutInfo.brand}｜version=${aboutInfo.version.slice(0, 40)}｜oldBrandVisible=${/Readest/.test(aboutInfo.pageText)}`,
     );
     const exp2Text = await fsp.readFile(path.join(TEMP_DIR, 'export-settings.json'), 'utf8');
@@ -4225,7 +4351,7 @@ async function runMobile(ctx, page, env) {
         aiPanelWidth: Math.round(document.querySelector('[data-ai-panel]')?.getBoundingClientRect().width || 0),
       };
     });
-    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.0.1', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.0.1' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
+    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.0.2', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.0.2' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
     data.mobile.settings = setM;
     await shot(page, 'mobile-settings.png', { toDocs: false });
   });
