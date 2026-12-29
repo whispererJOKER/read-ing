@@ -106,6 +106,7 @@ export default function TocDrawer({
   );
 
   const unit = wordUnit(book.language);
+  const isComic = book.format === 'cbz';
 
   if (!open) return null;
 
@@ -210,13 +211,11 @@ export default function TocDrawer({
             aria-labelledby="reader-tab-toc"
           >
             <div className="reader-toc-summary">
-              <span>共 {book.chapters.length} 章</span>
+              <span>共 {book.chapters.length} {isComic ? '页' : '章'}</span>
               <span className="reader-toc-summary-dot" aria-hidden="true" />
-              <span>
-                {formatCompactNumber(book.totalWords)} {unit}
-              </span>
+              <span>{isComic ? '漫画' : `${formatCompactNumber(book.totalWords)} ${unit}`}</span>
             </div>
-            <nav className="reader-toc-list" aria-label="章节目录">
+            <nav className="reader-toc-list" aria-label={isComic ? '漫画页目录' : '章节目录'}>
               {book.chapters.map((chapter, idx) => {
                 const words = chapterWords[idx] ?? 0;
                 const ratio = chapter.wordCount > 0 ? Math.min(1, words / chapter.wordCount) : 0;
@@ -235,7 +234,11 @@ export default function TocDrawer({
                     )}
                     onClick={() => onSelectChapter(idx)}
                     aria-current={current ? 'true' : undefined}
-                    aria-label={`第 ${idx + 1} 章 ${chapter.title}，${formatCompactNumber(chapter.wordCount)} ${unit}${done ? '，已读完' : partial ? `，已读 ${Math.round(ratio * 100)}%` : ''}`}
+                    aria-label={
+                      isComic
+                        ? `第 ${idx + 1} 页${current ? '，正在阅读' : ''}`
+                        : `第 ${idx + 1} 章 ${chapter.title}，${formatCompactNumber(chapter.wordCount)} ${unit}${done ? '，已读完' : partial ? `，已读 ${Math.round(ratio * 100)}%` : ''}`
+                    }
                     data-toc-index={idx}
                   >
                     <span className="reader-toc-index" aria-hidden="true">
@@ -244,7 +247,7 @@ export default function TocDrawer({
                     <span className="reader-toc-main">
                       <span className="reader-toc-title">{chapter.title}</span>
                       <span className="reader-toc-meta">
-                        {formatCompactNumber(chapter.wordCount)} {unit}
+                        {isComic ? '漫画' : `${formatCompactNumber(chapter.wordCount)} ${unit}`}
                         {current ? <em className="reader-toc-current-tag">正在阅读</em> : null}
                       </span>
                     </span>

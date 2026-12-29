@@ -1,6 +1,7 @@
-import type { Block, BlockType, Chapter } from '../../types';
+import type { Block, BlockType, Chapter, ParsedBook } from '../../types';
 import { countWords, stripHtml } from '../words';
 import { sanitizeHtml } from './sanitize';
+import { finalizeParsedBook, titleFromFileName } from './util';
 
 /**
  * HTML → 块（Block）抽取
@@ -308,9 +309,12 @@ export function extractBlocksFromElement(root: Element): RawBlock[] {
           .replace(/^\n+|\n+$/g, '')
           .replace(/[ \t]+$/gm, '');
         if (!text.trim()) return;
+        const languageClass = Array.from(el.querySelector('code')?.classList ?? [])
+          .find((name) => /^language-[\w+-]+$/i.test(name));
+        const classAttr = languageClass ? ` class="${languageClass.toLowerCase()}"` : '';
         blocks.push({
           type: 'code',
-          html: `<pre><code>${escapeHtml(text)}</code></pre>`,
+          html: `<pre><code${classAttr}>${escapeHtml(text)}</code></pre>`,
           text,
           words: countWords(text),
         });
@@ -412,4 +416,120 @@ export function buildChapter(index: number, title: string, rawBlocks: RawBlock[]
     blocks,
     wordCount,
   };
+}
+
+const HTML_STRIP_SELECTOR =
+  'script, style, noscript, template, iframe, object, embed, svg, canvas, form, button, input, select, textarea, nav, header, footer, aside, link, meta, base';
+
+function elementDepth(el: Element, root: Element): number {
+  let depth = 0;
+  let cur = el.parentElement;
+  while (cur && cur !== root) {
+    depth += 1;
+    cur = cur.parentElement;
+  }
+  return depth;
+}
+
+/** 解析完整 HTML 文档：多顶层 h1/h2 时按标题切章，否则单章「正文」；移除远程图片与脚本样式等非正文 */
+export function parseHtml(html: string, fileName = ''): ParsedBook {
+  const source = String(html ?? '').replace(/^\uFEFF/, '');
+  if (!source.trim()) throw new Error('未能解析该 HTML：文件内容为空');
+  const doc = new DOMParser().parseFromString(source, 'text/html');
+  const body = doc.body;
+  if (!body) throw new Error('未能解析该 HTML：未找到正文内容');
+
+  const metaContent = (name: string): string => {
+    for (const meta of Array.from(doc.querySelectorAll('meta'))) {
+      if ((meta.getAttribute('name') || '').trim().toLowerCase() === name) {
+        const content = normalizeWhitespace(meta.getAttribute('content') || '');
+        if (content) return content;
+      }
+    }
+    return '';
+  };
+
+  const metaTitle = normalizeWhitespace(doc.querySelector('title')?.textContent || '');
+  const firstH1 = normalizeWhitespace(body.querySelector('h1')?.textContent || '');
+  const metaAuthor = metaContent('author');
+  const metaDescription = metaContent('description');
+
+  body.querySelectorAll(HTML_STRIP_SELECTOR).forEach((el) => el.remove());
+  body.querySelectorAll('img').forEach((img) => {
+    if (!/^data:image\//i.test((img.getAttribute('src') || '').trim())) img.remove();
+  });
+
+  // 顶层标题 = 文档中最浅层级的 h1/h2
+  const headings = Array.from(body.querySelectorAll('h1, h2'));
+  const minDepth = headings.reduce((min, el) => Math.min(min, elementDepth(el, body)), Infinity);
+  const boundaries = headings.filter((el) => elementDepth(el, body) === minDepth);
+
+  interface RawChapter {
+    title: string;
+    raw: RawBlock[];
+  }
+  const rawChapters: RawChapter[] = [];
+  const blocksFromNodes = (nodes: Node[]): RawBlock[] => {
+    const wrapper = doc.createElement('div');
+    for (const node of nodes) wrapper.appendChild(node.cloneNode(true));
+    return extractBlocksFromElement(wrapper);
+  };
+
+  if (boundaries.length < 2) {
+    rawChapters.push({ title: '正文', raw: extractBlocksFromElement(body) });
+  } else {
+    const boundarySet = new Set<Node>(boundaries);
+    const prefaceNodes: Node[] = [];
+    const sections: Array<{ title: string; nodes: Node[] }> = [];
+    let target: Node[] = prefaceNodes;
+
+    const visit = (node: Node): void => {
+      if (node.nodeType === NODE_ELEMENT) {
+        const el = node as Element;
+        if (boundarySet.has(el)) {
+          const section = {
+            title: normalizeWhitespace(el.textContent || '') || `第 ${sections.length + 1} 章`,
+            nodes: [] as Node[],
+          };
+          sections.push(section);
+          target = section.nodes;
+          return;
+        }
+        if (boundaries.some((heading) => el.contains(heading))) {
+          for (const child of Array.from(el.childNodes)) visit(child);
+          return;
+        }
+      }
+      target.push(node);
+    };
+    for (const child of Array.from(body.childNodes)) visit(child);
+
+    if (prefaceNodes.length > 0) {
+      const preface = blocksFromNodes(prefaceNodes);
+      if (preface.length > 0) rawChapters.push({ title: '前言', raw: preface });
+    }
+    for (const section of sections) rawChapters.push({ title: section.title, raw: blocksFromNodes(section.nodes) });
+  }
+
+  const chapters: Chapter[] = [];
+  for (const rc of rawChapters) {
+    if (rc.raw.length === 0) continue;
+    chapters.push(buildChapter(chapters.length, rc.title, rc.raw));
+  }
+  if (chapters.length === 0) throw new Error('未能解析该 HTML：未找到正文内容');
+
+  const title = metaTitle || firstH1 || titleFromFileName(fileName) || '未命名文档';
+  const description = metaDescription
+    ? metaDescription.length > 300
+      ? `${metaDescription.slice(0, 300)}…`
+      : metaDescription
+    : `由 HTML 文件导入，共 ${chapters.length} 章。`;
+  return finalizeParsedBook({
+    title,
+    author: metaAuthor,
+    description,
+    format: 'html',
+    chapters,
+    sourceFileName: fileName || undefined,
+  });
 }

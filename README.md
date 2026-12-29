@@ -5,7 +5,8 @@
 Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**、**可配置 AI 翻译**、**真实阅读统计**。它不要求账号、不依赖后端，书籍、进度、笔记、统计与 API Key 全部保存在你的设备上。
 
 - GitHub 仓库：<https://github.com/whispererJOKER/read-ing>
-- v1.0.2 Release（APK 下载）：<https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.2>
+- [v1.1.0 Release](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0) · [Android APK](https://github.com/whispererJOKER/read-ing/releases/download/v1.1.0/Read-ING-Android-v1.1.0.apk) · [SHA-256 校验文件](https://github.com/whispererJOKER/read-ing/releases/download/v1.1.0/Read-ING-Android-v1.1.0.apk.sha256)
+- 历史 [v1.0.2 Release](https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.2)
 
 | 书库 | 阅读器 · 双语翻译 |
 | --- | --- |
@@ -17,8 +18,9 @@ Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**�
 
 ## 亮点
 
-- **书库与导入**：内置 3 本原创示例书（《慢读的艺术》6,164 字、*The Lantern Library* 3,090 词、《纸上星空》1,382 字），支持拖放/选择导入 **EPUB、TXT、Markdown**（TXT 自动识别 UTF-8 / UTF-16 BOM / GBK·GB18030 / Big5 回退），8 套编辑感生成封面，搜索、筛选、排序、继续阅读、导入错误提示与恢复示例书。
+- **书库与导入**：内置 3 本原创示例书（《慢读的艺术》6,164 字、*The Lantern Library* 3,090 词、《纸上星空》1,382 字），v1.1.0 支持拖放/选择导入 **EPUB、TXT、Markdown、HTML、FB2、CBZ**（TXT 自动识别 UTF-8 / UTF-16 BOM / GBK·GB18030 / Big5 回退），8 套编辑感生成封面，搜索、筛选、排序、继续阅读、导入错误提示与恢复示例书。
 - **沉浸式阅读器**：纸感 / 护眼 / 夜间三主题；**8 种字体**、字号、字重（300–700）、字间距、行距、段间距、首行缩进、左对齐/两端对齐、版心宽度可调并自动持久化；目录、章节进度、恢复上次阅读位置、顶部阅读进度条；书签、段落划线、内联笔记；键盘快捷键。阅读界面不显示悬浮计时条或计时按钮，计时与统计在后台自动完成。
+- **v1.1.0 阅读工具**：书内搜索可跨章节查找正文、高亮结果摘要中的关键词，并跳转到命中位置；代码块支持语法高亮和随阅读主题切换配色。英文单词透镜保留离线释义，点击「查询维基百科」可联网请求中文维基百科摘要（浏览器或 WebView 须能访问 `zh.wikipedia.org`，并允许跨域请求）。
 - **英文排版与单词透镜**：英文书默认**两端对齐 + 自动断词**（左右边缘齐平，可切回左对齐）；英文单词上方按所选 **CEFR 英语水平（A1 / A2 / B1 / B2 / C1 / C2，默认 B1）**显示小号中文释义（离线标准 CEFR 词表 **8,276 词**），标注**当前等级及以上**的词汇（如 B1 会显示 B1–C2，包括较生僻的进阶词；等级越低越密，C2 只标 C2），点击单词弹出悬浮词典（音标、词汇自身级别、词性释义、英文例句与中文翻译），无需 AI 或网络，可在设置中开关；中文书不启用透镜。
 - **可配置 AI 翻译**：支持 DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama、**Command Code** 与任意自定义 **OpenAI 兼容**接口；可测试连接、保存配置；阅读中支持**单段流式翻译**与**整章翻译**（并发 2、进度、取消、失败重试），译文内联显示在原文下方形成双语对照，按「书 + 章 + 目标语言 + 段落」缓存，刷新后仍在；可隐藏/显示或清除本章译文；未配置时优雅引导而非报错。
 - **阅读速度与统计**：基于**真实活跃阅读时间**与**新读完字词数**计算字/分钟；空闲自动暂停（默认 90 秒，可调）、切后台不计时；报告包含今日目标环、平均速度、累计时长、读完字词/约当页数、连续与最长阅读天数、速度趋势、每日时长、24 小时/时段分布、12 周热力图、每本书明细、最近阅读记录；支持导出 JSON（不含 API Key、正文与译文）与重置统计。
@@ -44,28 +46,33 @@ npm.cmd run preview -- --host 127.0.0.1 --port 4173   # 生产预览（PWA 生�
 
 ### Android App（APK）
 
-**直接安装**（已构建的 Release 签名包）：
+**直接安装 v1.1.0**（Release 签名包）：
 
 ```powershell
-adb install -r D:\AI\app\reading\release\Read-ING-Android-v1.0.2.apk
+adb install -r release\Read-ING-Android-v1.1.0.apk
 ```
 
-或把 `release/Read-ING-Android-v1.0.2.apk` 传到 Android 手机（Android 7.0+，minSdk 23）点击安装（需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
+或把 APK 传到 Android 手机点击安装（系统最低要求为 Android 6.0 / API 23，需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
 
-- **最终 APK**：`release/Read-ING-Android-v1.0.2.apk` · **37.29 MB**（39,102,636 字节）· Release 签名（v1 + v2）· versionCode 3 / versionName 1.0.2 · minSdk 23 / targetSdk 35（可直接覆盖安装旧版并保留数据）
+- **v1.0.2 APK**：`release/Read-ING-Android-v1.0.2.apk` · **37.29 MB**（39,102,636 字节）· Release 签名（v1 + v2）· versionCode 3 / versionName 1.0.2 · minSdk 23 / targetSdk 35
 - **SHA-256**：`d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2`
 - 校验记录：`release/verify-apk.txt`、`release/build-info.json`（APK 内前端产物与最终 `dist/` 逐文件一致；启动图与图标 50/50 像素一致；v1.0.2 体积较 v1.0.1 增加约 0.67 MB，来自 8,276 词离线 CEFR 词表等）。旧版 v1.0.0 / v1.0.1 继续保留在 GitHub Releases 与 `release/`。
 
-**从源码重建**（本机 JDK / Android SDK 位于临时工具目录，详见 `docs/android.md`）：
+**v1.1.0 本地签名包**：`release/Read-ING-Android-v1.1.0.apk` · **39,169,464 字节（37.35 MiB）** · `versionCode 4` / `versionName 1.1.0`。
+
+- **SHA-256**：`caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425`（与同名 `.apk.sha256` 一致）。
+- APK 签名证书与 v1.0.2 相同，ZIP 对齐通过，包内 Web 资源与 QA 定版 `dist/` **337/337** 逐文件一致。可用 `adb install -r release\Read-ING-Android-v1.1.0.apk` 覆盖安装同签名旧版；设备覆盖升级和数据保留未验证。
+
+**从源码重建**（会重新生成 `dist/`；本机工具链见 [`docs/android.md`](docs/android.md)）：
 
 ```powershell
 $env:Path="D:\AI\app\reading\.tools\node;$env:Path"
 $env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
 $env:ANDROID_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\android-sdk"
-npm.cmd run android:apk          # 构建 → cap sync → Gradle assembleRelease → 复制到 release/
+npm.cmd run android:apk -- --release  # 构建 → cap sync → Gradle assembleRelease → 复制到 release/
 ```
 
-更多 Android 细节（原生能力、签名、校验、限制）见 [`docs/android.md`](docs/android.md)。
+如已收到 QA 定版的 `dist/`，改用 `npm.cmd run android:apk -- --release --skip-build`，保留同步步骤。Release 签名、校验和原生限制见 [`docs/android.md`](docs/android.md)。
 
 ### 30 秒体验路径
 
@@ -147,7 +154,7 @@ mock 服务仅用于开发 / 验收：对 *The Lantern Library* 第一章开头�
 
 - 音量键在阅读器内被原生层消费，不弹出系统音量条；长按不连续翻页，快速连按可连续翻页。弹层/抽屉/AI 面板打开或输入框聚焦时事件被忽略，不翻页。音量键事件视为真实交互，可恢复空闲自动暂停并正常计入字数与速度。
 - 原生侧实现位于 `android/app/src/main/java/com/readest/reader/MainActivity.java`；Web 端监听事件 `readest:volume-key`（`detail.direction: 'next' | 'prev'`）。
-- **未实机验证**：当前环境无 Android 真机/模拟器；APK 已通过签名、资源、内置前端产物一致性与 Java 字节码校验，原生音量键、返回键、系统分享面板需在真机上复核。
+- **未实机验证**：当前环境无 Android 真机/模拟器；v1.1.0 的音量键、返回键、系统分享面板和覆盖升级仍需设备复核。
 
 ## 测试与验收
 
@@ -162,6 +169,10 @@ npm.cmd run preview -- --host 127.0.0.1 --port 4173
 npm.cmd run pwa:verify   # 针对 preview 地址校验 PWA（脚本可传 URL）
 npm.cmd run e2e          # 全链路浏览器验收（自动启动/关闭 preview 与 mock，全新 profile，约 6 分钟）
 ```
+
+**v1.1.0 最终验收**：类型检查通过，Vitest **257/257**，浏览器 E2E **28/28 步、283/283 断言**，功能定向 **7/7 步、57/57 断言**，AI 定向 **8/8 步、53/53 断言**，PWA **39/39**。详见 [`docs/qa-report.md`](docs/qa-report.md)。Android 本地签名包的静态校验已完成，设备验收未验证。
+
+以下数量为 v1.0.2 发布记录（另有注明的以所标版本为准）。
 
 - **单元测试**：12 个测试文件、**232 项**全部通过，覆盖字数口径、解析器（EPUB/TXT（含 GBK/UTF-8/UTF-16）/MD）、统计引擎、AI 流式/错误映射（含 Command Code 预设、会话请求头与 403/400 错误）、IndexedDB 与 AppContext、示例书、tracker 计时/进度与音量键翻页辅助逻辑、单词透镜标准 CEFR 词表/阈值语义/屈折/样本覆盖与排版偏好规范化等。
 - **v1.0.1 定向回归**：Command Code 配置与请求拦截（预设、`CommandCode-Session-Id`、403/400 错误、表单输入防回退）53/53 断言通过，脚本见 `scripts/qa-v101-ai-config.mjs`。
@@ -182,7 +193,7 @@ D:\AI\app\reading
 │  ├─ store\            AppContext（IndexedDB 状态与全部读写）
 │  ├─ styles\           tokens、base、layout、library、stats、settings、reader 等
 │  ├─ types.ts / App.tsx / main.tsx
-├─ tests\               Vitest 单测（232 项）
+├─ tests\               Vitest 单测
 ├─ scripts\             mock-ai-server、e2e、qa-v101-ai-config、build-android、generate-brand-assets、verify-pwa
 ├─ android\             Capacitor Android 原生工程
 ├─ resources\           图标与启动图源文件
@@ -203,15 +214,16 @@ D:\AI\app\reading
 
 ## 已知边界
 
-- **格式**：支持无 DRM 的 EPUB（以重排小说/非虚构为主）、TXT（UTF-8 / UTF-16 BOM 自动识别；GBK/GB18030 自动识别；Big5 作为回退，部分 Big5 文件可能被 GB18030 优先误判）、Markdown；不支持 PDF、固定版式/漫画 EPUB、DRM 加密电子书、MOBI/AZW3。复杂 EPUB 样式会被重置为统一的阅读排版，仅保留段落、标题、引用、列表、代码、分隔线与内联图片。
-- **对标 Readest**：Readest 功能清单与分阶段实现计划见 [`docs/readest-parity-plan.md`](docs/readest-parity-plan.md)；当前版本已覆盖 AI 翻译、高级阅读统计、CEFR 单词透镜、字体排版等，PDF/MOBI/KF8/FB2/CBZ/HTML、分页模式、TTS、并行阅读、OPDS、同步等将在后续阶段补齐。
+- **格式**：支持无 DRM 重排 EPUB、TXT（UTF-8 / UTF-16 BOM / GBK·GB18030；Big5 为回退，部分文件可能被 GB18030 优先误判）、Markdown、HTML、FB2 和 CBZ。复杂 EPUB 会统一排版；HTML 导入会移除原样式、脚本和非内嵌图片。不支持 PDF、固定版式 EPUB、DRM 电子书、MOBI/AZW3。
+- **CBZ 漫画**：按图片文件名的自然顺序逐页阅读，支持 JPEG、PNG、WebP、GIF。每册最多 **200 页**，解压后的图片总大小最多 **80 MiB（83,886,080 字节）**；漫画图片不做 OCR，书内搜索只匹配文本。
+- **对标 Readest**：Readest 功能清单与分阶段实现计划见 [`docs/readest-parity-plan.md`](docs/readest-parity-plan.md)；PDF、MOBI/KF8、通用分页模式、TTS、并行阅读、OPDS、同步仍不在 v1.1.0 范围内。
 - **英文排版与词典**：自动断词由浏览器/WebView 的 `hyphens: auto` 支持程度决定（Android WebView 各版本可能略有差异）；单词透镜词表为基于标准 CEFR 词表整理的 8,276 词离线精选词表（非完整词典，无发音音频），仅标注当前 CEFR 等级及以上的词条；混合语言书籍按中文书处理（不启用透镜）。
 - **AI 协议**：仅支持 OpenAI 兼容 Chat Completions（含流式）；不支持 Anthropic 原生 Messages 协议或需要特殊签名的云厂商私有协议。浏览器直连接口需要对方允许 CORS。
 - **数据存储**：全部数据保存在当前浏览器 / App WebView 的 IndexedDB 中；清除站点数据、卸载 App 或更换设备会丢失数据（请用「导出数据」备份元数据与统计）。导出不包含书籍正文与译文缓存；APK 与 PWA 的数据互不互通。
 - **统计**：阅读速度为近似量化口径；页数为按 300 字/页估算，并非真实印刷页码。
 - **Android**：未在真机/模拟器上安装实测；系统音量键、返回键、分享面板、各厂商 WebView/ROM 差异需真机复核。`allowBackup=false`，不参与系统云备份。阅读器内调音量需离开阅读器。
 - **AI 配置**：切换应用内「服务商」预设会按预设填入 Base URL 与推荐模型（API Key 不会被清空）；手动填写的未保存内容在保存阅读偏好等其他设置时不会被覆盖，但只有点击「保存设置」后才会持久化。
-- **签名**：`release/Read-ING-Android-v1.0.2.apk` 使用本地生成的专用 Release keystore 签名；如需上架应用商店请替换为你自己的正式签名并妥善保管密钥。
+- **签名**：`release/Read-ING-Android-v1.0.2.apk` 使用专用 Release keystore 签名；v1.1.0 覆盖升级须延用该签名。
 - **示例内容与素材**：三本示例书、封面、图标、启动图均为本项目原创；不含任何第三方专有素材。项目与同名开源项目无关联，未使用其代码或资源。
 
 ## 说明

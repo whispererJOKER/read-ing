@@ -24,3 +24,9 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - `src/lib/wordLensData.json` 由 `scripts/build-wordlens-data.mjs` 从上述数据自动生成：仅保留单词词条，剔除了短语、功能词与常见虚词，同一单词取最低 CEFR 等级，并压缩为 `word / phonetic / level / pos / zh / exEn / exZh` 字段。
 - 其中源自 Octanove Vocabulary Profile（C1/C2）的部分按 CC BY-SA 4.0 相同方式共享；源自 CEFR-J Vocabulary Profile（A1–B2）的部分保留对 Tono Laboratory, TUFS 的署名；中文释义、音标与例句来自 WordMaster Word Lists。
 - `src/lib/wordLensCurated.ts` 为本项目原创的补充词表（用于覆盖 WordMaster 未收录的词条与不规则屈折别名），与上述数据在运行时合并。
+
+## highlight.js
+
+- 来源：<https://github.com/highlightjs/highlight.js>
+- 许可：BSD-3-Clause License（Copyright © 2006, Ivan Sagalaev and contributors）。
+- 用途：阅读器代码块语法高亮（运行时依赖 `highlight.js`）。

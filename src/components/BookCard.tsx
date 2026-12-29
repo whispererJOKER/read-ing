@@ -17,6 +17,9 @@ const FORMAT_LABEL: Record<string, string> = {
   epub: 'EPUB',
   txt: 'TXT',
   md: 'MD',
+  html: 'HTML',
+  fb2: 'FB2',
+  cbz: 'CBZ',
   sample: '示例',
 };
 

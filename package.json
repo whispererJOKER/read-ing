@@ -1,7 +1,7 @@
 {
   "name": "readest",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Readest · 本地优先的 AI 双语精读与阅读科学工作台",
   "type": "module",
   "scripts": {
@@ -34,6 +34,7 @@
     "@fontsource/instrument-serif": "^6.0.0",
     "clsx": "^2.1.1",
     "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
     "idb": "^8.0.4",
     "jszip": "^3.10.2",
     "lucide-react": "^1.96.0",

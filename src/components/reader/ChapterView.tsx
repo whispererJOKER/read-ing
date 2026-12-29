@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import clsx from 'clsx';
+import hljs from 'highlight.js/lib/common';
 import {
   ArrowRight,
   Clock3,
@@ -23,6 +24,7 @@ export interface ChapterViewProps {
   chapterIndex: number;
   showTranslations: boolean;
   disableDropCap?: boolean;
+  isComic?: boolean;
   targetLanguage: string;
   modelName: string;
   translations: Record<number, string>;
@@ -94,6 +96,30 @@ const BlockView = memo(function BlockView({
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const proseRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (block.type !== 'code') return;
+    const root = proseRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>('pre code').forEach((code) => {
+      if (code.dataset.highlighted === '1' || code.classList.contains('hljs')) return;
+      const text = code.textContent || '';
+      const langClass = Array.from(code.classList).find((name) => name.startsWith('language-'));
+      const lang = langClass ? langClass.slice('language-'.length).toLowerCase() : '';
+      try {
+        const result =
+          lang && hljs.getLanguage(lang)
+            ? hljs.highlight(text, { language: lang, ignoreIllegals: true })
+            : hljs.highlightAuto(text);
+        code.innerHTML = result.value;
+        code.classList.add('hljs');
+        code.dataset.highlighted = '1';
+      } catch {
+        // keep plain text if highlighting fails
+      }
+    });
+  }, [block.id, block.html, block.type]);
 
   useEffect(() => {
     if (!editing) return;
@@ -186,7 +212,12 @@ const BlockView = memo(function BlockView({
         data-block-id={block.id}
         data-block-type={block.type}
       >
-        <div className={proseClass} lang={lang} dangerouslySetInnerHTML={{ __html: renderedHtml }} />
+        <div
+          ref={proseRef}
+          className={proseClass}
+          lang={lang}
+          dangerouslySetInnerHTML={{ __html: renderedHtml }}
+        />
 
         {hasText ? (
           <div className="reader-actions" role="group" aria-label="段落操作">
@@ -337,6 +368,7 @@ export default function ChapterView({
   chapterIndex,
   showTranslations,
   disableDropCap = false,
+  isComic = false,
   targetLanguage,
   modelName,
   translations,
@@ -359,10 +391,11 @@ export default function ChapterView({
   onCopyTranslation,
 }: ChapterViewProps) {
   const dropCapBlockId = useMemo(() => {
+    if (isComic) return null;
     const firstContent = chapter.blocks.find((b) => b.type !== 'divider' && b.type !== 'image');
     if (!firstContent || firstContent.type !== 'paragraph') return null;
     return /^\s*<p(?:\s[^>]*)?>[A-Za-z\u3400-\u9fff]/.test(firstContent.html) ? firstContent.id : null;
-  }, [chapter]);
+  }, [chapter, isComic]);
 
   const unit = wordUnit(book.language);
   const minutes = estimateReadingMinutes(chapter.wordCount);
@@ -404,18 +437,30 @@ export default function ChapterView({
   };
 
   return (
-    <article className="reader-chapter" lang={proseLang} data-chapter-index={chapterIndex}>
+    <article
+      className={isComic ? 'reader-chapter reader-chapter--comic' : 'reader-chapter'}
+      lang={proseLang}
+      data-chapter-index={chapterIndex}
+    >
       <header className="reader-chapter-head">
-        <p className="reader-eyebrow">{chapterEyebrow(chapterIndex, book.language)}</p>
+        <p className="reader-eyebrow">{isComic ? `漫画 · 共 ${book.chapters.length} 页` : chapterEyebrow(chapterIndex, book.language)}</p>
         <h1 className="reader-chapter-title">{chapter.title}</h1>
         <p className="reader-chapter-meta">
-          <span className="reader-chapter-meta-item">
-            <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />约 {minutes} 分钟
-          </span>
-          <span className="reader-chapter-meta-dot" aria-hidden="true" />
-          <span className="reader-chapter-meta-item">
-            {formatCompactNumber(chapter.wordCount)} {unit}
-          </span>
+          {isComic ? (
+            <span className="reader-chapter-meta-item">
+              第 {chapterIndex + 1} / {book.chapters.length} 页
+            </span>
+          ) : (
+            <>
+              <span className="reader-chapter-meta-item">
+                <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />约 {minutes} 分钟
+              </span>
+              <span className="reader-chapter-meta-dot" aria-hidden="true" />
+              <span className="reader-chapter-meta-item">
+                {formatCompactNumber(chapter.wordCount)} {unit}
+              </span>
+            </>
+          )}
         </p>
         <div className="reader-chapter-ornament" aria-hidden="true">
           <span />
@@ -455,17 +500,17 @@ export default function ChapterView({
       <footer className="reader-chapter-end">
         <div className="reader-end-mark" aria-hidden="true">
           <span />
-          <em>本章完</em>
+          <em>{isComic ? '本页完' : '本章完'}</em>
           <span />
         </div>
         {hasNextChapter ? (
           <button type="button" className="reader-next-chapter" onClick={onNextChapter}>
-            <span className="reader-next-chapter-label">下一章</span>
+            <span className="reader-next-chapter-label">{isComic ? '下一页' : '下一章'}</span>
             {nextChapterTitle ? <span className="reader-next-chapter-title">{nextChapterTitle}</span> : null}
             <ArrowRight size={17} strokeWidth={1.9} aria-hidden="true" />
           </button>
         ) : (
-          <p className="reader-book-end">全书完 · 感谢你慢慢读完</p>
+          <p className="reader-book-end">{isComic ? `已读完 · 共 ${book.chapters.length} 页` : '全书完 · 感谢你慢慢读完'}</p>
         )}
       </footer>
     </article>

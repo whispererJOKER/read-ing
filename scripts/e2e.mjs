@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G v1.0.2 · 浏览器端到端验收脚本（playwright-core + 系统 Edge，headless）
+ * Read I.N.G v1.1.0 · 浏览器端到端回归脚本（playwright-core + 系统 Edge，headless）
  * 说明：v1.0.1 起阅读器底部计时 HUD / 暂停按钮 / p 快捷键已移除；计时、字数、速度、自动暂停全部从 IndexedDB 的 sessions & progress 读取验证。
  * v1.0.2：单词透镜升级为标准 CEFR 词表（8276 词，阈值语义：当前等级及以上，等级越低越密）；TXT 支持 GBK/GB18030 自动识别解码；版本号 v1.0.2。
  *
@@ -14,9 +14,8 @@
  *
  * 产物：
  *   - docs/screenshots/*.png（最终截图，真实交互产生；译文由本地 mock 提供）
- *   - %TEMP%\opencode\qa-e2e\results.json（全部断言、数值摘要、异常收集）
- *   - %TEMP%\opencode\qa-e2e\fail-*.png / fail-*.html（失败时证据）
- *   - %TEMP%\opencode\qa-e2e\export-*.json（导出数据校验副本）
+ *   - %TEMP%\opencode\qa-v110\regression\results.json（断言、数值摘要、异常收集）
+ *   - 同目录保存失败与导出数据证据
  */
 
 import { chromium } from 'playwright-core';
@@ -33,7 +32,7 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const TEMP_BASE = 'C:\\Users\\guan0\\AppData\\Local\\Temp\\opencode';
-const TEMP_DIR = path.join(fs.existsSync(TEMP_BASE) ? TEMP_BASE : os.tmpdir(), 'qa-e2e');
+const TEMP_DIR = path.join(fs.existsSync(TEMP_BASE) ? TEMP_BASE : os.tmpdir(), 'qa-v110', 'regression');
 const SHOTS_DIR = path.join(ROOT, 'docs', 'screenshots');
 const PROFILE_DIR = path.join(TEMP_DIR, 'profile-main');
 const FIXTURE_DIR = path.join(TEMP_DIR, 'fixtures');
@@ -776,7 +775,7 @@ async function runDesktop(ctx, page, env) {
       themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
     }));
     data.brand = brand;
-    recordCheck(entry, '品牌为 Read I.N.G v1.0.2（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.0.2') && !/Readest/.test(bodyText), JSON.stringify(brand));
+    recordCheck(entry, '品牌为 Read I.N.G v1.1.0（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.1.0') && !/Readest/.test(bodyText), JSON.stringify(brand));
     const heroText = (await page.locator('.hero').innerText()).replace(/\s+/g, ' ');
     recordCheck(entry, '无进度时 Hero 显示「开始阅读」而非虚假进度', heroText.includes('开始阅读') && heroText.includes('开始阅读'.length ? '翻开第一页' : ''), heroText.slice(0, 120));
 
@@ -975,7 +974,7 @@ async function runDesktop(ctx, page, env) {
       await new Promise((r) => setTimeout(r, 200));
       return { visible, text, gone: !document.querySelector('.lib-drop') };
     });
-    recordCheck(entry, '拖入文件显示拖放蒙层，离开后消失', dragRes.visible && dragRes.text.includes('松开以导入') && dragRes.gone, JSON.stringify(dragRes).slice(0, 120));
+    recordCheck(entry, '拖放蒙层列出六种格式与 .htm 扩展名，离开后消失', dragRes.visible && dragRes.text.includes('松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ') && dragRes.text.includes('.htm ·') && dragRes.gone, JSON.stringify(dragRes));
 
     // library-import.png：含 6 本书的书架截图
     await dismissToasts(page);
@@ -3548,8 +3547,8 @@ async function runDesktop(ctx, page, env) {
     }));
     recordCheck(
       entry,
-      '设置页关于区与全页使用新品牌 Read I.N.G v1.0.2（关于 Read I.N.G / v1.0.2 / Read I.N.G v1.0.2），可见文本无旧品牌 Readest',
-      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.0.2') && aboutInfo.version.includes('Read I.N.G v1.0.2') && aboutInfo.sidebar.startsWith('Read I.N.G v1.0.2') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
+      '设置页关于区与全页使用 Read I.N.G v1.1.0，可见文本无旧品牌 Readest',
+      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.1.0') && aboutInfo.version.includes('Read I.N.G v1.1.0') && aboutInfo.sidebar.startsWith('Read I.N.G v1.1.0') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
       `brand=${aboutInfo.brand}｜version=${aboutInfo.version.slice(0, 40)}｜oldBrandVisible=${/Readest/.test(aboutInfo.pageText)}`,
     );
     const exp2Text = await fsp.readFile(path.join(TEMP_DIR, 'export-settings.json'), 'utf8');
@@ -4035,9 +4034,9 @@ async function runDesktop(ctx, page, env) {
     recordCheck(entry, '非法/缺失 direction 的事件被安全忽略（不滚动、不报错）', scBad1.scrollTop === scBad0.scrollTop && scBad1.chapterIndex === scBad0.chapterIndex && issues.unexpected.filter((x) => x.phase === 'E22b').length === 0, `scrollTop ${Math.round(scBad0.scrollTop)} → ${Math.round(scBad1.scrollTop)}；unexpected=${issues.unexpected.filter((x) => x.phase === 'E22b').length}`);
   });
 
-  // -------------------------------------------------------------------------
-  // E23 汇总 console / pageerror / 失败请求
-  // -------------------------------------------------------------------------
+}
+
+async function checkBrowserIssues() {
   await runStep('E23', '全流程 console error / pageerror / 失败请求（排除故意触发的错误 AI 请求）最终应为 0', async (entry) => {
     const unexpected = issues.unexpected;
     const byKind = {};
@@ -4110,7 +4109,8 @@ async function runMobile(ctx, page, env) {
         vw: window.innerWidth, vh: window.innerHeight,
         sw: document.documentElement.scrollWidth,
         scrollSw: (() => { const s = document.querySelector('[data-reader-scroll]'); return s.scrollWidth - s.clientWidth; })(),
-        tbTop: Math.round(tb.top), tbm: Math.round(tb.bottom), titlesVisible: titles ? titles.width > 30 && titles.left >= 0 : false,
+        tbTop: Math.round(tb.top), tbm: Math.round(tb.bottom), titleWidth: titles ? Math.round(titles.width) : 0,
+        titlesVisible: titles ? titles.width > 30 && titles.left >= 0 : false,
         btnOut: btns.filter((b) => b.l < -1 || b.r > window.innerWidth + 1 || b.w < 28 || b.h < 28),
         translations: document.querySelectorAll('[data-translation-block]').length,
         firstTransText: (document.querySelector('[data-translation-block] .reader-translation-text')?.textContent || '').slice(0, 24),
@@ -4123,7 +4123,7 @@ async function runMobile(ctx, page, env) {
     });
     const chromeM = await page.evaluate(inspectReaderChrome);
     recordCheck(entry, '移动端阅读器：无横向溢出（文档与正文滚动容器）', readTop.sw <= readTop.vw + 1 && readTop.scrollSw <= 1, `docScrollWidth=${readTop.sw}/${readTop.vw} contentOverflowX=${readTop.scrollSw}`);
-    recordCheck(entry, '移动端阅读器：顶栏完整不裁切、按钮均在视口内且可点尺寸', readTop.tbTop >= 0 && readTop.titlesVisible && readTop.btnOut.length === 0, JSON.stringify({ tbTop: readTop.tbTop, titlesVisible: readTop.titlesVisible, btnOut: readTop.btnOut }));
+    recordCheck(entry, '移动端阅读器：顶栏完整不裁切、按钮均在视口内且可点尺寸', readTop.tbTop >= 0 && readTop.titlesVisible && readTop.btnOut.length === 0, JSON.stringify({ tbTop: readTop.tbTop, titleWidth: readTop.titleWidth, btnOut: readTop.btnOut }));
     recordCheck(entry, '移动端阅读器：无底部计时/暂停 HUD 或固定悬浮控件，底部可视区域无遮挡', chromeOk(chromeM), chromeBrief(chromeM));
     recordCheck(entry, '移动端阅读器：缓存译文已渲染（简体中文）', readTop.translations >= 1 && readTop.firstTransText.length > 4, `blocks=${readTop.translations} first="${readTop.firstTransText}"`);
     recordCheck(entry, '移动端英文书：单词透镜 ruby 标注可见（>0，均在正文内）且两端对齐 + 自动断词（lang=en / justify / hyphens=auto）', readTop.rubies > 0 && readTop.rubiesInProse && readTop.lang === 'en' && readTop.textAlign === 'justify' && readTop.hyphens === 'auto', JSON.stringify({ rubies: readTop.rubies, lang: readTop.lang, textAlign: readTop.textAlign, hyphens: readTop.hyphens }));
@@ -4351,7 +4351,7 @@ async function runMobile(ctx, page, env) {
         aiPanelWidth: Math.round(document.querySelector('[data-ai-panel]')?.getBoundingClientRect().width || 0),
       };
     });
-    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.0.2', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.0.2' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
+    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.1.0', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.1.0' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
     data.mobile.settings = setM;
     await shot(page, 'mobile-settings.png', { toDocs: false });
   });
@@ -4418,7 +4418,10 @@ async function main() {
     await sleep(1200); // 等待 IndexedDB 事务落盘
     await ctxDesktop.close();
     ctxDesktop = null;
-    if (SKIP_MOBILE || STOP_AFTER) throw new StopSignal('desktop-only run');
+    if (SKIP_MOBILE || STOP_AFTER === 'E23') {
+      await checkBrowserIssues();
+      throw new StopSignal('desktop-only run');
+    }
 
     // 移动（同一 profile，保留真实数据）
     ctxMobile = await chromium.launchPersistentContext(PROFILE_DIR, {
@@ -4438,6 +4441,7 @@ async function main() {
     await sleep(600);
     await ctxMobile.close();
     ctxMobile = null;
+    await checkBrowserIssues();
   } catch (err) {
     if (err instanceof StopSignal) {
       log(`(early stop: ${err.message})`);

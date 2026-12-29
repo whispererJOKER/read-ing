@@ -1,4 +1,4 @@
-import { ArrowLeft, Bookmark, Languages, Loader2, NotebookPen, PanelLeft } from 'lucide-react';
+import { ArrowLeft, Bookmark, Languages, Loader2, NotebookPen, PanelLeft, Search } from 'lucide-react';
 import clsx from 'clsx';
 
 export interface ReaderToolbarProps {
@@ -14,8 +14,10 @@ export interface ReaderToolbarProps {
   tocOpen: boolean;
   annotationsOpen: boolean;
   appearanceOpen: boolean;
+  searchOpen: boolean;
   onBack: () => void;
   onToggleBookmark: () => void;
+  onOpenSearch: () => void;
   onOpenToc: () => void;
   onOpenAnnotations: () => void;
   onAiClick: () => void;
@@ -39,8 +41,10 @@ export default function ReaderToolbar({
   tocOpen,
   annotationsOpen,
   appearanceOpen,
+  searchOpen,
   onBack,
   onToggleBookmark,
+  onOpenSearch,
   onOpenToc,
   onOpenAnnotations,
   onAiClick,
@@ -116,6 +120,18 @@ export default function ReaderToolbar({
               fill={bookmarkActive ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
+          </button>
+
+          <button
+            type="button"
+            className={clsx('reader-tool-btn', searchOpen && 'is-active')}
+            data-toolbar-action="search"
+            onClick={onOpenSearch}
+            aria-label="搜索书内内容"
+            aria-expanded={searchOpen}
+            title="搜索书内内容"
+          >
+            <Search size={19} strokeWidth={1.9} aria-hidden="true" />
           </button>
 
           <button

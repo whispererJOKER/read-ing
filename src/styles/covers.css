@@ -1199,10 +1199,14 @@
 }
 
 .import-tile-formats {
+  max-width: 100%;
   margin-top: 2px;
+  padding: 0 2px;
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  line-height: 1.7;
+  letter-spacing: 0.1em;
+  text-align: center;
   color: var(--muted-2);
 }
 

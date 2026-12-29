@@ -110,7 +110,7 @@ export default function Layout() {
               </div>
             </div>
           )}
-          <p className="sidebar-version">Read I.N.G v1.0.2 · 读懂每一页</p>
+          <p className="sidebar-version">Read I.N.G v1.1.0 · 读懂每一页</p>
         </div>
       </aside>
 

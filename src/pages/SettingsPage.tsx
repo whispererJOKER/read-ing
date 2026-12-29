@@ -671,7 +671,7 @@ export default function SettingsPage() {
                 <h2 id="set-about-title" className="set-card-title set-about-name">
                   Read I.N.G
                 </h2>
-                <span className="badge badge-accent">v1.0.2</span>
+                <span className="badge badge-accent">v1.1.0</span>
               </div>
               <p className="set-about-tag">读懂每一页 · 本地优先的 AI 双语精读与阅读科学工作台</p>
             </div>
@@ -702,7 +702,7 @@ export default function SettingsPage() {
               </span>
               <div>
                 <h3>支持格式</h3>
-                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16）、Markdown（.md / .markdown）。暂不支持 PDF、固定版式漫画与加密电子书。</p>
+                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16 / GBK·GB18030）、Markdown、HTML、FB2、CBZ 漫画。PDF、MOBI/AZW3 等格式将在后续版本支持。</p>
               </div>
             </div>
           </div>
@@ -778,7 +778,7 @@ export default function SettingsPage() {
           </div>
 
           <footer className="set-about-foot">
-            <span>Read I.N.G v1.0.2</span>
+            <span>Read I.N.G v1.1.0</span>
             <span aria-hidden="true">·</span>
             <span>离线可用，数据属于你</span>
             <span aria-hidden="true">·</span>

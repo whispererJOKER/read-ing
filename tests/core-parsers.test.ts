@@ -8,8 +8,13 @@ import {
   extractBlocksFromHtml,
   finalizeBlocks,
   matchTxtHeading,
+  CBZ_MAX_PAGES,
+  CBZ_MAX_TOTAL_BYTES,
   parseBookFile,
+  parseCbzData,
   parseEpubData,
+  parseFb2,
+  parseHtml,
   parseMarkdown,
   parseTxt,
   sanitizeHtml,
@@ -386,6 +391,7 @@ describe('Markdown 解析', () => {
     expect(ch1.blocks[4].text).toBe('引用文字');
     expect(ch1.blocks[5].text).toContain('# 这是注释，不是标题');
     expect(ch1.blocks[5].text).toContain('echo "hi"');
+    expect(ch1.blocks[5].html).toContain('<code class="language-bash">');
     expect(ch1.blocks[6].type).toBe('divider');
     expectSequentialBlocks(ch1.blocks, ch1.wordCount);
     expect(parsed.chapters[2].blocks.map((b) => b.text)).toEqual(['第二段正文。']);
@@ -801,12 +807,451 @@ describe('EPUB 解析', () => {
     expect(detectBookFormat('a.txt')).toBe('txt');
     expect(detectBookFormat('a.md')).toBe('md');
     expect(detectBookFormat('a.markdown')).toBe('md');
+    expect(detectBookFormat('a.html')).toBe('html');
+    expect(detectBookFormat('a.HTM')).toBe('html');
+    expect(detectBookFormat('a.fb2')).toBe('fb2');
+    expect(detectBookFormat('a.cbz')).toBe('cbz');
     expect(detectBookFormat('noext', 'application/epub+zip')).toBe('epub');
     expect(detectBookFormat('noext', 'text/plain; charset=utf-8')).toBe('txt');
     expect(detectBookFormat('noext', 'text/markdown')).toBe('md');
+    expect(detectBookFormat('noext', 'text/html; charset=utf-8')).toBe('html');
+    expect(detectBookFormat('noext', 'application/x-fictionbook+xml')).toBe('fb2');
+    expect(detectBookFormat('noext', 'application/vnd.comicbook+zip')).toBe('cbz');
     expect(detectBookFormat('a.pdf', 'application/pdf')).toBeNull();
     await expect(parseBookFile(makeFile(['x'], 'a.pdf', 'application/pdf'))).rejects.toThrow(
-      '不支持的文件格式：仅支持 EPUB、TXT 与 Markdown（.md / .markdown）',
+      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ',
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HTML
+// ---------------------------------------------------------------------------
+
+describe('HTML 解析', () => {
+  const HTML_DOC = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <title>潮声集 - 示例</title>
+  <meta name="author" content="林知远">
+  <meta name="description" content="一本关于海与灯的小书">
+  <style>body { color: red; }</style>
+  <script>window.tracker = 1;</script>
+</head>
+<body>
+  <header><h1>站点页眉</h1></header>
+  <nav><a href="/">首页</a></nav>
+  <h1>第一章 潮声</h1>
+  <p>夜晚的&amp;潮水&nbsp;漫过石阶，&lt;script&gt; 不是标签。</p>
+  <p onclick="evil()">点击<script>alert(1)</script>无效 <a href="https://example.com" onclick="x()">链接</a></p>
+  <img src="https://tracker.example/pixel.png" alt="远程追踪图">
+  <img src="data:image/png;base64,AAAA" alt="内联图">
+  <ul><li>条目一</li><li>条目二</li></ul>
+  <blockquote><p>引用的一句话。</p></blockquote>
+  <pre><code>const a = 1 &lt; 2;</code></pre>
+  <h2>第二章 灯塔</h2>
+  <p>灯塔在夜里亮起。</p>
+  <form><input value="x"><button>提交</button></form>
+  <aside>边栏无关内容</aside>
+  <footer>页脚无关内容</footer>
+</body>
+</html>`;
+
+  it('提取标题 / 作者 / 描述，按顶层 h1/h2 切章并移除标题与无关内容', () => {
+    const parsed = parseHtml(HTML_DOC, 'tide.html');
+    expect(parsed.title).toBe('潮声集 - 示例');
+    expect(parsed.author).toBe('林知远');
+    expect(parsed.description).toBe('一本关于海与灯的小书');
+    expect(parsed.language).toBe('zh');
+    expect(parsed.format).toBe('html');
+    expect(parsed.sourceFileName).toBe('tide.html');
+    expect(parsed.chapters.map((c) => c.title)).toEqual(['第一章 潮声', '第二章 灯塔']);
+    expect(parsed.chapters.map((c) => c.id)).toEqual(['ch-1', 'ch-2']);
+
+    const ch1 = parsed.chapters[0];
+    expect(ch1.blocks.map((b) => b.type)).toEqual([
+      'paragraph',
+      'paragraph',
+      'image',
+      'list-item',
+      'list-item',
+      'quote',
+      'code',
+    ]);
+    expect(ch1.blocks[0].text).toBe('夜晚的&潮水 漫过石阶，<script> 不是标签。');
+    expect(ch1.blocks[0].html).toContain('&lt;script&gt;');
+    expect(ch1.blocks[0].html).not.toContain('<script');
+    expect(ch1.blocks[1].text).toBe('点击无效 链接');
+    expect(ch1.blocks[1].html).toContain('href="https://example.com"');
+    expect(ch1.blocks[1].html).toContain('rel="noopener noreferrer"');
+    expect(ch1.blocks[1].html).not.toContain('onclick');
+    expect(ch1.blocks[1].html).not.toContain('alert(1)');
+    expect(ch1.blocks[2]).toMatchObject({ type: 'image', text: '内联图', words: 0 });
+    expect(ch1.blocks[2].html).toContain('src="data:image/png;base64,AAAA"');
+    expect(ch1.blocks[3].text).toBe('条目一');
+    expect(ch1.blocks[4].text).toBe('条目二');
+    expect(ch1.blocks[5]).toMatchObject({ type: 'quote', text: '引用的一句话。' });
+    expect(ch1.blocks[6]).toMatchObject({ type: 'code', text: 'const a = 1 < 2;' });
+    expect(ch1.blocks[6].html).toContain('&lt;');
+    expectSequentialBlocks(ch1.blocks, ch1.wordCount);
+    expect(ch1.blocks.some((b) => b.text.includes('第一章 潮声'))).toBe(false);
+
+    expect(parsed.chapters[1].blocks.map((b) => b.text)).toEqual(['灯塔在夜里亮起。']);
+    expectSequentialBlocks(parsed.chapters[1].blocks, parsed.chapters[1].wordCount);
+    expect(parsed.totalWords).toBe(ch1.wordCount + parsed.chapters[1].wordCount);
+
+    const allText = parsed.chapters.flatMap((c) => c.blocks.map((b) => b.text)).join('\n');
+    const allHtml = parsed.chapters.flatMap((c) => c.blocks.map((b) => b.html)).join('\n');
+    for (const removed of ['站点页眉', '首页', '提交', '边栏无关内容', '页脚无关内容', '窗口', 'window.tracker']) {
+      expect(allText).not.toContain(removed);
+    }
+    expect(allHtml).not.toContain('tracker.example');
+    expect(allHtml).not.toContain('<script');
+    expect(allHtml).not.toContain('<style');
+    expect(allHtml).not.toContain('evil()');
+  });
+
+  it('只有 1 个标题或没有顶层标题时单章「正文」，标题保留为 heading 块；书名回退首个 h1 / 文件名', () => {
+    const single = parseHtml(
+      '<html><head><meta name="author" content="A. Writer"></head><body><h1>My Notes</h1><p>Hello <b>world</b> &amp; friends.</p></body></html>',
+      'notes.html',
+    );
+    expect(single.title).toBe('My Notes');
+    expect(single.author).toBe('A. Writer');
+    expect(single.language).toBe('en');
+    expect(single.description).toBe('由 HTML 文件导入，共 1 章。');
+    expect(single.chapters).toHaveLength(1);
+    expect(single.chapters[0].title).toBe('正文');
+    expect(single.chapters[0].blocks.map((b) => b.type)).toEqual(['heading', 'paragraph']);
+    expect(single.chapters[0].blocks[0]).toMatchObject({ type: 'heading', level: 1, text: 'My Notes' });
+    expect(single.chapters[0].blocks[1]).toMatchObject({
+      text: 'Hello world & friends.',
+      html: '<p>Hello <b>world</b> &amp; friends.</p>',
+    });
+
+    const noTitle = parseHtml('<p>Just a paragraph with <a href="https://example.com">a link</a>.</p>', 'fallback_name.html');
+    expect(noTitle.title).toBe('fallback name');
+    expect(noTitle.author).toBe('');
+    expect(noTitle.chapters.map((c) => c.title)).toEqual(['正文']);
+    expect(noTitle.chapters[0].blocks[0].html).toContain('href="https://example.com"');
+  });
+
+  it('首个标题前的内容作为「前言」章；嵌套较深的 h2 不参与切章而作为章内 heading', () => {
+    const withPreface = parseHtml('<p>写在前面的话。</p><h1>甲</h1><p>甲的内容。</p><h1>乙</h1><p>乙的内容。</p>', 'x.html');
+    expect(withPreface.chapters.map((c) => c.title)).toEqual(['前言', '甲', '乙']);
+    expect(withPreface.chapters[0].blocks.map((b) => b.text)).toEqual(['写在前面的话。']);
+
+    const nested = parseHtml(
+      '<title>嵌套</title><body><main><h1>第一章</h1><p>开头。</p><section><h2>小节</h2><p>小节内容。</p></section><h1>第二章</h1><p>结尾。</p></main></body>',
+      'nested.html',
+    );
+    expect(nested.chapters.map((c) => c.title)).toEqual(['第一章', '第二章']);
+    expect(nested.chapters[0].blocks.map((b) => b.type)).toEqual(['paragraph', 'heading', 'paragraph']);
+    expect(nested.chapters[0].blocks[1]).toMatchObject({ type: 'heading', level: 2, text: '小节' });
+    expect(nested.chapters[1].blocks.map((b) => b.text)).toEqual(['结尾。']);
+  });
+
+  it('空文件 / 无正文 / 仅远程图片时抛出可读中文错误', () => {
+    expect(() => parseHtml('   \n', 'empty.html')).toThrow('未能解析该 HTML：文件内容为空');
+    expect(() => parseHtml('<html><body><script>only()</script><nav>menu</nav><style>.x{}</style></body></html>')).toThrow(
+      '未能解析该 HTML：未找到正文内容',
+    );
+    expect(() => parseHtml('<html><body><img src="https://tracker.example/a.png"></body></html>')).toThrow(
+      '未能解析该 HTML：未找到正文内容',
+    );
+  });
+
+  it('parseBookFile 解析 .html / .htm 文件并生成完整 Book', async () => {
+    const book = await parseBookFile(
+      makeFile([HTML_DOC], 'tide.htm', 'text/html'),
+    );
+    expect(book.id).toMatch(/^[0-9a-f-]{20,}$/i);
+    expect(book.format).toBe('html');
+    expect(book.title).toBe('潮声集 - 示例');
+    expect(book.author).toBe('林知远');
+    expect(book.chapters).toHaveLength(2);
+    expect(book.coverStyle).toBeGreaterThanOrEqual(0);
+    expect(book.coverStyle).toBeLessThanOrEqual(7);
+    expect(book.addedAt).toBeGreaterThan(0);
+    expect(book.totalWords).toBe(book.chapters.reduce((sum, c) => sum + c.wordCount, 0));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// FB2
+// ---------------------------------------------------------------------------
+
+const FB2_SAMPLE = `<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>prose_classic</genre>
+      <author><first-name>林</first-name><last-name>澜</last-name></author>
+      <book-title>灯塔来信</book-title>
+      <annotation><p>一部关于海与灯的中篇小说。</p><p>附插图版。</p></annotation>
+      <lang>zh-CN</lang>
+    </title-info>
+  </description>
+  <body>
+    <title><p>正文</p></title>
+    <section>
+      <title><p>第一章 潮声</p><empty-line/><p>夜里的信</p></title>
+      <epigraph><p>海把话藏在潮声里。</p></epigraph>
+      <p>夜晚的潮水漫过石阶，<emphasis>很轻</emphasis>，也很<strong>坚定</strong>。</p>
+      <p>他说：&quot;A &amp; B &lt; C&quot; 不是标签。</p>
+      <empty-line/>
+      <subtitle>小节一</subtitle>
+      <p>第二段文字。</p>
+      <poem>
+        <title><p>夜航</p></title>
+        <stanza><v>纸是岸，</v><v>笔是桨。</v></stanza>
+        <text-author>佚名</text-author>
+      </poem>
+      <cite><p>引文第一句。</p><p>引文第二句。</p></cite>
+      <section>
+        <title><p>嵌套小节</p></title>
+        <p>嵌套段落。</p>
+      </section>
+      <image l:href="#cover.jpg"/>
+    </section>
+    <section>
+      <title><p>第二章 归航</p></title>
+      <p>她找到了那封信。</p>
+    </section>
+  </body>
+  <body name="notes">
+    <section><title><p>注释</p></title><p>注释内容不应出现。</p></section>
+  </body>
+  <binary id="cover.jpg" content-type="image/jpeg">AAAA</binary>
+</FictionBook>`;
+
+describe('FB2 解析', () => {
+  it('解析书名 / 作者 / 注释简介 / 语言，按顶层 section 成章并扁平化嵌套 section', () => {
+    const parsed = parseFb2(FB2_SAMPLE, 'letters.fb2');
+    expect(parsed.title).toBe('灯塔来信');
+    expect(parsed.author).toBe('林 澜');
+    expect(parsed.description).toBe('一部关于海与灯的中篇小说。 附插图版。');
+    expect(parsed.language).toBe('zh');
+    expect(parsed.format).toBe('fb2');
+    expect(parsed.sourceFileName).toBe('letters.fb2');
+    expect(parsed.chapters.map((c) => c.title)).toEqual(['第一章 潮声 夜里的信', '第二章 归航']);
+
+    const ch1 = parsed.chapters[0];
+    expect(ch1.blocks.map((b) => b.type)).toEqual([
+      'quote',
+      'paragraph',
+      'paragraph',
+      'heading',
+      'paragraph',
+      'heading',
+      'quote',
+      'paragraph',
+      'quote',
+      'heading',
+      'paragraph',
+    ]);
+    expect(ch1.blocks[0].text).toBe('海把话藏在潮声里。');
+    expect(ch1.blocks[1].text).toBe('夜晚的潮水漫过石阶，很轻，也很坚定。');
+    expect(ch1.blocks[1].html).toContain('<em>很轻</em>');
+    expect(ch1.blocks[1].html).toContain('<strong>坚定</strong>');
+    expect(ch1.blocks[2].text).toBe('他说："A & B < C" 不是标签。');
+    expect(ch1.blocks[2].html).toContain('&amp;');
+    expect(ch1.blocks[2].html).toContain('&lt;');
+    expect(ch1.blocks[2].html).not.toContain('<C');
+    expect(ch1.blocks[3]).toMatchObject({ type: 'heading', level: 3, text: '小节一' });
+    expect(ch1.blocks[4].text).toBe('第二段文字。');
+    expect(ch1.blocks[5]).toMatchObject({ type: 'heading', level: 3, text: '夜航' });
+    expect(ch1.blocks[6].text).toBe('纸是岸， 笔是桨。');
+    expect(ch1.blocks[6].html).toContain('纸是岸，<br');
+    expect(ch1.blocks[7].text).toBe('佚名');
+    expect(ch1.blocks[8].text).toBe('引文第一句。 引文第二句。');
+    expect(ch1.blocks[9]).toMatchObject({ type: 'heading', level: 2, text: '嵌套小节' });
+    expect(ch1.blocks[10].text).toBe('嵌套段落。');
+    expectSequentialBlocks(ch1.blocks, ch1.wordCount);
+
+    expect(parsed.chapters[1].blocks.map((b) => b.text)).toEqual(['她找到了那封信。']);
+    expectSequentialBlocks(parsed.chapters[1].blocks, parsed.chapters[1].wordCount);
+    expect(parsed.totalWords).toBe(ch1.wordCount + parsed.chapters[1].wordCount);
+
+    const allText = parsed.chapters.flatMap((c) => c.blocks.map((b) => b.text)).join('\n');
+    const allHtml = parsed.chapters.flatMap((c) => c.blocks.map((b) => b.html)).join('\n');
+    expect(allText).not.toContain('注释内容不应出现');
+    expect(allText).not.toContain('正文');
+    expect(allHtml).not.toContain('cover.jpg');
+    expect(allText).not.toContain('empty-line');
+  });
+
+  it('多 stanza 的诗各自成 quote；缺少书名 / 章节标题 / 语言时回退文件名、「第 N 章」与 detectLanguage', () => {
+    const fb2 = `<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+  <description><title-info><lang>en</lang></title-info></description>
+  <body>
+    <section>
+      <poem><stanza><v>First line</v><v>Second line</v></stanza><stanza><v>Third line</v></stanza></poem>
+    </section>
+    <section><p>An untitled section with enough English words to detect the language.</p></section>
+  </body>
+</FictionBook>`;
+    const parsed = parseFb2(fb2, 'anonymous_book.fb2');
+    expect(parsed.title).toBe('anonymous book');
+    expect(parsed.author).toBe('');
+    expect(parsed.language).toBe('en');
+    expect(parsed.chapters.map((c) => c.title)).toEqual(['第 1 章', '第 2 章']);
+    expect(parsed.chapters[0].blocks.map((b) => b.type)).toEqual(['quote', 'quote']);
+    expect(parsed.chapters[0].blocks[0].text).toBe('First line Second line');
+    expect(parsed.chapters[0].blocks[1].text).toBe('Third line');
+    expect(parsed.chapters[1].blocks.map((b) => b.text)).toEqual([
+      'An untitled section with enough English words to detect the language.',
+    ]);
+  });
+
+  it('错误处理：空文件 / XML 错误 / 非 FictionBook / 无正文', () => {
+    expect(() => parseFb2('   ', 'a.fb2')).toThrow('未能解析该 FB2：文件内容为空');
+    expect(() => parseFb2('<FictionBook><body><section><p>未闭合', 'bad.fb2')).toThrow('未能解析该 FB2：XML 格式错误');
+    expect(() => parseFb2('<html><body><p>not fb2</p></body></html>', 'x.fb2')).toThrow(
+      '未能解析该 FB2：不是有效的 FictionBook 文件',
+    );
+    expect(() =>
+      parseFb2(
+        '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><body><section><title><p>只有标题</p></title><empty-line/></section></body></FictionBook>',
+        'empty.fb2',
+      ),
+    ).toThrow('未能解析该 FB2：未找到正文内容');
+  });
+
+  it('parseBookFile 解析 .fb2 文件并生成完整 Book', async () => {
+    const book = await parseBookFile(makeFile([FB2_SAMPLE], 'letters.fb2', 'application/x-fictionbook+xml'));
+    expect(book.format).toBe('fb2');
+    expect(book.title).toBe('灯塔来信');
+    expect(book.author).toBe('林 澜');
+    expect(book.chapters).toHaveLength(2);
+    expect(book.totalWords).toBeGreaterThan(0);
+    expect(book.coverUrl).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CBZ
+// ---------------------------------------------------------------------------
+
+async function buildCbz(files: Record<string, Uint8Array | string>, compression: 'STORE' | 'DEFLATE' = 'DEFLATE'): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  for (const [path, content] of Object.entries(files)) zip.file(path, content);
+  return zip.generateAsync({ type: 'arraybuffer', compression });
+}
+
+function pngWithMarker(marker: number): Uint8Array {
+  return new Uint8Array([...PNG_BYTES, marker]);
+}
+
+function dataUrlOf(mime: string, bytes: Uint8Array): string {
+  return `data:${mime};base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`;
+}
+
+describe('CBZ 解析', () => {
+  it('按自然顺序排列页面，过滤隐藏 / 非图片文件，每页一章并生成封面与元数据', async () => {
+    const buffer = await buildCbz({
+      'comic/p10.png': pngWithMarker(10),
+      'comic/p2.png': pngWithMarker(2),
+      'comic/p1.png': pngWithMarker(1),
+      'comic/p3.jpeg': pngWithMarker(3),
+      'comic/p4.gif': pngWithMarker(4),
+      'comic/p11.jpg': pngWithMarker(11),
+      'comic/p5.webp': pngWithMarker(5),
+      '__MACOSX/comic/p1.png': pngWithMarker(99),
+      'comic/.hidden.png': pngWithMarker(98),
+      'comic/._p2.png': pngWithMarker(97),
+      'comic/notes.txt': 'not an image',
+    });
+    const parsed = await parseCbzData(buffer, 'my_comic.cbz');
+
+    expect(parsed.title).toBe('my comic');
+    expect(parsed.author).toBe('');
+    expect(parsed.description).toBe('CBZ 漫画，共 7 页');
+    expect(parsed.language).toBe('zh');
+    expect(parsed.format).toBe('cbz');
+    expect(parsed.totalWords).toBe(0);
+    expect(parsed.sourceFileName).toBe('my_comic.cbz');
+    expect(parsed.coverStyle).toBeUndefined();
+
+    const expectedPages: Array<[string, string, number]> = [
+      ['image/png', 'png', 1],
+      ['image/png', 'png', 2],
+      ['image/jpeg', 'jpeg', 3],
+      ['image/gif', 'gif', 4],
+      ['image/webp', 'webp', 5],
+      ['image/png', 'png', 10],
+      ['image/jpeg', 'jpg', 11],
+    ];
+    expect(parsed.chapters).toHaveLength(7);
+    parsed.chapters.forEach((chapter, index) => {
+      const [mime, , marker] = expectedPages[index];
+      const page = index + 1;
+      const url = dataUrlOf(mime, pngWithMarker(marker));
+      expect(chapter.id).toBe(`ch-${page}`);
+      expect(chapter.title).toBe(`第 ${page} 页`);
+      expect(chapter.wordCount).toBe(0);
+      expect(chapter.blocks).toHaveLength(1);
+      expect(chapter.blocks[0]).toEqual({
+        id: 0,
+        type: 'image',
+        html: `<img src="${url}" alt="第 ${page} 页" />`,
+        text: '',
+        words: 0,
+        wordStart: 0,
+        wordEnd: 0,
+      });
+    });
+    expect(parsed.coverUrl).toBe(dataUrlOf('image/png', pngWithMarker(1)));
+    // 被忽略的文件不会混入任何页面
+    const allHtml = parsed.chapters.map((c) => c.blocks[0].html).join('\n');
+    expect(allHtml).not.toContain(dataUrlOf('image/png', pngWithMarker(99)));
+    expect(allHtml).not.toContain(dataUrlOf('image/png', pngWithMarker(98)));
+    expect(allHtml).not.toContain(dataUrlOf('image/png', pngWithMarker(97)));
+  });
+
+  it('parseBookFile 解析 .cbz 并生成完整 Book（封面为第一页）', async () => {
+    const buffer = await buildCbz({
+      'page2.png': pngWithMarker(2),
+      'page10.png': pngWithMarker(10),
+      'page1.png': pngWithMarker(1),
+    });
+    const book = await parseBookFile(makeFile([buffer], 'manga.cbz', 'application/vnd.comicbook+zip'));
+    expect(book.id).toMatch(/^[0-9a-f-]{20,}$/i);
+    expect(book.format).toBe('cbz');
+    expect(book.title).toBe('manga');
+    expect(book.author).toBe('');
+    expect(book.description).toBe('CBZ 漫画，共 3 页');
+    expect(book.language).toBe('zh');
+    expect(book.totalWords).toBe(0);
+    expect(book.coverUrl).toBe(dataUrlOf('image/png', pngWithMarker(1)));
+    expect(book.chapters.map((c) => c.title)).toEqual(['第 1 页', '第 2 页', '第 3 页']);
+    expect(book.coverStyle).toBeGreaterThanOrEqual(0);
+    expect(book.coverStyle).toBeLessThanOrEqual(7);
+    expect(book.addedAt).toBeGreaterThan(0);
+  });
+
+  it('没有图片 / 无效压缩包 / 空文件时抛出可读中文错误', async () => {
+    const noImages = await buildCbz({ 'readme.txt': 'text', '__MACOSX/.hidden.png': pngWithMarker(1), 'cover.bmp': 'x' });
+    await expect(parseCbzData(noImages, 'empty.cbz')).rejects.toThrow('未能解析该 CBZ：未找到图片页面');
+    await expect(parseCbzData(new Uint8Array([1, 2, 3, 4]), 'bad.cbz')).rejects.toThrow(
+      '未能解析该 CBZ：不是有效的 CBZ 压缩包',
+    );
+    await expect(parseCbzData(new ArrayBuffer(0), 'zero.cbz')).rejects.toThrow('未能解析该 CBZ：文件内容为空');
+  });
+
+  it('页数上限 200 页与图片总大小上限 80 MB', async () => {
+    expect(CBZ_MAX_PAGES).toBe(200);
+    expect(CBZ_MAX_TOTAL_BYTES).toBe(80 * 1024 * 1024);
+
+    const tooMany: Record<string, Uint8Array> = {};
+    for (let i = 1; i <= 201; i += 1) tooMany[`p${i}.png`] = new Uint8Array([i % 251, 1, 2, 3]);
+    await expect(parseCbzData(await buildCbz(tooMany), 'long.cbz')).rejects.toThrow(
+      '未能解析该 CBZ：图片页数超过上限（最多 200 页）',
+    );
+
+    const huge = new Uint8Array(CBZ_MAX_TOTAL_BYTES + 1);
+    const hugeZip = await buildCbz({ 'huge.png': huge }, 'STORE');
+    await expect(parseCbzData(hugeZip, 'huge.cbz')).rejects.toThrow('未能解析该 CBZ：图片总大小超过上限（最多 80 MB）');
   });
 });

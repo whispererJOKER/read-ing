@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 版本：v1.0.2（`versionCode 3`，最终交付构建已完成；历史版本 v1.0.1 / `versionCode 2`、v1.0.0 / `versionCode 1` 产物保留）· 应用名 **Read I.N.G**（全大写眉题：READ I.N.G）· 包名 `com.readest.reader`（技术标识，保持不变）
+> 当前版本：[v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,12 +9,23 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | `release/Read-ING-Android-v1.0.2.apk`（v1.0.2 最终 Release 签名构建；`Read-ING-Android-v1.0.1.apk` 与 `v1.0.0.apk` 保留为历史版本） | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.1.0.apk`；已发布 `release/Read-ING-Android-v1.0.2.apk` | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
-## 1. 当前构建产物（v1.0.2 最终交付构建，已完成）
+## 1. 构建产物
+
+### v1.1.0 本地签名构建
+
+- 导入支持 EPUB、TXT、Markdown、HTML、FB2、CBZ；CBZ 每册最多 200 页、解压后图片总大小最多 80 MiB。阅读器新增书内搜索、代码块语法高亮及单词透镜的中文维基百科查询。维基查询须联网且 WebView 能跨域访问 `zh.wikipedia.org`；词典释义仍可离线使用。
+- 构建时间 `2026-12-29T06:03:38.781Z`；从仓库根目录运行 `.\.tools\node\node.exe .\scripts\build-android.mjs --release --skip-build`，保留 `cap sync android`；Gradle `assembleRelease --no-daemon` 输出 `BUILD SUCCESSFUL in 40s`（229 项任务）。构建记录：`release/build-info-v1.1.0.json`。
+- APK 大小 **39,169,464 字节（37.35 MiB）**；SHA-256 `caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425`，与 `release/Read-ING-Android-v1.1.0.apk.sha256` 一致。
+- `aapt2 dump badging` 核对 `com.readest.reader`、`versionName 1.1.0`、`versionCode 4`、`minSdk 23` / `targetSdk 35`，应用名 `Read I.N.G`、入口 `com.readest.reader.MainActivity`。`apksigner verify --verbose --print-certs` 确认 v1/v2 签名有效且证书与 v1.0.2 一致；`zipalign -c -P 16 4` 通过。
+- APK 中 `assets/public/` 与 QA 定版 `dist/` 的 **337/337** 文件逐一核对 SHA-256 一致，仅多出 Capacitor 生成的空 `cordova.js` 和 `cordova_plugins.js`。构建前后 **337/337** 个 `dist/` 文件哈希均不变；`index.html` SHA-256 为 `57725f84f63e889709970a937cf3a544f37ed70145ee7114c85b22db20ade51c`。
+- **设备未验证**：未在真机或模拟器安装，覆盖升级及本地数据保留、原生交互均待验证。
+
+### v1.0.2 已发布构建记录
 
 | 项目 | 值 |
 | --- | --- |
@@ -86,8 +97,8 @@ Get-FileHash release\Read-ING-Android-v1.0.2.apk -Algorithm SHA256
 $env:Path="D:\AI\app\reading\.tools\node;$env:Path"
 cd D:\AI\app\reading
 
-# 一键：npm run build → cap sync android → gradle assembleRelease → 复制 APK 到 release/
-npm.cmd run android:apk
+# 从源码重建：npm run build → cap sync android → Gradle assembleRelease → 复制 APK 到 release/
+npm.cmd run android:apk -- --release
 
 # 等价的显式步骤
 $env:JAVA_HOME="C:\Users\guan0\AppData\Local\Temp\opencode\jdk21\jdk-21.0.13.1+2"
@@ -99,6 +110,8 @@ cd android
 # 或（Gradle Wrapper 缓存完整时）.\gradlew.bat assembleRelease --no-daemon
 ```
 
+收到 QA 定版的完整 `dist/` 后，从仓库根目录运行 `npm.cmd run android:apk -- --release --skip-build`。该命令复用定版 `dist/`，仍会同步到 Android 工程，然后签名并打包。应先确认本机配置使用与 v1.0.2 相同的 Release 签名；以成品的 `apksigner` 校验为准。
+
 `scripts/build-android.mjs` 参数：
 
 | 参数 | 作用 |
@@ -106,8 +119,8 @@ cd android
 | （无） | 存在 `android/keystore.properties` 时构建 release（当前默认），否则 debug |
 | `--debug` | 强制 `assembleDebug`（debug 签名，适合快速侧载验证） |
 | `--release` | 强制 `assembleRelease`（缺少签名配置时产出未签名包） |
-| `--skip-build` | 复用已有 `dist/`（不重新跑 `npm run build`；仅在 `tsc` 被其他并行改动阻塞时做诊断用，正式构建不要跳过） |
-| `--skip-sync` | 不执行 `cap sync android` |
+| `--skip-build` | 复用已有 `dist/`，不重新跑 `npm run build`；发布时用于已通过 QA 定版的 `dist/` |
+| `--skip-sync` | 复用 Android 工程内已有 Web 资源；打包 QA 定版 `dist/` 时不要使用 |
 | `--wrapper` | 使用项目内 `gradlew.bat` 而非临时目录 Gradle |
 
 首次 Phase 1 完整构建（`npm run build` + sync + `assembleRelease`）：Gradle 输出 **`BUILD SUCCESSFUL in 1m 4s`（153 actionable tasks）**；增量重建（同步最新 `dist/` 后）分别实测 **`BUILD SUCCESSFUL in 35s`（37 executed / 116 up-to-date）** 与 **`BUILD SUCCESSFUL in 29s`（32 executed / 121 up-to-date）**。最近一次日志见 `release/build-android.log`。
@@ -138,16 +151,19 @@ npm.cmd run android:sync     # 之后重新同步并构建
 ## 4. 安装
 
 ```powershell
-adb install -r release\Read-ING-Android-v1.0.2.apk   # 历史包：Read-ING-Android-v1.0.1.apk（versionCode 2）、v1.0.0.apk（versionCode 1），同签名可覆盖升级到 versionCode 3
+# 安装 v1.1.0；如已装同签名的 v1.0.2，可用同一命令覆盖升级
+adb install -r release\Read-ING-Android-v1.1.0.apk
 ```
 
 - 需要 Android 6.0（API 23）及以上；首次安装需在手机上允许“安装未知来源应用”。
-- 由于使用 release 签名，后续用同一 keystore 签名的升级包可直接 `adb install -r` 覆盖安装并保留 IndexedDB 数据；若换签名需先卸载旧包（会清空本地数据）。
-- 本机只有 SDK 的 `platform-tools`，**没有连接真机也没有模拟器/AVD**，因此 Phase 1 **未做实机安装与交互验证**；已完成的是 APK 结构、签名、资源与内置前端一致性校验，以及 PWA 的 Edge 无头实测。
+- 覆盖升级需要相同包名、相同 Release 证书和更高的 `versionCode`。请保留旧版应用及数据，覆盖安装后核对书库、进度和设置；卸载或清除应用数据会删除本地数据。
+- 本机目前无已连接的真机，也未安装 Android 模拟器及系统镜像；v1.1.0 的覆盖升级和原生交互待设备验证。
 
 ---
 
 ## 5. PWA 使用与验证
+
+v1.1.0 定版 PWA 校验 **39/39** 通过，见 [`qa-report.md`](qa-report.md)；以下带具体历史构建指纹的记录属于 v1.0.2。
 
 ```powershell
 npm.cmd run preview -- --host 127.0.0.1 --port 4183   # 或默认 4173
@@ -219,7 +235,7 @@ Android 原生资源由 `@capacitor/assets generate --android` 生成：`mipmap-
 
 - `AndroidManifest.xml`：`android:usesCleartextTraffic="true"`（仅用于本地/用户自配 HTTP 接口，如 Ollama `http://…:11434`、局域网 mock 服务）、`android:allowBackup="false"`（AI Key 等仅存本地且不进系统备份）、仅申请 `INTERNET` 权限。
 - 桥接插件（`npx cap sync android` 后）：`@capacitor/app@7.1.2`、`@capacitor/filesystem@7.1.9`、`@capacitor/share@7.0.4` 三个原生插件。`android/capacitor.settings.gradle` 已 include `:capacitor-app` / `:capacitor-filesystem` / `:capacitor-share`；`android/app/capacitor.build.gradle` 已添加对应 `implementation project(...)`；`android/app/src/main/assets/capacitor.plugins.json` 已列出 `AppPlugin` / `FilesystemPlugin` / `SharePlugin`；`assets/capacitor.config.json` 的 `appName` 已同步为 `Read I.N.G`，`appId` 仍为 `com.readest.reader`。Web 端这些插件使用官方 no-op/Web 实现（仅原生分支才会被调用）。
-- 文件选择（EPUB / TXT / MD）：Capacitor `BridgeWebChromeClient.onShowFileChooser` 默认支持 `<input type="file">`，无需额外配置或存储权限。
+- 文件选择（EPUB / TXT / Markdown / HTML / FB2 / CBZ）：通过 Capacitor `BridgeWebChromeClient.onShowFileChooser` 调用系统文件选择器，无需额外存储权限；v1.1.0 的文件选择器交互待设备验证。
 - 路由：应用使用 `HashRouter`，WebView 加载 `https://localhost/` 即可，无需 history fallback。
 
 ### 7.1 原生导出（Phase 1.5 基础能力，UI 侧待接入）
@@ -309,12 +325,12 @@ window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction
 
 ## 8. 已知限制与后续事项
 
-1. **未实机验证**：本机无真机/模拟器，APK 仅完成静态与结构校验；真机表现（启动图裁切、edge-to-edge 安全区、软键盘、返回键、**音量键翻页**、长按选字、文件选择器、系统分享面板等）需有设备时补测。音量键拦截逻辑已实现并编译通过（见 7.3），尚未在硬件上验证。
+1. **未实机验证**：本机无真机/模拟器；v1.1.0 的覆盖升级、启动图裁切、edge-to-edge 安全区、软键盘、返回键、音量键翻页、长按选字、文件选择器及系统分享面板待设备验证。
 2. **原生 WebView 导出文件（已实现并接入，待真机复核）**：浏览器 `<a download>` + `blob:` 在 Android WebView 中不可用。`src/lib/nativeExport.ts`（`saveBlobForUser`，走 Filesystem Cache + Share 系统分享面板）已接入 `src/components/ui-utils.ts` 的 `downloadBlob`，最终 APK 已包含 `@capacitor/filesystem` / `@capacitor/share` 插件与该模块；真机上的分享/保存面板行为、目标应用兼容性（`.json`）尚未实机验证。
 3. **Android 返回键（已实现并打入最终 APK，待真机复核）**：`src/lib/nativeShell.ts` 已在原生环境注册 `App.addListener('backButton')`，按“有弹层 → 派发 Escape 关闭；无弹层且根路由 → `App.exitApp()`；子路由 → `history.back()`，无历史时回 `#/`”处理（见 7.2）。最终 APK 已包含该模块（`src/main.tsx` 调用 `initNativeShell()`）；真机返回键行为与延迟需复核。
 4. **CORS / HTTP**：AI 翻译由 WebView 直接请求用户配置的接口，接口必须允许跨域（CORS）。`allowMixedContent: true` + `usesCleartextTraffic: true` 已允许 `https://localhost` 页面访问 `http://` 本地接口；但 Ollama 需以 `OLLAMA_ORIGINS=*`（或包含 `https://localhost`、`http://localhost`）启动才能跨域，局域网自建 mock 同理。`localhost` 在手机上指向手机自身，访问电脑上的服务需填写电脑局域网 IP。
 5. **数据存储**：全部数据位于 WebView IndexedDB（`readest-db`），卸载 App 或清除应用数据会丢失；`allowBackup=false` 故不参与系统自动备份；跨设备迁移请用后续修好的导出/导入或浏览器备份。PWA 与 APK 的数据互不相通。
 6. **字体体积**：离线中文字体分片使 APK 约 31 MB（`noto-serif-sc-extra` 6.26 MB、`noto-sans-sc-extra` 4.49 MB 最大）；SW 仅在运行时按需缓存实际用到的字体分片，不预缓存全部字体。
-7. **WebView 与浏览器差异**：无地址栏/安装提示/浏览器下载管理器；导出改由 `saveBlobForUser` 走系统分享面板（接入后生效）；`target="_blank"` 外链、`mailto:` 等未做原生适配（当前应用内无此类入口）；`webContentsDebuggingEnabled: false` 为发布安全默认，需要 `chrome://inspect` 调试时可在 `capacitor.config.ts` 临时改为 `true` 重新构建。
+7. **WebView 与浏览器差异**：无地址栏/安装提示/浏览器下载管理器；导出走系统分享面板；单词透镜会提供维基百科外链，其打开行为待 Android 设备验证。`webContentsDebuggingEnabled: false` 为发布默认，需要 `chrome://inspect` 调试时可在 `capacitor.config.ts` 临时改为 `true` 重新构建。
 8. **PWA 仅在生产构建注册 SW**：`npm run dev`（Vite 开发服务器）不注册；`vite preview` 与静态托管注册。`index.html` 内联的注册脚本会被 Vite 提升进入口 bundle，已实测生产 bundle 中包含注册逻辑且原生环境跳过。
 9. **最终交付构建**：v1.0.0 于 2026-12-28 完成（`release/Read-ING-Android-v1.0.0.apk`，32,634,454 字节，SHA-256 `b7149f14…b415c`，历史产物保留）；v1.0.1（CEFR 最终版，`release/Read-ING-Android-v1.0.1.apk`，38,400,346 字节，SHA-256 `07ada232…8d9e2`，`versionCode 2`，历史产物保留）之后，**v1.0.2 最终构建完成**（构建时间 2026-12-29T00:26:55.975Z）：`npm.cmd run android:apk`（web build 15.3s → cap sync 2.1s → `BUILD SUCCESSFUL in 41s`）产出 `release/Read-ING-Android-v1.0.2.apk`（39,102,636 字节 / 37.29 MB，SHA-256 `d8e36f00…d352a2`，`versionCode 3` / `versionName 1.0.2`），包含 TXT GBK/GB18030 自动识别与 CEFR 8276 词表单词透镜（入口 JS `index-Cf-qnJ_Z.js` 3.16 MB）；`assets/public` 与最终 `dist/` 337/337 一致，PWA 39/39，完整校验记录见 `release/verify-apk.txt`。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。

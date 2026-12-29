@@ -28,6 +28,8 @@ import AppearanceDrawer from '../components/reader/AppearanceDrawer';
 import AiPopover from '../components/reader/AiPopover';
 import AiSetupModal from '../components/reader/AiSetupModal';
 import WordLensPopover, { type WordLensAnchor } from '../components/reader/WordLensPopover';
+import BookSearchPanel from '../components/reader/BookSearchPanel';
+import type { BookSearchResult } from '../lib/search';
 import { IDLE_CHAPTER_JOB, useTranslationEngine } from '../components/reader/useTranslationEngine';
 import {
   READER_FONT_STACKS,
@@ -391,7 +393,8 @@ function ReaderView({ book }: { book: Book }) {
   const pendingIntentRef = useRef<PendingIntent | null>(null);
   const [pendingIntent, setPendingIntent] = useState<PendingIntentWithAi | null>(null);
   const [wordLens, setWordLens] = useState<{ word: string; anchor: WordLensAnchor } | null>(null);
-  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen || searchOpen;
 
   // 最新数据镜像：让事件回调保持稳定（利于 BlockView 的 React.memo）
   const latestRef = useRef({
@@ -441,7 +444,8 @@ function ReaderView({ book }: { book: Book }) {
     }
   }, []);
 
-  const wordLensActive = book.language === 'en' && settings.wordLensEnabled;
+  const isComicBook = book.format === 'cbz';
+  const wordLensActive = !isComicBook && book.language === 'en' && settings.wordLensEnabled;
 
   const handleWordLensToggle = useCallback((word: string, anchor: WordLensAnchor) => {
     setWordLens((prev) => {
@@ -524,6 +528,7 @@ function ReaderView({ book }: { book: Book }) {
     (tab: TocDrawerTab) => {
       flushTracker();
       setAiPanelOpen(false);
+      setSearchOpen(false);
       setDrawer({ type: 'toc', tab });
     },
     [flushTracker],
@@ -531,10 +536,32 @@ function ReaderView({ book }: { book: Book }) {
 
   const openAppearanceDrawer = useCallback(() => {
     setAiPanelOpen(false);
+    setSearchOpen(false);
     setDrawer({ type: 'appearance' });
   }, []);
 
   const closeDrawer = useCallback(() => setDrawer(null), []);
+
+  const openSearchPanel = useCallback(() => {
+    flushTracker();
+    setDrawer(null);
+    setAiPanelOpen(false);
+    setWordLens(null);
+    setSearchOpen(true);
+  }, [flushTracker]);
+
+  const closeSearchPanel = useCallback(() => setSearchOpen(false), []);
+
+  const handleSelectSearchResult = useCallback(
+    (result: BookSearchResult) => {
+      setSearchOpen(false);
+      const target = result.chapterIndex;
+      if (!Number.isInteger(target) || target < 0 || target >= chapterCount) return;
+      const jumped = jumpToBlock(result.blockId, target);
+      if (!jumped) setChapterIndex(target);
+    },
+    [chapterCount, jumpToBlock],
+  );
 
   // -------------------------------------------------------------------------
   // 标注操作
@@ -686,6 +713,7 @@ function ReaderView({ book }: { book: Book }) {
   const openAiSetup = useCallback((intent: PendingIntent | null) => {
     pendingIntentRef.current = intent;
     setAiPanelOpen(false);
+    setSearchOpen(false);
     setAiModalOpen(true);
   }, []);
 
@@ -769,6 +797,7 @@ function ReaderView({ book }: { book: Book }) {
   }, [openAiSetup]);
 
   const handleAiButtonClick = useCallback(() => {
+    setSearchOpen(false);
     if (!isAIConfigured(settingsRef.current.ai)) {
       setDrawer(null);
       openAiSetup(null);
@@ -1036,8 +1065,10 @@ function ReaderView({ book }: { book: Book }) {
         tocOpen={drawer?.type === 'toc' && drawer.tab === 'toc'}
         annotationsOpen={drawer?.type === 'toc' && drawer.tab === 'annotations'}
         appearanceOpen={drawer?.type === 'appearance'}
+        searchOpen={searchOpen}
         onBack={goBack}
         onToggleBookmark={handleToggleBookmark}
+        onOpenSearch={openSearchPanel}
         onOpenToc={() => openTocDrawer('toc')}
         onOpenAnnotations={() => openTocDrawer('annotations')}
         onAiClick={handleAiButtonClick}
@@ -1058,7 +1089,8 @@ function ReaderView({ book }: { book: Book }) {
             chapter={chapter}
             chapterIndex={chapterIndex}
             showTranslations={prefs.showTranslations}
-            disableDropCap={prefs.firstLineIndent}
+            disableDropCap={prefs.firstLineIndent || isComicBook}
+            isComic={isComicBook}
             targetLanguage={settings.ai.targetLanguage}
             modelName={settings.ai.model}
             translations={translations}
@@ -1084,8 +1116,20 @@ function ReaderView({ book }: { book: Book }) {
       </main>
 
       {wordLens && wordLensActive ? (
-        <WordLensPopover word={wordLens.word} anchor={wordLens.anchor} onClose={closeWordLens} />
+        <WordLensPopover
+          key={wordLens.word}
+          word={wordLens.word}
+          anchor={wordLens.anchor}
+          onClose={closeWordLens}
+        />
       ) : null}
+
+      <BookSearchPanel
+        open={searchOpen}
+        book={book}
+        onClose={closeSearchPanel}
+        onSelect={handleSelectSearchResult}
+      />
 
       <TocDrawer
         open={drawer?.type === 'toc'}

@@ -595,7 +595,7 @@ export default function LibraryPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".epub,.txt,.md,.markdown"
+            accept=".epub,.txt,.md,.markdown,.html,.htm,.fb2,.cbz"
             multiple
             className="sr-only"
             tabIndex={-1}
@@ -916,7 +916,7 @@ export default function LibraryPage() {
             <EmptyState
               illustration={<EmptyShelfIllustration />}
               title="书架还是空的"
-              description="欢迎来到 Read I.N.G。导入一本 EPUB、TXT 或 Markdown，或者先让三本原创示例书陪你读起来——读懂每一页，从第一页开始。"
+              description="欢迎来到 Read I.N.G。导入一本 EPUB、TXT、Markdown、HTML、FB2 或 CBZ，或者先让三本原创示例书陪你读起来——读懂每一页，从第一页开始。"
               actions={
                 <>
                   <button type="button" className="btn btn-primary btn-lg" onClick={openPicker} disabled={importing}>
@@ -941,7 +941,7 @@ export default function LibraryPage() {
                 </>
               }
             />
-            <p className="shelf-empty-formats">支持 EPUB · TXT · Markdown（.md / .markdown），也可以把文件直接拖到页面上</p>
+            <p className="shelf-empty-formats">支持 EPUB · TXT · Markdown · HTML · FB2 · CBZ，也可以把文件直接拖到页面上</p>
           </div>
         ) : noResult ? (
           <div className="panel shelf-noresult">
@@ -997,7 +997,7 @@ export default function LibraryPage() {
               className={clsx('import-tile', importing && 'is-busy')}
               onClick={openPicker}
               disabled={importing}
-              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown 文件"
+              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown、HTML、FB2、CBZ 文件"
               aria-busy={importing || undefined}
             >
               <span className="import-tile-icon" aria-hidden="true">
@@ -1010,7 +1010,7 @@ export default function LibraryPage() {
                 {importing && importState ? importState.current : '点击选择，或拖入文件'}
               </span>
               <span className="import-tile-formats" aria-hidden="true">
-                EPUB · TXT · MD
+                EPUB · TXT · MD · HTML · FB2 · CBZ
               </span>
             </button>
           </div>
@@ -1024,8 +1024,8 @@ export default function LibraryPage() {
             <span className="lib-drop-icon">
               <Upload />
             </span>
-            <p className="lib-drop-title">松开以导入 EPUB / TXT / Markdown</p>
-            <p className="lib-drop-sub">支持 .epub · .txt · .md · .markdown，可一次拖入多本书</p>
+            <p className="lib-drop-title">松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ</p>
+            <p className="lib-drop-sub">支持 .epub · .txt · .md · .markdown · .html · .htm · .fb2 · .cbz，可一次拖入多本书</p>
           </div>
         </div>
       ) : null}

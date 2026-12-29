@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G v1.0.2 · AI 配置回退修复定向回归（Command Code 预设 / dirty 保护 / Session-Id / 错误映射）
+ * Read I.N.G · AI 配置定向回归（Command Code 预设 / dirty 保护 / Session-Id / 错误映射）
  *
  * 运行：node scripts/qa-v101-ai-config.mjs        （前置：npm.cmd run build）
  * 行为：
  *   - 自动启动生产预览（默认 4173，占用则 4183）与本地 mock AI（8788，占用则 8798），结束时关闭；
  *   - 全新 profile + Edge headless + serviceWorkers:'block'；
  *   - 用 page.route('https://api.commandcode.ai/**') 拦截所有 Command Code 请求，绝不访问真实外网；
- *   - 结果写入 %TEMP%\opencode\qa-v101\results.json，证据截图存同目录，退出码 = 失败步骤数 ? 1 : 0
+ *   - 结果写入 %TEMP%\opencode\qa-v110\ai\results.json，证据截图存同目录
  */
 
 import { chromium } from 'playwright-core';
@@ -23,7 +23,7 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const TEMP_BASE = 'C:\\Users\\guan0\\AppData\\Local\\Temp\\opencode';
-const OUT_DIR = path.join(fs.existsSync(TEMP_BASE) ? TEMP_BASE : os.tmpdir(), 'qa-v101');
+const OUT_DIR = path.join(fs.existsSync(TEMP_BASE) ? TEMP_BASE : os.tmpdir(), 'qa-v110', 'ai');
 const PROFILE_DIR = path.join(OUT_DIR, 'profile');
 const CC_BASE = 'https://api.commandcode.ai/provider/v1';
 const CC_EXPECTED_MODELS = [
@@ -214,7 +214,7 @@ async function main() {
   for (const f of await fsp.readdir(OUT_DIR).catch(() => [])) {
     if (/^(fail-|evidence-|results\.json)/.test(f)) await fsp.rm(path.join(OUT_DIR, f), { recursive: true, force: true }).catch(() => {});
   }
-  log(`Read I.N.G v1.0.2 AI config QA · ${new Date().toISOString()} · node ${process.version}`);
+  log(`Read I.N.G v1.1.0 AI config QA · ${new Date().toISOString()} · node ${process.version}`);
 
   let ctx = null;
   let fatal = null;
@@ -345,7 +345,7 @@ async function main() {
     });
 
     // ---- 记录发往本地 mock（其他域名）的请求头并放行 ----
-    await page.route('http://127.0.0.1:8788/**', async (route) => {
+    await page.route(`${new URL(env.mockBaseUrl).origin}/**`, async (route) => {
       const req = route.request();
       if (req.method() !== 'OPTIONS') {
         mockRequests.push({ url: req.url(), method: req.method(), headers: { ...req.headers() }, body: (() => { try { return JSON.parse(req.postData() || '{}'); } catch { return null; } })() });
@@ -632,9 +632,9 @@ async function main() {
     });
 
     // =======================================================================
-    // 6 (c-3) 其他域名（本地 mock 8788）不带 CommandCode-Session-Id
+    // 6 (c-3) 其他域名（本地 mock）不带 CommandCode-Session-Id
     // =======================================================================
-    await runStep('6', '其他域名对照：配置本地 mock（127.0.0.1:8788）翻译，请求不带 CommandCode-Session-Id', async (entry) => {
+    await runStep('6', '其他域名对照：配置本地 mock 翻译，请求不带 CommandCode-Session-Id', async (entry) => {
       // 在设置页把配置切换为本地 mock
       ccMode = 'ok';
       await page.locator('.set-ai [data-provider="custom"]').click();
@@ -666,8 +666,8 @@ async function main() {
       const t = await transText(thirdPara);
       const mreqs = mockRequests.filter((r) => r.method === 'POST' && /\/chat\/completions$/.test(r.url));
       const mreq = mreqs[0] || { headers: {}, body: {}, url: '' };
-      check('本地 mock 翻译成功（译文内联显示，非 Command Code 拦截）', t.text.length > 10 && /\d+\s*ms|./.test('x'), `text=${t.text.slice(0, 60)}…`);
-      check('发往 http://127.0.0.1:8788 的请求不包含 CommandCode-Session-Id 头', !!mreq.url && mreq.url === `${env.mockBaseUrl}/chat/completions` && mreq.headers['commandcode-session-id'] === undefined && !Object.keys(mreq.headers).some((h) => h.toLowerCase() === 'commandcode-session-id'), `url=${mreq.url}；header keys=${Object.keys(mreq.headers).filter((h) => /authorization|commandcode|content-type/.test(h)).join(',')}；commandcode-session-id=${mreq.headers['commandcode-session-id'] ?? 'undefined'}`);
+      check('本地 mock 翻译成功（译文内联显示，非 Command Code 拦截）', t.text.length > 10 && !t.text.includes('【Command Code 模拟译文】'), `text=${t.text.slice(0, 60)}…`);
+      check('发往本地 mock 的请求不包含 CommandCode-Session-Id 头', !!mreq.url && mreq.url === `${env.mockBaseUrl}/chat/completions` && mreq.headers['commandcode-session-id'] === undefined && !Object.keys(mreq.headers).some((h) => h.toLowerCase() === 'commandcode-session-id'), `url=${mreq.url}；header keys=${Object.keys(mreq.headers).filter((h) => /authorization|commandcode|content-type/.test(h)).join(',')}；commandcode-session-id=${mreq.headers['commandcode-session-id'] ?? 'undefined'}`);
       check('对照期间 Command Code 域名未收到任何请求', ccRequests.length === 0, `ccRequests=${ccRequests.length}`);
       check('mock 请求 body.model=mock-translator、带 Authorization 无 Key 时不伪造', mreq.body?.model === 'mock-translator' && mreq.headers['authorization'] === undefined, JSON.stringify({ model: mreq.body?.model, authorization: mreq.headers['authorization'] ?? 'undefined' }));
       data.mock = { url: mreq.url, model: mreq.body?.model, hasCommandCodeSessionHeader: mreq.headers['commandcode-session-id'] !== undefined, mockPostCount: mreqs.length, translationPreview: t.text.slice(0, 60) };
@@ -758,7 +758,7 @@ async function main() {
     // =======================================================================
     // 8 版本号与全局异常汇总
     // =======================================================================
-    await runStep('8', '版本号 v1.0.2 与全局异常汇总', async (entry) => {
+    await runStep('8', '版本号 v1.1.0 与全局异常汇总', async (entry) => {
       await openSettings();
       const ver = await page.evaluate(() => ({
         about: (document.querySelector('.set-about')?.textContent || '').replace(/\s+/g, ' ').match(/v\d+\.\d+\.\d+/)?.[0] || '',
@@ -766,7 +766,7 @@ async function main() {
         sidebar: (document.querySelector('.sidebar-version')?.textContent || '').trim(),
         title: document.title,
       }));
-      check('界面版本文案为 v1.0.2（关于区 / 页脚 / 侧栏）', ver.about === 'v1.0.2' && ver.foot === 'Read I.N.G v1.0.2' && ver.sidebar.startsWith('Read I.N.G v1.0.2'), JSON.stringify(ver));
+      check('界面版本文案为 v1.1.0（关于区 / 页脚 / 侧栏）', ver.about === 'v1.1.0' && ver.foot === 'Read I.N.G v1.1.0' && ver.sidebar.startsWith('Read I.N.G v1.1.0'), JSON.stringify(ver));
       // 仅允许拦截 403/400 阶段产生的 HTTP>=400 与浏览器资源加载 error；其余应为 0
       const allowedStatus = badResponses.filter((r) => r.url.startsWith('https://api.commandcode.ai/') && (r.status === 403 || r.status === 400));
       const otherBad = badResponses.filter((r) => !allowedStatus.includes(r));
@@ -799,7 +799,7 @@ async function main() {
   };
   const report = { ranAt: new Date().toISOString(), durationMs: Date.now() - startedAt, env, previewUrl: env.previewUrl, mockBaseUrl: env.mockBaseUrl, summary, results, data, fatal };
   await fsp.writeFile(path.join(OUT_DIR, 'results.json'), JSON.stringify(report, null, 2), 'utf8');
-  log('\n================ v1.0.2 AI CONFIG QA SUMMARY ================');
+  log('\n================ v1.1.0 AI CONFIG QA SUMMARY ================');
   for (const r of results) log(`${r.status === 'PASS' ? 'PASS' : 'FAIL'}  ${r.id.padEnd(2)} ${r.title.slice(0, 58)}  [${r.checks.filter((c) => c.ok).length}/${r.checks.length}${r.error ? ', ERROR' : ''}]`);
   log(`steps: ${summary.passed}/${summary.total} passed, ${summary.failed} failed; checks: ${summary.checks - summary.checksFailed}/${summary.checks} passed; duration=${(report.durationMs / 1000).toFixed(1)}s`);
   log(`results: ${path.join(OUT_DIR, 'results.json')}`);
@@ -810,7 +810,7 @@ async function main() {
 const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 main().catch(async (err) => {
-  console.error('v1.0.2 QA fatal:', err);
+  console.error('AI QA fatal:', err);
   await stopProcs().catch(() => {});
   process.exitCode = 1;
 });
