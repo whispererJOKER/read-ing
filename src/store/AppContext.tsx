@@ -22,7 +22,8 @@ import type {
 } from '../types';
 import * as db from '../lib/db';
 import { createDefaultSettings, mergeSettings } from '../lib/defaults';
-import { parseBookFile } from '../lib/parsers';
+import { detectBookFormat, finalizeBook, parseBookFile } from '../lib/parsers';
+import { parsePdfFile } from '../lib/pdf';
 import { getSampleBooks } from '../lib/samples';
 import { computeStats } from '../lib/stats';
 
@@ -161,6 +162,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // -------------------------------------------------------------------------
 
   const importBook = useCallback(async (file: File): Promise<Book> => {
+    if (detectBookFormat(file.name || '', file.type || '') === 'pdf') {
+      const { parsed, data } = await parsePdfFile(file);
+      const book = finalizeBook(parsed);
+      await db.putPdfFile({ bookId: book.id, data, size: data.byteLength, addedAt: Date.now() });
+      await db.putBook(book);
+      setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
+      return book;
+    }
     const book = await parseBookFile(file);
     await db.putBook(book);
     setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
@@ -340,6 +349,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         chapterCount: b.chapters.length,
         addedAt: b.addedAt,
       };
+      if (b.pageCount !== undefined) meta.pageCount = b.pageCount;
       if (b.lastOpenedAt !== undefined) meta.lastOpenedAt = b.lastOpenedAt;
       if (b.sourceFileName) meta.sourceFileName = b.sourceFileName;
       if (b.builtin) meta.builtin = b.builtin;

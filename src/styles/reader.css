@@ -4856,8 +4856,8 @@
 
   .reader-toolbar-inner {
     height: 56px;
-    gap: 6px;
-    padding: 0 8px 0 6px;
+    gap: 4px;
+    padding: 0 6px;
   }
 
   .reader-toolbar-left {
@@ -4888,19 +4888,19 @@
 
   .reader-tool-btn {
     height: 40px;
-    min-width: 40px;
-    padding: 0 7px;
+    min-width: 34px;
+    padding: 0 5px;
     border-radius: 11px;
   }
 
   .reader-tool-btn--back {
-    min-width: 36px;
-    padding: 0 6px;
+    min-width: 32px;
+    padding: 0 5px;
   }
 
   .reader-tool-btn--ai {
-    min-width: 42px;
-    padding: 0 8px;
+    min-width: 36px;
+    padding: 0 5px;
   }
 
   .reader-ai-btn-text {
@@ -5185,5 +5185,295 @@ body:has(.reader-root) .toast {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   17. 朗读（TTS）面板与当前朗读段落高亮
+   -------------------------------------------------------------------------- */
+.reader-tool-btn--tts.is-on {
+  color: var(--r-accent);
+  background: var(--r-accent-soft);
+}
+
+.reader-tool-btn--tts.is-on .reader-ai-indicator--dot.is-on {
+  background: var(--r-accent);
+  box-shadow: 0 0 0 3px var(--r-accent-soft);
+}
+
+.reader-block.is-tts-reading .reader-source {
+  background: var(--r-accent-wash);
+  box-shadow: inset 3px 0 0 var(--r-accent);
+  border-radius: 12px;
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.reader-tts-layer {
+  position: fixed;
+  top: calc(var(--reader-toolbar-h, 62px) + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+}
+
+.reader-tts-backdrop {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.reader-tts-popover {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  width: min(374px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--reader-toolbar-h, 62px) - env(safe-area-inset-top, 0px) - 30px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  border: 1px solid var(--r-line);
+  background: var(--r-sheet-bg);
+  color: var(--r-ink);
+  box-shadow: var(--r-shadow-lg);
+  outline: none;
+  scrollbar-width: thin;
+  animation: readerPopIn 200ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+.reader-tts-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 12px 10px 18px;
+}
+
+.reader-tts-head-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reader-tts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 18px 16px;
+}
+
+.reader-tts-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reader-tts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  background: var(--r-surface-2);
+  color: var(--r-muted);
+}
+
+.reader-tts-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.reader-tts-badge.is-playing {
+  background: var(--r-sage-soft);
+  color: var(--r-sage);
+}
+
+.reader-tts-badge.is-paused {
+  background: var(--r-warning-soft);
+  color: var(--r-warning);
+}
+
+.reader-tts-badge.is-error {
+  background: var(--r-danger-soft);
+  color: var(--r-danger);
+}
+
+.reader-tts-playing-title {
+  font-size: 0.72rem;
+  color: var(--r-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-tts-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+.reader-tts-callout svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.reader-tts-callout strong {
+  display: block;
+  font-size: 0.8rem;
+  margin-bottom: 2px;
+}
+
+.reader-tts-callout p {
+  margin: 0;
+}
+
+.reader-tts-callout.is-error {
+  background: var(--r-danger-soft);
+  color: var(--r-danger);
+}
+
+.reader-tts-callout.is-notice {
+  background: var(--r-warning-soft);
+  color: var(--r-warning);
+}
+
+.reader-tts-hint {
+  margin-top: 6px !important;
+  opacity: 0.86;
+  font-size: 0.72rem;
+}
+
+.reader-tts-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-tts-primary {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--r-accent);
+  color: #fffdf9;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.reader-tts-primary:hover {
+  background: var(--r-accent-strong);
+}
+
+.reader-tts-primary.is-playing {
+  background: var(--r-ink);
+  color: var(--r-bg);
+}
+
+.reader-tts-stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--r-line-strong);
+  background: var(--r-surface);
+  color: var(--r-ink-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reader-tts-stop:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.reader-tts-rate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.reader-tts-rate-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--r-muted);
+  white-space: nowrap;
+}
+
+.reader-tts-rate-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reader-tts-rate-chip {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--r-line-strong);
+  background: var(--r-surface);
+  color: var(--r-ink-soft);
+  font-family: var(--r-font-num);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.reader-tts-rate-chip.is-active {
+  border-color: var(--r-accent);
+  background: var(--r-accent-soft);
+  color: var(--r-accent-strong);
+  font-weight: 700;
+}
+
+.reader-tts-progress {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.6;
+  color: var(--r-ink-soft);
+}
+
+.reader-tts-foot {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.6;
+  color: var(--r-muted);
+}
+
+@media (max-width: 720px) {
+  .reader-tts-btn-text {
+    display: none;
+  }
+
+  .reader-tts-popover {
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: min(64dvh, 560px);
+  }
+
+  .reader-tts-backdrop {
+    background: rgba(24, 19, 13, 0.16);
   }
 }

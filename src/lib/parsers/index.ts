@@ -1,4 +1,5 @@
 import type { Book, BookFormat, ParsedBook } from '../../types';
+import { parsePdfFile } from '../pdf';
 import { parseCbzData } from './cbz';
 import { parseEpubData } from './epub';
 import { parseFb2 } from './fb2';
@@ -24,8 +25,9 @@ export {
 export type { RawBlock } from './html';
 export { sanitizeHtml } from './sanitize';
 export { coverStyleFromTitle, titleFromFileName, totalWordsOf } from './util';
+export { parsePdfFile, openPdfDocument, describePdfError, pdfAssetUrl } from '../pdf';
 
-export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz'>;
+export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz' | 'pdf'>;
 
 /** 读取 Blob / File 的二进制内容（兼容旧环境） */
 export async function readFileBytes(file: Blob): Promise<ArrayBuffer> {
@@ -78,6 +80,7 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
   if (lower.endsWith('.fb2')) return 'fb2';
   if (lower.endsWith('.cbz')) return 'cbz';
+  if (lower.endsWith('.pdf')) return 'pdf';
   const mime = (mimeType || '').toLowerCase().split(';')[0].trim();
   if (mime === 'application/epub+zip') return 'epub';
   if (mime === 'text/markdown' || mime === 'text/x-markdown') return 'md';
@@ -85,6 +88,7 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (mime === 'text/html') return 'html';
   if (mime === 'application/x-fictionbook+xml' || mime === 'application/x-fictionbook') return 'fb2';
   if (mime === 'application/vnd.comicbook+zip' || mime === 'application/x-cbz') return 'cbz';
+  if (mime === 'application/pdf') return 'pdf';
   return null;
 }
 
@@ -112,6 +116,7 @@ export function finalizeBook(parsed: ParsedBook): Book {
     addedAt: Date.now(),
   };
   if (parsed.coverUrl) book.coverUrl = parsed.coverUrl;
+  if (parsed.pageCount !== undefined) book.pageCount = parsed.pageCount;
   if (parsed.sourceFileName) book.sourceFileName = parsed.sourceFileName;
   return book;
 }
@@ -126,9 +131,13 @@ export async function parseBookFile(file: File): Promise<Book> {
   if (!file) throw new Error('未选择文件');
   const format = detectBookFormat(file.name || '', file.type || '');
   if (!format) {
-    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ');
+    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF');
   }
 
+  if (format === 'pdf') {
+    const { parsed } = await parsePdfFile(file);
+    return finalizeBook(parsed);
+  }
   const buffer = await readFileBytes(file);
   let parsed: ParsedBook;
   if (format === 'epub') {

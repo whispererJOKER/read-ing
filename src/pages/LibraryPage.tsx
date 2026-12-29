@@ -510,6 +510,9 @@ export default function LibraryPage() {
   const heroChapterIndex = clamp(heroProgress?.chapterIndex ?? 0, 0, Math.max(0, heroChapters.length - 1));
   const heroChapter = heroChapters[heroChapterIndex];
   const heroWordsRead = heroProgress?.totalWordsRead ?? 0;
+  const heroIsPdf = heroData?.book.format === 'pdf';
+  const heroPageCount = Math.max(0, heroData?.book.pageCount ?? 0);
+  const heroPage = clamp((heroProgress?.chapterIndex ?? 0) + 1, 1, Math.max(1, heroPageCount));
 
   let todayGoalSub: string;
   if (goalAchieved) {
@@ -595,7 +598,7 @@ export default function LibraryPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".epub,.txt,.md,.markdown,.html,.htm,.fb2,.cbz"
+            accept=".epub,.txt,.md,.markdown,.html,.htm,.fb2,.cbz,.pdf,application/pdf"
             multiple
             className="sr-only"
             tabIndex={-1}
@@ -677,15 +680,33 @@ export default function LibraryPage() {
               <span className="hero-sep" aria-hidden="true">
                 ·
               </span>
-              <span>{heroChapters.length} 章</span>
-              <span className="hero-sep" aria-hidden="true">
-                ·
-              </span>
-              <span>约 {formatCompactNumber(heroData.book.totalWords)} 字词</span>
+              {heroIsPdf ? (
+                <>
+                  <span>PDF 文档</span>
+                  <span className="hero-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span>共 {heroPageCount} 页</span>
+                </>
+              ) : (
+                <>
+                  <span>{heroChapters.length} 章</span>
+                  <span className="hero-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span>约 {formatCompactNumber(heroData.book.totalWords)} 字词</span>
+                </>
+              )}
             </p>
             <p className="hero-chapter">
               <BookOpen aria-hidden="true" />
-              <span>{heroChapter ? `第 ${heroChapterIndex + 1} 章 · ${heroChapter.title || '未命名章节'}` : `共 ${heroChapters.length} 章`}</span>
+              <span>
+                {heroIsPdf
+                  ? `第 ${heroPage} 页 · 共 ${heroPageCount} 页`
+                  : heroChapter
+                    ? `第 ${heroChapterIndex + 1} 章 · ${heroChapter.title || '未命名章节'}`
+                    : `共 ${heroChapters.length} 章`}
+              </span>
             </p>
             {heroData.book.description ? <p className="hero-desc">{heroData.book.description}</p> : null}
 
@@ -709,14 +730,22 @@ export default function LibraryPage() {
               </div>
               <div className="hero-progress-meta">
                 <span>
-                  {heroRawPercent > 0 || heroFinished
-                    ? `已读约 ${formatCompactNumber(heroWordsRead)} 字词`
-                    : '翻开第一页，计时会自动开始'}
+                  {heroIsPdf
+                    ? heroRawPercent > 0 || heroFinished
+                      ? `已读到第 ${heroPage} 页`
+                      : '从第一页开始翻阅'
+                    : heroRawPercent > 0 || heroFinished
+                      ? `已读约 ${formatCompactNumber(heroWordsRead)} 字词`
+                      : '翻开第一页，计时会自动开始'}
                 </span>
                 <span className="hero-sep" aria-hidden="true">
                   ·
                 </span>
-                <span>全书约 {formatCompactNumber(heroData.book.totalWords)} 字词</span>
+                <span>
+                  {heroIsPdf
+                    ? `全书共 ${heroPageCount} 页`
+                    : `全书约 ${formatCompactNumber(heroData.book.totalWords)} 字词`}
+                </span>
               </div>
             </div>
 
@@ -916,7 +945,7 @@ export default function LibraryPage() {
             <EmptyState
               illustration={<EmptyShelfIllustration />}
               title="书架还是空的"
-              description="欢迎来到 Read I.N.G。导入一本 EPUB、TXT、Markdown、HTML、FB2 或 CBZ，或者先让三本原创示例书陪你读起来——读懂每一页，从第一页开始。"
+              description="欢迎来到 Read I.N.G。导入一本 EPUB、TXT、Markdown、HTML、FB2、CBZ 或 PDF，或者先让三本原创示例书陪你读起来——读懂每一页，从第一页开始。"
               actions={
                 <>
                   <button type="button" className="btn btn-primary btn-lg" onClick={openPicker} disabled={importing}>
@@ -941,7 +970,7 @@ export default function LibraryPage() {
                 </>
               }
             />
-            <p className="shelf-empty-formats">支持 EPUB · TXT · Markdown · HTML · FB2 · CBZ，也可以把文件直接拖到页面上</p>
+            <p className="shelf-empty-formats">支持 EPUB · TXT · Markdown · HTML · FB2 · CBZ · PDF，也可以把文件直接拖到页面上</p>
           </div>
         ) : noResult ? (
           <div className="panel shelf-noresult">
@@ -997,7 +1026,7 @@ export default function LibraryPage() {
               className={clsx('import-tile', importing && 'is-busy')}
               onClick={openPicker}
               disabled={importing}
-              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown、HTML、FB2、CBZ 文件"
+              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF 文件"
               aria-busy={importing || undefined}
             >
               <span className="import-tile-icon" aria-hidden="true">
@@ -1010,7 +1039,7 @@ export default function LibraryPage() {
                 {importing && importState ? importState.current : '点击选择，或拖入文件'}
               </span>
               <span className="import-tile-formats" aria-hidden="true">
-                EPUB · TXT · MD · HTML · FB2 · CBZ
+                EPUB · TXT · MD · HTML · FB2 · CBZ · PDF
               </span>
             </button>
           </div>
@@ -1024,8 +1053,8 @@ export default function LibraryPage() {
             <span className="lib-drop-icon">
               <Upload />
             </span>
-            <p className="lib-drop-title">松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ</p>
-            <p className="lib-drop-sub">支持 .epub · .txt · .md · .markdown · .html · .htm · .fb2 · .cbz，可一次拖入多本书</p>
+            <p className="lib-drop-title">松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ / PDF</p>
+            <p className="lib-drop-sub">支持 .epub · .txt · .md · .markdown · .html · .htm · .fb2 · .cbz · .pdf，可一次拖入多本书</p>
           </div>
         </div>
       ) : null}

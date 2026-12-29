@@ -3,11 +3,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Annotation, AppSettings, Book, ReadingProgress, ReadingSession, TranslationEntry } from '../src/types';
 import {
   DB_NAME,
+  DB_VERSION,
   closeDB,
   deleteAllSessions,
   deleteAllTranslations,
   deleteAnnotation,
   deleteBook,
+  deletePdfFile,
   deleteProgress,
   deleteTranslations,
   getAllAnnotations,
@@ -17,11 +19,13 @@ import {
   getAnnotationsByBook,
   getBook,
   getDB,
+  getPdfFile,
   getProgress,
   getSettings,
   getTranslations,
   putAnnotation,
   putBook,
+  putPdfFile,
   putProgress,
   putSession,
   putSettings,
@@ -633,5 +637,51 @@ describe('db · annotations / translations', () => {
     await deleteAllTranslations();
     expect(await getTranslations('book-a', 1, '简体中文')).toEqual([]);
     expect(await getTranslations('book-b', 0, '简体中文')).toEqual([]);
+  });
+});
+
+describe('db · pdfFiles（PDF 原始字节持久化）', () => {
+  it('数据库版本升为 2 并包含 pdfFiles store；读写与删除', async () => {
+    expect(DB_VERSION).toBe(2);
+    const db = await getDB();
+    expect(db.version).toBe(2);
+    expect(Array.from(db.objectStoreNames)).toContain('pdfFiles');
+
+    const bytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3, 250]);
+    await putPdfFile({ bookId: 'pdf-1', data: bytes, size: bytes.byteLength, addedAt: 1234 });
+    const loaded = await getPdfFile('pdf-1');
+    expect(loaded).toBeDefined();
+    expect(loaded!.bookId).toBe('pdf-1');
+    expect(loaded!.size).toBe(bytes.byteLength);
+    expect(loaded!.addedAt).toBe(1234);
+    expect(Array.from(loaded!.data)).toEqual(Array.from(bytes));
+
+    // 覆盖写入（同一本书重新导入）
+    const next = new Uint8Array([37, 80, 68, 70, 45, 50, 46, 48]);
+    await putPdfFile({ bookId: 'pdf-1', data: next, size: next.byteLength, addedAt: 5678 });
+    expect(Array.from((await getPdfFile('pdf-1'))!.data)).toEqual(Array.from(next));
+
+    await deletePdfFile('pdf-1');
+    expect(await getPdfFile('pdf-1')).toBeUndefined();
+    await deletePdfFile('missing');
+    expect(await getPdfFile('missing')).toBeUndefined();
+  });
+
+  it('deleteBook 级联清理 pdfFiles，不影响其他书的 PDF 字节', async () => {
+    await putBook(makeBook('a', 'PDF A'));
+    await putBook(makeBook('b', 'PDF B'));
+    const bytesA = new Uint8Array([1, 2, 3, 4]);
+    const bytesB = new Uint8Array([5, 6, 7, 8]);
+    await putPdfFile({ bookId: 'a', data: bytesA, size: 4, addedAt: 1 });
+    await putPdfFile({ bookId: 'b', data: bytesB, size: 4, addedAt: 1 });
+
+    await deleteBook('a');
+    expect(await getBook('a')).toBeUndefined();
+    expect(await getPdfFile('a')).toBeUndefined();
+    expect(Array.from((await getPdfFile('b'))!.data)).toEqual(Array.from(bytesB));
+
+    // 非 PDF 书删除同样安全（无 pdfFiles 记录）
+    await putBook(makeBook('c', '普通书'));
+    await expect(deleteBook('c')).resolves.toBeUndefined();
   });
 });

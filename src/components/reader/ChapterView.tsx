@@ -16,7 +16,7 @@ import { estimateReadingMinutes, formatCompactNumber } from '../../lib/words';
 import TranslationBlock from './TranslationBlock';
 import { annotateEnglishHtml, findWordLensRuby } from './wordLensDom';
 import type { WordLensAnchor } from './WordLensPopover';
-import { chapterEyebrow, isTranslatableBlock, wordUnit } from './utils';
+import { chapterEyebrow, isTranslatableBlock, prefersReducedMotion, wordUnit } from './utils';
 
 export interface ChapterViewProps {
   book: Book;
@@ -35,6 +35,7 @@ export interface ChapterViewProps {
   notes: Map<number, Annotation>;
   wordLensEnabled?: boolean;
   wordLensLevel?: EnglishLevel;
+  ttsBlockId?: number | null;
   onWordLensToggle?: (word: string, anchor: WordLensAnchor) => void;
   hasNextChapter: boolean;
   nextChapterTitle?: string;
@@ -62,6 +63,7 @@ interface BlockViewProps {
   error?: string;
   highlight?: Annotation;
   note?: Annotation;
+  ttsReading?: boolean;
   onTranslate: (blockId: number) => void;
   onToggleHighlight: (blockId: number) => void;
   onSaveNote: (blockId: number, noteText: string) => Promise<boolean>;
@@ -85,6 +87,7 @@ const BlockView = memo(function BlockView({
   error,
   highlight,
   note,
+  ttsReading = false,
   onTranslate,
   onToggleHighlight,
   onSaveNote,
@@ -205,7 +208,12 @@ const BlockView = memo(function BlockView({
         : '翻译本段';
 
   return (
-    <div className="reader-block" data-block-kind={block.type} data-block-wrapper-id={block.id}>
+    <div
+      className={clsx('reader-block', ttsReading && 'is-tts-reading')}
+      data-block-kind={block.type}
+      data-block-wrapper-id={block.id}
+      data-tts-reading={ttsReading ? 'true' : undefined}
+    >
       <div
         className={clsx('reader-source', isHighlighted && 'is-highlighted')}
         data-source-block
@@ -379,6 +387,7 @@ export default function ChapterView({
   notes,
   wordLensEnabled = false,
   wordLensLevel = 'b1',
+  ttsBlockId = null,
   onWordLensToggle,
   hasNextChapter,
   nextChapterTitle,
@@ -400,6 +409,18 @@ export default function ChapterView({
   const unit = wordUnit(book.language);
   const minutes = estimateReadingMinutes(chapter.wordCount);
   const proseLang = book.language === 'en' ? 'en' : 'zh-CN';
+  const articleRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (ttsBlockId === null || ttsBlockId === undefined) return;
+    const el = articleRef.current?.querySelector<HTMLElement>(`[data-block-wrapper-id="${ttsBlockId}"]`);
+    if (!el) return;
+    try {
+      el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    } catch {
+      el.scrollIntoView();
+    }
+  }, [ttsBlockId, chapterIndex]);
 
   const activateLens = (ruby: HTMLElement): boolean => {
     if (!onWordLensToggle) return false;
@@ -438,6 +459,7 @@ export default function ChapterView({
 
   return (
     <article
+      ref={articleRef}
       className={isComic ? 'reader-chapter reader-chapter--comic' : 'reader-chapter'}
       lang={proseLang}
       data-chapter-index={chapterIndex}
@@ -487,6 +509,7 @@ export default function ChapterView({
             error={errors[block.id]}
             highlight={highlights.get(block.id)}
             note={notes.get(block.id)}
+            ttsReading={ttsBlockId === block.id}
             onTranslate={onTranslate}
             onToggleHighlight={onToggleHighlight}
             onSaveNote={onSaveNote}

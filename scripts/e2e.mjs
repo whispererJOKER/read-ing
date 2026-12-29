@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Read I.N.G v1.1.0 · 浏览器端到端回归脚本（playwright-core + 系统 Edge，headless）
+ * Read I.N.G v1.2.0 · 浏览器端到端回归脚本（playwright-core + 系统 Edge，headless）
  * 说明：v1.0.1 起阅读器底部计时 HUD / 暂停按钮 / p 快捷键已移除；计时、字数、速度、自动暂停全部从 IndexedDB 的 sessions & progress 读取验证。
  * v1.0.2：单词透镜升级为标准 CEFR 词表（8276 词，阈值语义：当前等级及以上，等级越低越密）；TXT 支持 GBK/GB18030 自动识别解码；版本号 v1.0.2。
  *
@@ -30,6 +30,12 @@ import JSZip from 'jszip';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const APP_VERSION = 'v1.2.0';
+if (PKG_VERSION !== APP_VERSION.slice(1)) {
+  console.error(`[e2e] package.json version ${PKG_VERSION} != 发布版本 ${APP_VERSION.slice(1)}`);
+  process.exit(1);
+}
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const TEMP_BASE = 'C:\\Users\\guan0\\AppData\\Local\\Temp\\opencode';
 const TEMP_DIR = path.join(fs.existsSync(TEMP_BASE) ? TEMP_BASE : os.tmpdir(), 'qa-v110', 'regression');
@@ -775,7 +781,7 @@ async function runDesktop(ctx, page, env) {
       themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '',
     }));
     data.brand = brand;
-    recordCheck(entry, '品牌为 Read I.N.G v1.1.0（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest', brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version.startsWith('Read I.N.G v1.1.0') && !/Readest/.test(bodyText), JSON.stringify(brand));
+    recordCheck(entry, `品牌为 Read I.N.G ${APP_VERSION}（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest`, brand.title.startsWith('Read I.N.G') && brand.lockup.startsWith('Read I.N.G') && brand.version === `Read I.N.G ${APP_VERSION} · 读懂每一页` && !/Readest/.test(bodyText), JSON.stringify(brand));
     const heroText = (await page.locator('.hero').innerText()).replace(/\s+/g, ' ');
     recordCheck(entry, '无进度时 Hero 显示「开始阅读」而非虚假进度', heroText.includes('开始阅读') && heroText.includes('开始阅读'.length ? '翻开第一页' : ''), heroText.slice(0, 120));
 
@@ -3540,6 +3546,7 @@ async function runDesktop(ctx, page, env) {
     data.kbd = kbd;
     const aboutInfo = await page.evaluate(() => ({
       text: (document.querySelector('.set-about')?.textContent || '').replace(/\s+/g, ' ').trim(),
+      badge: (document.querySelector('.set-about-title-row .badge')?.textContent || '').trim(),
       version: (document.querySelector('.set-about-foot')?.textContent || '').replace(/\s+/g, ' ').trim(),
       pageText: document.body.innerText,
       sidebar: (document.querySelector('.sidebar-version')?.textContent || '').trim(),
@@ -3547,9 +3554,9 @@ async function runDesktop(ctx, page, env) {
     }));
     recordCheck(
       entry,
-      '设置页关于区与全页使用 Read I.N.G v1.1.0，可见文本无旧品牌 Readest',
-      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.text.includes('v1.1.0') && aboutInfo.version.includes('Read I.N.G v1.1.0') && aboutInfo.sidebar.startsWith('Read I.N.G v1.1.0') && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
-      `brand=${aboutInfo.brand}｜version=${aboutInfo.version.slice(0, 40)}｜oldBrandVisible=${/Readest/.test(aboutInfo.pageText)}`,
+      `设置页关于区与全页使用 Read I.N.G ${APP_VERSION}，可见文本无旧品牌 Readest`,
+      aboutInfo.text.includes('关于 Read I.N.G') && aboutInfo.badge === APP_VERSION && aboutInfo.text.includes(APP_VERSION) && aboutInfo.version.includes(`Read I.N.G ${APP_VERSION}`) && aboutInfo.sidebar.startsWith(`Read I.N.G ${APP_VERSION}`) && aboutInfo.brand === 'Read I.N.G' && !/Readest/.test(aboutInfo.pageText),
+      `brand=${aboutInfo.brand}｜badge=${aboutInfo.badge}｜version=${aboutInfo.version.slice(0, 40)}｜oldBrandVisible=${/Readest/.test(aboutInfo.pageText)}`,
     );
     const exp2Text = await fsp.readFile(path.join(TEMP_DIR, 'export-settings.json'), 'utf8');
     recordCheck(entry, '导出 JSON 全文无旧品牌字符串 Readest（技术标识外）', !/Readest/.test(exp2Text), `containsOldBrand=${/Readest/.test(exp2Text)}`);
@@ -4351,7 +4358,7 @@ async function runMobile(ctx, page, env) {
         aiPanelWidth: Math.round(document.querySelector('[data-ai-panel]')?.getBoundingClientRect().width || 0),
       };
     });
-    recordCheck(entry, '移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.1.0', setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === 'v1.1.0' && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
+    recordCheck(entry, `移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 ${APP_VERSION}`, setM.sw <= setM.vw + 1 && setM.badge === '已配置' && setM.goal === '15' && setM.idle === '45' && setM.kbd && setM.kbdCount === 6 && !setM.kbdHasPause && setM.version === APP_VERSION && setM.aiPanelWidth > 250 && setM.aiPanelWidth <= setM.vw, JSON.stringify(setM));
     data.mobile.settings = setM;
     await shot(page, 'mobile-settings.png', { toDocs: false });
   });

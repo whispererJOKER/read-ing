@@ -29,6 +29,9 @@ import AiPopover from '../components/reader/AiPopover';
 import AiSetupModal from '../components/reader/AiSetupModal';
 import WordLensPopover, { type WordLensAnchor } from '../components/reader/WordLensPopover';
 import BookSearchPanel from '../components/reader/BookSearchPanel';
+import PdfReaderView from '../components/reader/PdfReaderView';
+import TtsPanel from '../components/reader/TtsPanel';
+import { useReaderTts } from '../components/reader/useReaderTts';
 import type { BookSearchResult } from '../lib/search';
 import { IDLE_CHAPTER_JOB, useTranslationEngine } from '../components/reader/useTranslationEngine';
 import {
@@ -109,6 +112,10 @@ export default function ReaderPage() {
         </div>
       </div>
     );
+  }
+
+  if (book.format === 'pdf') {
+    return <PdfReaderView key={book.id} book={book} />;
   }
 
   if (book.chapters.length === 0) {
@@ -298,6 +305,20 @@ function ReaderView({ book }: { book: Book }) {
     getProgress: getTrackerProgress,
   } = tracker;
 
+  // 中英朗读（系统语音，不占用底部）
+  const onTtsError = useCallback((message: string) => {
+    toastRef.current.error(message, { title: '无法朗读' });
+  }, []);
+  const tts = useReaderTts({
+    book,
+    chapter,
+    chapterIndex,
+    chapterCount: book.chapters.length,
+    frontierBlockId,
+    setChapterIndex,
+    onErrorToast: onTtsError,
+  });
+
   // -------------------------------------------------------------------------
   // AI 译文引擎
   // -------------------------------------------------------------------------
@@ -394,6 +415,11 @@ function ReaderView({ book }: { book: Book }) {
   const [pendingIntent, setPendingIntent] = useState<PendingIntentWithAi | null>(null);
   const [wordLens, setWordLens] = useState<{ word: string; anchor: WordLensAnchor } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [ttsPanelOpen, setTtsPanelOpen] = useState(false);
+  const ttsPanelOpenRef = useRef(ttsPanelOpen);
+  ttsPanelOpenRef.current = ttsPanelOpen;
+  const ttsHandleRef = useRef({ status: tts.status, start: tts.start });
+  ttsHandleRef.current = { status: tts.status, start: tts.start };
   const overlayOpen = drawer !== null || aiPanelOpen || aiModalOpen || searchOpen;
 
   // 最新数据镜像：让事件回调保持稳定（利于 BlockView 的 React.memo）
@@ -807,6 +833,22 @@ function ReaderView({ book }: { book: Book }) {
     setAiPanelOpen((prev) => !prev);
   }, [openAiSetup]);
 
+  const handleTtsButtonClick = useCallback(() => {
+    setDrawer(null);
+    setAiPanelOpen(false);
+    setSearchOpen(false);
+    setWordLens(null);
+    if (!ttsPanelOpenRef.current) {
+      const current = ttsHandleRef.current;
+      if (current.status === 'idle' || current.status === 'error') void current.start();
+      setTtsPanelOpen(true);
+    } else {
+      setTtsPanelOpen(false);
+    }
+  }, []);
+
+  const closeTtsPanel = useCallback(() => setTtsPanelOpen(false), []);
+
   const handleAiModalClose = useCallback(() => {
     pendingIntentRef.current = null;
     setAiModalOpen(false);
@@ -1066,12 +1108,15 @@ function ReaderView({ book }: { book: Book }) {
         annotationsOpen={drawer?.type === 'toc' && drawer.tab === 'annotations'}
         appearanceOpen={drawer?.type === 'appearance'}
         searchOpen={searchOpen}
+        ttsOpen={ttsPanelOpen}
+        ttsStatus={tts.status}
         onBack={goBack}
         onToggleBookmark={handleToggleBookmark}
         onOpenSearch={openSearchPanel}
         onOpenToc={() => openTocDrawer('toc')}
         onOpenAnnotations={() => openTocDrawer('annotations')}
         onAiClick={handleAiButtonClick}
+        onTtsClick={handleTtsButtonClick}
         onOpenAppearance={openAppearanceDrawer}
       />
 
@@ -1101,6 +1146,7 @@ function ReaderView({ book }: { book: Book }) {
             notes={notes}
             wordLensEnabled={wordLensActive}
             wordLensLevel={settings.englishLevel}
+            ttsBlockId={tts.activeBlockId}
             onWordLensToggle={handleWordLensToggle}
             hasNextChapter={hasNextChapter}
             nextChapterTitle={nextChapterTitle}
@@ -1172,6 +1218,23 @@ function ReaderView({ book }: { book: Book }) {
         onClearChapter={handleClearChapter}
         onOpenSettings={handleOpenAiSettings}
         onConnectAI={() => openAiSetup(null)}
+      />
+
+      <TtsPanel
+        open={ttsPanelOpen}
+        onClose={closeTtsPanel}
+        status={tts.status}
+        error={tts.error}
+        notice={tts.notice}
+        rate={tts.rate}
+        engineKind={tts.engineKind}
+        chunkIndex={tts.chunkIndex}
+        chunkTotal={tts.chunkTotal}
+        activeBlockId={tts.activeBlockId}
+        bookLanguage={book.language}
+        onToggle={tts.toggle}
+        onStop={tts.stop}
+        onRateChange={tts.setRate}
       />
 
       <AiSetupModal open={aiModalOpen} onClose={handleAiModalClose} onSaved={handleAiSaved} />

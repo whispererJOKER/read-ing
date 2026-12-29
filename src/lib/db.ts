@@ -3,6 +3,7 @@ import type {
   Annotation,
   AppSettings,
   Book,
+  PdfFileRecord,
   ReadingProgress,
   ReadingSession,
   TranslationEntry,
@@ -12,18 +13,12 @@ import { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 export { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 
 /**
- * Readest 本地 IndexedDB（库名 readest-db，version 1）
- * stores：
- * - books (keyPath id)
- * - progress (keyPath bookId)
- * - sessions (keyPath id)
- * - translations (keyPath key, index byBook on [bookId, chapterIndex, targetLanguage])
- * - annotations (keyPath id, index byBook on bookId)
- * - settings (keyPath key, 单条 { key: 'app', ...AppSettings })
+ * Readest 本地 IndexedDB（库名 readest-db，version 2）
+ * stores：books / progress / sessions / translations / annotations / settings / pdfFiles
  */
 
 export const DB_NAME = 'readest-db';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const SETTINGS_KEY = 'app';
 
 type SettingsRecord = AppSettings & { key: string };
@@ -43,6 +38,7 @@ interface ReadestDBSchema extends DBSchema {
     indexes: { byBook: string };
   };
   settings: { key: string; value: SettingsRecord };
+  pdfFiles: { key: string; value: PdfFileRecord };
 }
 
 type ReadestDB = IDBPDatabase<ReadestDBSchema>;
@@ -73,6 +69,9 @@ export function getDB(): Promise<ReadestDB> {
         }
         if (!db.objectStoreNames.contains('settings')) {
           db.createObjectStore('settings', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('pdfFiles')) {
+          db.createObjectStore('pdfFiles', { keyPath: 'bookId' });
         }
       },
       blocked() {
@@ -126,17 +125,18 @@ export async function putBook(book: Book): Promise<void> {
 }
 
 /**
- * 删除书籍，并级联清理其阅读进度、标注与译文缓存。
+ * 删除书籍，并级联清理其阅读进度、标注、译文缓存与 PDF 文件字节。
  * 历史阅读会话（sessions）保留，以维持统计数据的连续性。
  */
 export async function deleteBook(bookId: string): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction(['books', 'progress', 'annotations', 'translations'], 'readwrite');
+  const tx = db.transaction(['books', 'progress', 'annotations', 'translations', 'pdfFiles'], 'readwrite');
   const annotationStore = tx.objectStore('annotations');
   const translationStore = tx.objectStore('translations');
 
   await tx.objectStore('books').delete(bookId);
   await tx.objectStore('progress').delete(bookId);
+  await tx.objectStore('pdfFiles').delete(bookId);
 
   const annotationKeys = await annotationStore.index('byBook').getAllKeys(bookId);
   await Promise.all(annotationKeys.map((key) => annotationStore.delete(key)));
@@ -276,4 +276,23 @@ export async function deleteTranslations(
 export async function deleteAllTranslations(): Promise<void> {
   const db = await getDB();
   await db.clear('translations');
+}
+
+// ---------------------------------------------------------------------------
+// pdfFiles（原始 PDF 字节，离线打开用）
+// ---------------------------------------------------------------------------
+
+export async function putPdfFile(record: PdfFileRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('pdfFiles', record);
+}
+
+export async function getPdfFile(bookId: string): Promise<PdfFileRecord | undefined> {
+  const db = await getDB();
+  return db.get('pdfFiles', bookId);
+}
+
+export async function deletePdfFile(bookId: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('pdfFiles', bookId);
 }

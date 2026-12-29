@@ -6,6 +6,7 @@ import { useApp } from '../store/AppContext';
 import BrandMark from './BrandMark';
 import BookCover from './BookCover';
 import { displayPercent } from './ui-utils';
+import { APP_VERSION_LABEL } from '../lib/version';
 
 const NAV_ITEMS = [
   { to: '/', label: '书库', icon: Library, end: true },
@@ -110,7 +111,7 @@ export default function Layout() {
               </div>
             </div>
           )}
-          <p className="sidebar-version">Read I.N.G v1.1.0 · 读懂每一页</p>
+          <p className="sidebar-version">{APP_VERSION_LABEL} · 读懂每一页</p>
         </div>
       </aside>
 

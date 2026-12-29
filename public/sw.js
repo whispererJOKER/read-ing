@@ -10,7 +10,7 @@
  * Bump SW_VERSION whenever the shell strategy/cache layout changes.
  * Native Capacitor builds never register this worker (see index.html).
  */
-const SW_VERSION = 'v1.0.0';
+const SW_VERSION = 'v1.2.0';
 const CACHE_PREFIX = 'read-ing-';
 const CACHE_NAME = `${CACHE_PREFIX}shell-${SW_VERSION}`;
 // Prefixes from previous shell caches (including the legacy pre-rename prefix) cleaned up on activate.
@@ -70,6 +70,28 @@ self.addEventListener('install', (event) => {
         /* non-fatal: runtime caching still fills assets once controlled */
       }
 
+      // Precache bundled PDF.js runtime (worker, CMaps, standard fonts) so PDFs open offline after install.
+      try {
+        const manifestUrl = new URL('./pdfjs/manifest.json', self.registration.scope).href;
+        const manifestRes = await fetch(new Request(manifestUrl, { cache: 'reload' }));
+        if (manifestRes.ok) {
+          const manifest = await manifestRes.json();
+          const pdfUrls = (manifest.files || []).map((file) => new URL(`./pdfjs/${file}`, self.registration.scope).href);
+          if (pdfUrls.length) await precacheUrls(cache, pdfUrls);
+        }
+        // PDF.js 代码分片为按需加载，构建时写入 pdfjs/precache.json，这里一并预缓存
+        const chunkUrl = new URL('./pdfjs/precache.json', self.registration.scope).href;
+        const chunkRes = await fetch(new Request(chunkUrl, { cache: 'reload' }));
+        if (chunkRes.ok) {
+          const extra = await chunkRes.json();
+          const base = new URL('./pdfjs/', self.registration.scope);
+          const chunkUrls = (extra.files || []).map((file) => new URL(file, base).href);
+          if (chunkUrls.length) await precacheUrls(cache, chunkUrls);
+        }
+      } catch {
+        /* non-fatal: PDF.js assets are also runtime-cached when fetched */
+      }
+
       await self.skipWaiting();
     })(),
   );
@@ -107,7 +129,7 @@ function isCacheableAsset(request, url) {
   if (isAIPath(url)) return false;
   return (
     url.pathname.startsWith('/assets/') ||
-    /\.(?:js|mjs|css|woff2?|ttf|otf|png|jpe?g|webp|gif|svg|ico|webmanifest)$/i.test(url.pathname)
+    /\.(?:js|mjs|css|woff2?|ttf|otf|pfb|bcmap|png|jpe?g|webp|gif|svg|ico|webmanifest)$/i.test(url.pathname)
   );
 }
 
@@ -152,7 +174,10 @@ async function handleNavigation(request) {
 
 async function handleAsset(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  // 静态资源文件名带内容哈希；忽略 Vary（如开发预览服务器的 Vary: Origin）与查询串，确保离线命中预缓存
+  const cached =
+    (await cache.match(request, { ignoreVary: true })) ||
+    (await cache.match(request, { ignoreVary: true, ignoreSearch: true }));
   if (cached) return cached;
   try {
     const response = await fetch(request);
@@ -161,7 +186,7 @@ async function handleAsset(request) {
     }
     return response;
   } catch (error) {
-    const fallback = await cache.match(request, { ignoreSearch: true });
+    const fallback = await cache.match(request, { ignoreVary: true, ignoreSearch: true });
     if (fallback) return fallback;
     throw error;
   }

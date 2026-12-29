@@ -253,7 +253,7 @@ describe('AppContext · 导入、touchBook、删除', () => {
 
     let caught: unknown;
     try {
-      await app().importBook(new File(['x'], 'bad.pdf', { type: 'application/pdf' }));
+      await app().importBook(new File(['x'], 'bad.doc', { type: 'application/msword' }));
     } catch (err) {
       caught = err;
     }

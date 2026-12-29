@@ -253,11 +253,15 @@ describe('TXT 解析', () => {
     expect(matchTxtHeading('')).toBeNull();
   });
 
-  it('空文件与只有标题的文件抛出可读中文错误', () => {
+  it('空文件抛出可读中文错误', () => {
     expect(() => parseTxt('   \n\n  ', 'empty.txt')).toThrow('未能解析该 TXT：文件内容为空');
-    expect(() => parseTxt('第一章 只有标题\n\n第二章 还是没有内容', 'titles.txt')).toThrow(
-      '未能解析该 TXT：未找到正文内容',
-    );
+  });
+
+  it('非空 TXT 的所有行都像章名时保留原始文字', async () => {
+    const bytes = new TextEncoder().encode('第一章 开篇\r\n\r\n第二章 接续\r\n');
+    const book = await parseBookFile(makeFile([bytes], 'titles.txt', 'text/plain'));
+    expect(book.chapters.map((chapter) => chapter.title)).toEqual(['正文']);
+    expect(book.chapters[0].blocks.map((block) => block.text)).toEqual(['第一章 开篇', '第二章 接续']);
   });
 
   it('textLinesToBlocks 合并硬折行并按空行 / 缩进分段', () => {
@@ -274,6 +278,18 @@ describe('TXT 解析', () => {
       'Second paragraph.',
       'Indented new paragraph.',
     ]);
+  });
+
+  it('长 TXT 连续硬折行分成可渲染的块，保留字序与切章', async () => {
+    const lines = Array.from({ length: 1_000 }, (_, i) => `窗外的树影轻轻移动，读者翻到了第 ${i + 1} 页。`);
+    const bytes = new TextEncoder().encode(`第一章 开篇\n${lines.join('\n')}\n\n第二章 接续\n末尾仍然亮着灯。`);
+    const book = await parseBookFile(makeFile([bytes], 'long.txt', 'text/plain'));
+    expect(book.chapters.map((chapter) => chapter.title)).toEqual(['第一章 开篇', '第二章 接续']);
+    const { blocks, wordCount } = book.chapters[0];
+    expect(blocks.length).toBeGreaterThan(1);
+    expect(blocks.map((block) => block.text).join('')).toBe(lines.join(''));
+    expectSequentialBlocks(blocks, wordCount);
+    expect(book.chapters[1].blocks[0].text).toBe('末尾仍然亮着灯。');
   });
 
   it('parseBookFile 读取 TXT（UTF-8 / UTF-16LE）并生成完整 Book', async () => {
@@ -811,15 +827,17 @@ describe('EPUB 解析', () => {
     expect(detectBookFormat('a.HTM')).toBe('html');
     expect(detectBookFormat('a.fb2')).toBe('fb2');
     expect(detectBookFormat('a.cbz')).toBe('cbz');
+    expect(detectBookFormat('a.pdf')).toBe('pdf');
     expect(detectBookFormat('noext', 'application/epub+zip')).toBe('epub');
     expect(detectBookFormat('noext', 'text/plain; charset=utf-8')).toBe('txt');
     expect(detectBookFormat('noext', 'text/markdown')).toBe('md');
     expect(detectBookFormat('noext', 'text/html; charset=utf-8')).toBe('html');
     expect(detectBookFormat('noext', 'application/x-fictionbook+xml')).toBe('fb2');
     expect(detectBookFormat('noext', 'application/vnd.comicbook+zip')).toBe('cbz');
-    expect(detectBookFormat('a.pdf', 'application/pdf')).toBeNull();
-    await expect(parseBookFile(makeFile(['x'], 'a.pdf', 'application/pdf'))).rejects.toThrow(
-      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ',
+    expect(detectBookFormat('noext', 'application/pdf')).toBe('pdf');
+    expect(detectBookFormat('a.doc', 'application/msword')).toBeNull();
+    await expect(parseBookFile(makeFile(['x'], 'a.doc', 'application/msword'))).rejects.toThrow(
+      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF',
     );
   });
 });

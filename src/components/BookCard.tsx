@@ -20,6 +20,7 @@ const FORMAT_LABEL: Record<string, string> = {
   html: 'HTML',
   fb2: 'FB2',
   cbz: 'CBZ',
+  pdf: 'PDF',
   sample: '示例',
 };
 

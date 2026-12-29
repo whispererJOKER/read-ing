@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：[v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.2.0**（本地签名构建，`versionCode 6`，Web QA 与签名 APK 静态校验已完成，设备验收未验证）· 历史版本 v1.1.1（本地 TXT 修复构建，未公开发布，修复已并入 v1.2.0）· [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0)（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,12 +9,27 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.1.0.apk`；已发布 `release/Read-ING-Android-v1.0.2.apk` | Capacitor 7 打包，前端产物整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.2.0.apk`；历史本地包 `release/Read-ING-Android-v1.1.1.apk`（仅本地保留）、`v1.1.0.apk` 与 `v1.0.2.apk` 均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
+
+### v1.2.0 本地签名构建
+
+- **新功能**：(1) **本地 PDF 书架导入与离线阅读**——基于 PDF.js `4.10.38` legacy 构建（Apache-2.0，worker、168 个 CMap 与 14 个标准字体文件及许可证全部内置在 `public/pdfjs/` → `assets/public/pdfjs/`），PDF 原始字节单独存入 IndexedDB `pdfFiles`（DB v2，删除书籍时级联清理，不整册渲染入库）；阅读器为单页 canvas 渲染，保留页面原样，支持翻页/页码跳转/缩放（50%–300%，25% 步进，适应宽度）/进度按页码恢复（`ReadingProgress.chapterIndex = 页码-1`）/键盘与 Android 音量键翻页；损坏或加密 PDF 导入时给出可读中文错误且不入库。(2) **文本阅读器中英朗读**——顶栏“朗读”按钮打开面板（不占底部），支持播放/暂停/继续/停止、0.75×–2× 语速、中文/英文（按书籍语言与正文自动判定）、段落高亮与自动滚动、章末自动续读下一章、离开阅读器自动停止；引擎优先 Android 原生系统 TTS（本地 Capacitor 插件 `NativeTts` → `NativeTtsPlugin.java`），其次浏览器 Web Speech API；平台不支持/无可用语音给出中文提示，浏览器仅提供在线音色时在面板显示联网提示。PDF.js 与系统 TTS 均在 `THIRD_PARTY_NOTICES.md` 记录。
+- **版本显示（单一来源）**：`vite.config.ts` 的 `define` 在构建与测试时把 `package.json` 的 `version` 注入为 `__APP_VERSION__`；`src/lib/version.ts` 导出 `APP_VERSION` / `APP_VERSION_LABEL`（`Read I.N.G v${APP_VERSION}`），侧栏版本行与设置页“关于”徽标、页脚均由此渲染，界面不再硬编码版本号。`tests/core-version.test.ts` 断言注入值与 `package.json` 一致（当前 1.2.0）且两处界面组件使用统一来源、无硬编码版本；`scripts/qa-v120.mjs` 与完整 `scripts/e2e.mjs`（`APP_VERSION` 固定 `v1.2.0` 并与 `package.json` 交叉校验）均断言侧栏、设置页徽标与页脚显示 `v1.2.0`。
+- **移动端顶栏**：新增朗读按钮后，完整 E2E E21 发现 390px 宽度下 7 个右侧按钮会把章节标题挤压到不可见；已在 `@media (max-width: 720px)` 将顶栏按钮宽度压缩为 34px（返回 32px、AI 36px）、间距 4px、内边距 6px，章节标题恢复可见（实测 57px、8 个按钮均在视口内，仍 ≥28px 可点尺寸）。
+- **构建**：定版 `dist/` 先通过 `tsc --noEmit`、`npm test`（17 个文件 / 290 项）、`npm run build`、Edge QA（`qa-v120` 71/71、`qa-v120-offline` 5/5、`verify-pwa` 39/39）与完整 E2E `scripts/e2e.mjs`（28/28 步、283/283 断言，约 440 秒），再由仓库根目录运行 `node scripts/build-android.mjs --release --skip-build`（复用 QA 定版 `dist/`，执行 `cap sync android` 2.1s → Gradle `assembleRelease --no-daemon` `BUILD SUCCESSFUL in 40s`，229 项任务：38 executed / 191 up-to-date；日志 `release/build-android-v1.2.0.log`）。构建时间 `2026-12-29T12:36:11.704Z`；记录 `release/build-info-v1.2.0.json`（`release/build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.2.0.apk`，大小 **41,696,986 字节（39.77 MB）**，SHA-256 `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`，与 `release/Read-ING-Android-v1.2.0.apk.sha256` 一致。较 v1.1.1（39,169,489 字节）增加 2,527,497 字节，主要来自包内 PDF.js worker（1.42 MB 两份，其中一份为 `public/pdfjs/` 预缓存副本）与 CMap/字体资源。
+- **签名与版本**：`aapt2 dump badging` → `package: name='com.readest.reader' versionCode='6' versionName='1.2.0'`、`minSdkVersion:'23'` / `targetSdkVersion:'35'`、`application-label:'Read I.N.G'`、`launchable-activity: name='com.readest.reader.MainActivity' label='Read I.N.G'`；`apksigner verify --verbose --print-certs` → `Verifies`、v1 `true`、v2 `true`、证书 SHA-256 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.1.1 同一 Release 证书，可覆盖升级）；`zipalign -c -P 16 4` 通过。
+- **Manifest**：仅 `INTERNET`（+ androidx `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）；`allowBackup=false`、`usesCleartextTraffic=true`；新增 `<queries>` 声明 `android.intent.action.TTS_SERVICE`（Android 11+ 包可见性，供系统 TTS 引擎绑定）；`MainActivity.onCreate` 在 `super.onCreate` 之前 `registerPlugin(NativeTtsPlugin.class)`，`NativeTtsPlugin` 继承 `com.getcapacitor.Plugin`（`dexdump` 确认 `load/speak/stop/runSpeak/emit/handleOnDestroy`，`classes.dex` 内含 `MainActivity` / `NativeTtsPlugin` / `readest:volume-key` 与 `onDone` / `onError` / `no_voice` 字节码）。Capacitor 配置仍为 `appId=com.readest.reader`、`appName=Read I.N.G`，`assets/capacitor.plugins.json` 仍只列 App / Filesystem / Share 三个官方插件（`NativeTts` 为本地插件）。
+- **包内资源**：APK 共 **995** 个文件（解压总计 52,040,074 字节 / 49.63 MB），无 `node_modules` / `src/` / `.map` / keystore / `.git` / `.env` / `local.properties` 等意外文件；`assets/public/**` 与最终 `dist/` **528/528** 文件逐文件 SHA-256 一致，仅多出 Capacitor 生成的空 `cordova.js` / `cordova_plugins.js`；`dist/` 哈希在构建前后不变。`index.html` SHA-256 `1cc7910e7311b06711f60255ebcdd412127ec8f2db8e7b6559755b421740f1c4`；入口 JS `assets/index-hJHUa7cY.js`（3,546,472 字节，含注入的 `1.2.0`、无 `v1.1.1` 残留）、CSS `assets/index-C_f4McRu.css`（606,921 字节）、按需 PDF.js 代码分片 `assets/pdf-z6sF223D.js`（379,017 字节）、324 个 woff2 字体分片。
+- **包内 PDF.js 资源**（`assets/public/pdfjs/**` 共 189 个文件、3.22 MB）：`pdf.worker.min.mjs`（1,417,586 字节，与 `node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs` SHA-256 一致）、`manifest.json`（列出 187 项资源，APK 内 0 缺失：168 个 `cmaps/*.bcmap`、`cmaps/LICENSE`、10 个 `.pfb` 与 4 个 `.ttf` 标准字体、`standard_fonts/LICENSE_FOXIT`、`standard_fonts/LICENSE_LIBERATION`、`pdf.worker.min.mjs`、`LICENSE`）、`LICENSE`、`cmaps/LICENSE`、`standard_fonts/LICENSE_FOXIT`、`standard_fonts/LICENSE_LIBERATION`，以及 `precache.json`（指向按需 PDF 代码分片，供 PWA Service Worker 预缓存）。
+- **Web 侧验证（对应最终 `dist/`）**：`npx tsc --noEmit` 通过；`npm test` **17 个测试文件 / 290 项全部通过**（新增 `tests/core-version.test.ts` 2 项、`tests/core-pdf.test.ts` 7 项、`tests/core-tts.test.ts` 19 项、`tests/core-pdf-app.test.tsx` 1 项；`core-db` 19 项、`core-parsers` 44 项）；`npm run build` 成功。Edge 真实浏览器定向 QA `scripts/qa-v120.mjs` **71/71 检查通过**（14 步）：侧栏版本行显示 `Read I.N.G v1.2.0 · 读懂每一页`、设置页“关于”徽标 `v1.2.0` 与页脚 `Read I.N.G v1.2.0` 且无 `v1.1.1` 残留；移动端阅读器顶栏章节标题可见（57px）且 8 个按钮均在视口内；TXT GBK/UTF-8 回归；PDF 导入后书架出现 PDF 徽标与首页 JPEG 封面、IndexedDB v2 仅保存 1 份 57,961 字节原始 PDF；第 1 页 canvas 1404×1986 非空白（worker 200）；下一页内容变化；放大 150% 画布 CSS 宽度 1404→2106；适应宽度回 100%；`readest:volume-key` next/prev；页码输入 4 渲染扫描页（darkRatio 0.14）；书架显示“已读 50%”、重开与刷新深链恢复第 2 页；`corrupt.pdf` / `encrypted.pdf` 提示“文件已损坏…”/“已加密，需要密码…”且不新增书；TTS 中文（`zh-CN`、每块 ≤90 字、段落高亮、暂停/继续/语速 1.5×/停止/离开阅读器 cancel）、章末自动续读下一章、英文（`en-US`、每块 ≤180 字符）、无引擎/无语音/仅在线音色提示、移动端 390×844 不破版；无外链请求、无 console/page 错误、无 4xx/5xx。**完整 E2E `scripts/e2e.mjs` 28/28 步、283/283 断言通过**（约 440 秒；A1 侧栏版本 `Read I.N.G v1.2.0 · 读懂每一页`、D20 设置页徽标/页脚 `v1.2.0`、E21 移动端设置页 `v1.2.0` 与阅读器顶栏 15/15、E23 意外 console/page/网络问题 0）。另有 PWA 断网实测 `scripts/qa-v120-offline.mjs` **5/5**（SW 安装即预缓存 187 项 PDF.js 资源与按需代码分片；断网后导入 PDF 并渲染第 1、2 页，worker 由 SW 响应）；`scripts/verify-pwa.mjs` **39/39**（缓存名 `read-ing-shell-v1.2.0`）。截图 `docs/screenshots/v120-*.png`（10 张，`qa-v120` 更新；完整 E2E 同时刷新 `docs/screenshots/` 默认验收图），完整记录 `release/verify-apk-v1.2.0.txt`。
+- **v1.1.1 保留**：`release/Read-ING-Android-v1.1.1.apk`（39,169,489 字节，SHA-256 `7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f`）与 `build-info-v1.1.1.json`、`.sha256` 均未被覆盖，构建前后哈希一致；这些未公开发布的 v1.1.1 产物仅保留在本地工作区，不纳入仓库（其 TXT 修复已包含在 v1.2.0 中）。
+- **设备未验证**：未在真机或模拟器安装；WebView 的 PDF canvas 渲染性能/大页面内存、原生 `NativeTtsPlugin` 与系统语音包发现、播放中暂停/继续（原生端无系统 pause，继续时会重读当前分块）、与 v1.1.1/v1.1.0 的覆盖升级及本地数据保留均待真机复核。浏览器自动化中 TTS 使用 mock 的 `speechSynthesis`，未真实发声。
 
 ### v1.1.0 本地签名构建
 
@@ -151,13 +166,13 @@ npm.cmd run android:sync     # 之后重新同步并构建
 ## 4. 安装
 
 ```powershell
-# 安装 v1.1.0；如已装同签名的 v1.0.2，可用同一命令覆盖升级
-adb install -r release\Read-ING-Android-v1.1.0.apk
+# 安装 v1.2.0（本地签名包）；如已装同签名的 v1.0.2 / v1.1.0 / v1.1.1，可用同一命令覆盖升级
+adb install -r release\Read-ING-Android-v1.2.0.apk
 ```
 
 - 需要 Android 6.0（API 23）及以上；首次安装需在手机上允许“安装未知来源应用”。
-- 覆盖升级需要相同包名、相同 Release 证书和更高的 `versionCode`。请保留旧版应用及数据，覆盖安装后核对书库、进度和设置；卸载或清除应用数据会删除本地数据。
-- 本机目前无已连接的真机，也未安装 Android 模拟器及系统镜像；v1.1.0 的覆盖升级和原生交互待设备验证。
+- 覆盖升级需要相同包名、相同 Release 证书和更高的 `versionCode`（v1.2.0 为 6，高于 v1.1.1 的 5 与 v1.1.0 的 4）。请保留旧版应用及数据，覆盖安装后核对书库、PDF 文件、进度和设置；卸载或清除应用数据会删除本地数据（含 IndexedDB 中的 PDF 字节）。
+- 本机目前无已连接的真机，也未安装 Android 模拟器及系统镜像；v1.2.0 的覆盖升级、PDF 渲染、原生系统 TTS 与既有原生交互均待设备验证。
 
 ---
 
@@ -235,7 +250,7 @@ Android 原生资源由 `@capacitor/assets generate --android` 生成：`mipmap-
 
 - `AndroidManifest.xml`：`android:usesCleartextTraffic="true"`（仅用于本地/用户自配 HTTP 接口，如 Ollama `http://…:11434`、局域网 mock 服务）、`android:allowBackup="false"`（AI Key 等仅存本地且不进系统备份）、仅申请 `INTERNET` 权限。
 - 桥接插件（`npx cap sync android` 后）：`@capacitor/app@7.1.2`、`@capacitor/filesystem@7.1.9`、`@capacitor/share@7.0.4` 三个原生插件。`android/capacitor.settings.gradle` 已 include `:capacitor-app` / `:capacitor-filesystem` / `:capacitor-share`；`android/app/capacitor.build.gradle` 已添加对应 `implementation project(...)`；`android/app/src/main/assets/capacitor.plugins.json` 已列出 `AppPlugin` / `FilesystemPlugin` / `SharePlugin`；`assets/capacitor.config.json` 的 `appName` 已同步为 `Read I.N.G`，`appId` 仍为 `com.readest.reader`。Web 端这些插件使用官方 no-op/Web 实现（仅原生分支才会被调用）。
-- 文件选择（EPUB / TXT / Markdown / HTML / FB2 / CBZ）：通过 Capacitor `BridgeWebChromeClient.onShowFileChooser` 调用系统文件选择器，无需额外存储权限；v1.1.0 的文件选择器交互待设备验证。
+- 文件选择（EPUB / TXT / Markdown / HTML / FB2 / CBZ / PDF）：通过 Capacitor `BridgeWebChromeClient.onShowFileChooser` 调用系统文件选择器，无需额外存储权限；v1.2.0 的 PDF 选择与 IndexedDB 持久化（`pdfFiles`，DB v2）待真机验证。
 - 路由：应用使用 `HashRouter`，WebView 加载 `https://localhost/` 即可，无需 history fallback。
 
 ### 7.1 原生导出（Phase 1.5 基础能力，UI 侧待接入）
@@ -333,4 +348,8 @@ window.dispatchEvent(new CustomEvent('readest:volume-key', { detail: { direction
 6. **字体体积**：离线中文字体分片使 APK 约 31 MB（`noto-serif-sc-extra` 6.26 MB、`noto-sans-sc-extra` 4.49 MB 最大）；SW 仅在运行时按需缓存实际用到的字体分片，不预缓存全部字体。
 7. **WebView 与浏览器差异**：无地址栏/安装提示/浏览器下载管理器；导出走系统分享面板；单词透镜会提供维基百科外链，其打开行为待 Android 设备验证。`webContentsDebuggingEnabled: false` 为发布默认，需要 `chrome://inspect` 调试时可在 `capacitor.config.ts` 临时改为 `true` 重新构建。
 8. **PWA 仅在生产构建注册 SW**：`npm run dev`（Vite 开发服务器）不注册；`vite preview` 与静态托管注册。`index.html` 内联的注册脚本会被 Vite 提升进入口 bundle，已实测生产 bundle 中包含注册逻辑且原生环境跳过。
-9. **最终交付构建**：v1.0.0 于 2026-12-28 完成（`release/Read-ING-Android-v1.0.0.apk`，32,634,454 字节，SHA-256 `b7149f14…b415c`，历史产物保留）；v1.0.1（CEFR 最终版，`release/Read-ING-Android-v1.0.1.apk`，38,400,346 字节，SHA-256 `07ada232…8d9e2`，`versionCode 2`，历史产物保留）之后，**v1.0.2 最终构建完成**（构建时间 2026-12-29T00:26:55.975Z）：`npm.cmd run android:apk`（web build 15.3s → cap sync 2.1s → `BUILD SUCCESSFUL in 41s`）产出 `release/Read-ING-Android-v1.0.2.apk`（39,102,636 字节 / 37.29 MB，SHA-256 `d8e36f00…d352a2`，`versionCode 3` / `versionName 1.0.2`），包含 TXT GBK/GB18030 自动识别与 CEFR 8276 词表单词透镜（入口 JS `index-Cf-qnJ_Z.js` 3.16 MB）；`assets/public` 与最终 `dist/` 337/337 一致，PWA 39/39，完整校验记录见 `release/verify-apk.txt`。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。
+9. **v1.2.0 新增能力的已知限制（均未实机验证）**：
+   - **PDF**：单页 canvas 渲染（一次仅保留当前页），保留原始页面外观但不支持重排/文字选择样式设置；加密 PDF 仅提示“已加密，需要密码”而不提供解密；不支持表单填写、注释编辑、文档内脚本与外部链接跳转；扫描版页面只按图像显示（无文本层，不参与语言检测）；导入时整份 PDF 原始字节写入 IndexedDB `pdfFiles`，受 WebView 存储配额限制，超大 PDF 可能导入失败；PDF 进度复用 `ReadingProgress` 的页码语义，不写阅读时长 sessions。Edge 实测 4 页样例在桌面 1404×1986（dpr=2）与移动端 390 宽均正常，但大页数/大幅面 PDF 的 WebView 内存与渲染耗时未在真机验证。
+   - **朗读**：Android 上原生插件 `NativeTts` 优先于 Web Speech（Android WebView 通常不提供 `speechSynthesis`）；原生插件以 `Locale.forLanguageTag` 设置语言，设备缺少对应中文/英文系统语音包时提示“当前设备没有可用的中文/英文语音”，需用户在系统设置中安装/启用 TTS 语音数据；Android `TextToSpeech` 没有系统级 pause，原生端的“继续”会重读当前分块（不是从句中续读）；`onDone/onError` 经主线程 Handler 回传，`TTS_SERVICE` 包可见性查询需真机复核。浏览器端 Web Speech 若只提供在线音色（`localService=false`），面板会显示联网提示；自动化仅在 Edge 中以 mock 的 `speechSynthesis` 验证状态流，未真实发声。
+   - **PWA 离线 PDF**：Service Worker `v1.2.0` 安装时预缓存 PDF.js worker/CMaps/标准字体（`pdfjs/manifest.json` 187 项）与按需 PDF 代码分片（`pdfjs/precache.json`），并忽略 `Vary` 以兼容静态托管/预览服务器；已用 Edge 断网实测导入并渲染第 1、2 页。首次访问必须在线完成安装与预缓存后才能离线使用（与 PWA 既有行为一致）；原生 APK 不注册 SW，资源全部在包内。
+10. **最终交付构建**：v1.0.0 于 2026-12-28 完成（`release/Read-ING-Android-v1.0.0.apk`，32,634,454 字节，SHA-256 `b7149f14…b415c`，历史产物保留）；v1.0.1（CEFR 最终版，`release/Read-ING-Android-v1.0.1.apk`，38,400,346 字节，SHA-256 `07ada232…8d9e2`，`versionCode 2`，历史产物保留）之后，**v1.0.2 最终构建完成**（构建时间 2026-12-29T00:26:55.975Z）：`npm.cmd run android:apk`（web build 15.3s → cap sync 2.1s → `BUILD SUCCESSFUL in 41s`）产出 `release/Read-ING-Android-v1.0.2.apk`（39,102,636 字节 / 37.29 MB，SHA-256 `d8e36f00…d352a2`，`versionCode 3` / `versionName 1.0.2`），包含 TXT GBK/GB18030 自动识别与 CEFR 8276 词表单词透镜（入口 JS `index-Cf-qnJ_Z.js` 3.16 MB）；`assets/public` 与最终 `dist/` 337/337 一致，PWA 39/39，完整校验记录见 `release/verify-apk.txt`。后续如再修改代码，请重新执行 `npm run build`、`npm test`、`npm run android:apk` 并更新校验记录。

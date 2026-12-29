@@ -1,0 +1,218 @@
+Read I.N.G — Android APK 最终校验记录（v1.2.0 Final Delivery Build）
+Generated: 2026-12-29T12:38:36.449Z · Build finished: 2026-12-29T12:36:11.704Z (build-info.json)
+Working dir: D:\AI\app\reading
+Note: 本文件为 UTF-8；v1.1.1 未发布 TXT 修复构建保留且未被覆盖。
+
+======================================================================
+1. 产物与哈希
+======================================================================
+APK path      : release/Read-ING-Android-v1.2.0.apk
+APK size      : 41,696,986 bytes (39.77 MB)
+APK SHA-256   : c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5
+SHA256 file   : release/Read-ING-Android-v1.2.0.apk.sha256
+                c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5  Read-ING-Android-v1.2.0.apk
+Build info    : release/build-info-v1.2.0.json (copy of release/build-info.json)
+  app=Read I.N.G, appId=com.readest.reader, version=1.2.0, variant=Release, signed=true,
+  builtAt=2026-12-29T12:36:11.704Z, apk=release/Read-ING-Android-v1.2.0.apk, apkSource=android/app/build/outputs/apk/release/app-release.apk,
+  sizeBytes=41696986, sizeMB=39.77,
+  sha256=c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5, distIndexSha256=1cc7910e7311b06711f60255ebcdd412127ec8f2db8e7b6559755b421740f1c4
+Build command : node scripts/build-android.mjs --release --skip-build  (reuses QA-final dist/ -> cap sync android -> gradle assembleRelease --no-daemon -> copy to release/)
+Build log     : release/build-android-v1.2.0.log
+  [build-android] cap sync android: npx.cmd cap sync android
+  [build-android] cap sync android done in 2.1s
+  [build-android] gradle assembleRelease: C:\Users\guan0\AppData\Local\Temp\opencode\gradle\gradle-8.11.1\bin\gradle.bat assembleRelease --no-daemon
+  BUILD SUCCESSFUL in 40s
+  229 actionable tasks: 38 executed, 191 up-to-date
+  [build-android] gradle assembleRelease done in 40.8s
+  [build-android] SUCCESS
+  APK     : D:\AI\app\reading\release\Read-ING-Android-v1.2.0.apk
+  Size    : 39.77 MB (41696986 bytes)
+  SHA-256 : c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5
+  Variant : Release (signed)
+Predecessor   : release/Read-ING-Android-v1.1.1.apk preserved untouched
+  v1.1.1 size : 39,169,489 bytes, SHA-256 7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f
+  v1.1.1 hash re-checked before and after this build: identical (matches release/build-info-v1.1.1.json).
+
+======================================================================
+2. aapt2 dump badging (excerpt)
+======================================================================
+  package: name='com.readest.reader' versionCode='6' versionName='1.2.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+  minSdkVersion:'23'
+  targetSdkVersion:'35'
+  uses-permission: name='android.permission.INTERNET'
+  uses-permission: name='com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+  application-label:'Read I.N.G'
+
+aapt2 dump permissions:
+  package: com.readest.reader
+  uses-permission: name='android.permission.INTERNET'
+  permission: com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+  uses-permission: name='com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+
+AndroidManifest.xml (aapt2 dump xmltree, excerpt):
+  E: queries (line=11)
+  A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.TTS_SERVICE" (Raw: "android.intent.action.TTS_SERVICE")
+  A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
+  A: http://schemas.android.com/apk/res/android:usesCleartextTraffic(0x010104ec)=true
+  E: activity (line=37)
+  A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.MAIN" (Raw: "android.intent.action.MAIN")
+  A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.LAUNCHER" (Raw: "android.intent.category.LAUNCHER")
+
+======================================================================
+3. 签名与对齐
+======================================================================
+apksigner verify --verbose --print-certs  -> exit 0
+  Verifies
+  Verified using v1 scheme (JAR signing): true
+  Verified using v2 scheme (APK Signature Scheme v2): true
+  Verified using v3 scheme (APK Signature Scheme v3): false
+  Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+  Verified using v4 scheme (APK Signature Scheme v4): false
+  Verified for SourceStamp: false
+  Number of signers: 1
+  Signer #1 certificate DN: CN=Readest, OU=Readest, O=Readest, L=Local, ST=Local, C=CN
+  Signer #1 certificate SHA-256 digest: 6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a
+  Signer #1 certificate SHA-1 digest: 0c8fbd250c90ee5c80b63938ef85806f70e78f9a
+  Signer #1 certificate MD5 digest: e7bb4523b6c333d184b9ccc72bf87089
+  Signer #1 key algorithm: RSA
+  Signer #1 key size (bits): 2048
+  Signer #1 public key SHA-256 digest: ff0068ab898fe911c07702ef3ab6599f2a3888c3a4658ec04af9c26a277cc407
+  Signer #1 public key SHA-1 digest: 30db45b4dc7f86048e42576fa7172839eb328f15
+  Signer #1 public key MD5 digest: a60885d96b471ad815b86308691c7f52
+zipalign -c -P 16 4  -> exit 0 (verified)
+
+======================================================================
+4. APK 内容审计（yauzl 解包逐文件 SHA-256）
+======================================================================
+======================================================================
+APK content audit (yauzl)
+======================================================================
+APK path      : release/Read-ING-Android-v1.2.0.apk
+APK size      : 41696986 bytes (39.77 MB)
+APK SHA-256   : c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5
+build-info    : version=1.2.0 signed=true builtAt=2026-12-29T12:36:11.704Z sha256=c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5
+sha256 match  : PASS
+zip entries   : 995 total, 995 files, 0 dirs
+uncompressed  : 52040074 bytes (49.63 MB), compressed 39.61 MB
+unexpected files (node_modules/src/.map/keystore/.git/.env/local.properties): none PASS
+largest entries:
+     7243364  classes.dex
+     6562644  assets/public/assets/noto-serif-sc-extra-wght-normal-CgZvrNjz.woff2
+     4703788  assets/public/assets/noto-sans-sc-extra-wght-normal-BpzSSRR2.woff2
+     3546472  assets/public/assets/index-hJHUa7cY.js
+     1417586  assets/public/assets/pdf.worker.min-rsCePomN.mjs
+     1417586  assets/public/pdfjs/pdf.worker.min.mjs
+      782692  res/YH.png
+      772745  res/W7.png
+----------------------------------------------------------------------
+assets/public/** vs dist/** (per-file SHA-256)
+----------------------------------------------------------------------
+dist files                         : 528
+APK assets/public files            : 530
+dist files present & hash-identical: 528/528
+missing in APK                     : 0
+hash mismatched                    : 0
+extra in APK (not in dist)         : 2 cordova.js(0B), cordova_plugins.js(0B)
+index.html sha256 (APK)            : 1cc7910e7311b06711f60255ebcdd412127ec8f2db8e7b6559755b421740f1c4
+index.html sha256 (build-info)     : 1cc7910e7311b06711f60255ebcdd412127ec8f2db8e7b6559755b421740f1c4 -> PASS
+entry JS                           : assets/index-hJHUa7cY.js (3546472 B)
+entry CSS                          : assets/index-C_f4McRu.css (606921 B)
+woff2 font shards                  : 324
+----------------------------------------------------------------------
+PDF.js assets bundled in APK (assets/public/pdfjs/**)
+----------------------------------------------------------------------
+files in APK pdfjs/            : 189 (3.22 MB)
+  cmaps/*.bcmap                : 168 (+ cmaps/LICENSE)
+  standard_fonts/ fonts        : 14 (10 pfb + 4 ttf) + licenses: LICENSE_FOXIT, LICENSE_LIBERATION
+  top-level / other            : LICENSE, manifest.json, pdf.worker.min.mjs, precache.json
+  pdf.worker.min.mjs    : PRESENT (1417586 B, sha256 bd88805178a26c72…)
+  manifest.json         : PRESENT (5035 B, sha256 c7af13e7ae4c1c28…)
+  LICENSE               : PRESENT (10174 B, sha256 0d542e0c8804e39a…)
+  manifest keys                : version, files
+  manifest listed assets       : 187, missing in APK: 0
+  worker == node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs : PASS
+  license files in APK pdfjs/  : assets/public/pdfjs/LICENSE, assets/public/pdfjs/cmaps/LICENSE, assets/public/pdfjs/standard_fonts/LICENSE_FOXIT, assets/public/pdfjs/standard_fonts/LICENSE_LIBERATION
+  dist worker present          : yes
+  other license/notice in public: assets/public/pdfjs/LICENSE, assets/public/pdfjs/cmaps/LICENSE, assets/public/pdfjs/standard_fonts/LICENSE_FOXIT, assets/public/pdfjs/standard_fonts/LICENSE_LIBERATION
+----------------------------------------------------------------------
+Capacitor assets
+----------------------------------------------------------------------
+capacitor.config.json: appId=com.readest.reader appName=Read I.N.G server.androidScheme=https allowMixedContent=true adjustMarginsForEdgeToEdge=force
+capacitor.plugins.json: com.capacitorjs.plugins.app.AppPlugin / @capacitor/app | com.capacitorjs.plugins.filesystem.FilesystemPlugin / @capacitor/filesystem | com.capacitorjs.plugins.share.SharePlugin / @capacitor/share
+----------------------------------------------------------------------
+DEX class presence
+----------------------------------------------------------------------
+dex files: classes.dex (7243364 B), classes2.dex (2440 B)
+  contains "Lcom/readest/reader/MainActivity;": yes
+  contains "Lcom/readest/reader/NativeTtsPlugin;": yes
+  contains "Lcom/readest/reader/NativeTtsPlugin$1;": yes
+  contains "NativeTts": yes
+  contains "readest:volume-key": yes
+  NativeTts* strings in dex: Lcom/readest/reader/NativeTtsPlugin$$ExternalSyntheticLambda0, Lcom/readest/reader/NativeTtsPlugin$$ExternalSyntheticLambda1, Lcom/readest/reader/NativeTtsPlugin$1, $Lcom/readest/reader/NativeTtsPlugin, NativeTts, NativeTtsPlugin
+----------------------------------------------------------------------
+Summary
+----------------------------------------------------------------------
+OVERALL: PASS
+
+======================================================================
+5. DEX（classes.dex）原生插件核对
+======================================================================
+dexdump -d classes.dex: Class descriptor 'Lcom/readest/reader/NativeTtsPlugin;' Superclass 'Lcom/getcapacitor/Plugin;'
+  methods: load, speak, stop, runSpeak, emit, handleOnDestroy (+ lambdas / UtteranceProgressListener 匿名类)
+  strings/bytecode: "onError", "onDone", "no_voice", TextToSpeech.setLanguage, setSpeechRate, QUEUE_FLUSH
+MainActivity.onCreate bytecode: const-class v0, Lcom/readest/reader/NativeTtsPlugin; invoke-virtual {v1, v0}, Lcom/readest/reader/MainActivity;.registerPlugin:(Ljava/lang/Class;)V before invoke-super BridgeActivity.onCreate
+MainActivity contains volume-key JS: window.dispatchEvent(new CustomEvent('readest:volume-key',{detail:{direction:'next'|'prev'}}))
+MainActivity / NativeTtsPlugin classes present in classes.dex: yes (see audit section)
+
+======================================================================
+6. 校验时 Web 侧验证状态（对应最终 dist/，APK 内 assets/public 逐文件一致）
+======================================================================
+- npx tsc --noEmit: exit 0
+- npm test (vitest): 17 test files passed, 290 tests passed (新增 core-version 2 项；core-pdf 7、core-tts 19、core-db 19、core-parsers 44、core-pdf-app 1)
+- npm run build: success; dist 528 files; entry JS assets/index-hJHUa7cY.js (3,546,472 B), CSS assets/index-C_f4McRu.css (606,921 B), PDF.js chunk assets/pdf-z6sF223D.js (379,017 B); index.html sha256 1cc7910e7311b06711f60255ebcdd412127ec8f2db8e7b6559755b421740f1c4
+- 界面版本来源：vite.config.ts 的 define 将 package.json version 注入 __APP_VERSION__，src/lib/version.ts 导出 APP_VERSION / APP_VERSION_LABEL，供侧栏与设置页关于区使用（界面无硬编码版本号）
+- dist hashes unchanged before/after cap sync + gradle assembleRelease (528/528 identical)
+- Edge QA scripts/qa-v120.mjs: 71/71 checks passed, 0 failed; 14 steps（含侧栏版本行、设置页关于区徽标/页脚均为 v1.2.0、移动端顶栏章节标题可见与 8 个按钮均在视口内）
+  OK   1. 书库：示例书 + 导入入口包含 PDF + 版本显示 v1.2.0 (4/4)
+  OK   2. TXT 回归：GBK 中文与 UTF-8 英文导入并打开 (5/5)
+  OK   3. 导入多页 PDF：书架封面/格式/IndexedDB 原始字节 (9/9)
+  OK   4. PDF 阅读：画布渲染、翻页、音量键、页码跳转与扫描页 (10/10)
+  OK   5. 保存页码与重开恢复（含刷新深链） (3/3)
+  OK   6. 损坏 / 密码保护 PDF 给出可读错误且不入库 (3/3)
+  OK   7. TTS 中文朗读（mock 语音）：播放/暂停/继续/语速/停止/离开停止/段落高亮 (16/16)
+  OK   7b. TTS 章末自动续读下一章 (1/1)
+  OK   8. TTS 英文朗读（en-US） (2/2)
+  OK   9. 桌面端运行时健康（无外链请求 / 无错误） (3/3)
+  OK   10. 平台不支持 / 无可用语音时显示提示 (3/3)
+  OK   11. 仅在线语音时明确提示（不静默使用外部语音服务） (1/1)
+  OK   12. 移动端（390×844）：PDF 与朗读面板不破版 (8/8)
+  OK   13. 最终运行时健康检查 (3/3)
+  screenshots: v120-library-pdf.png, v120-pdf-page1.png, v120-pdf-zoom.png, v120-pdf-scanned-page4.png, v120-tts-playing.png, v120-tts-english.png, v120-tts-unsupported.png, v120-tts-no-voice.png, v120-mobile-pdf.png, v120-mobile-tts.png
+- Edge offline PWA PDF check scripts/qa-v120-offline.mjs:
+  PASS  SW 安装即预缓存 PDF.js worker/CMaps/字体 与按需 PDF 代码分片 — {"total":198,"pdfjs":187,"worker":true,"license":true,"cmapCount":169,"fontCount":16,"pdfChunk":["/assets/pdf-z6sF223D.js"],"hasEntryJs":true}
+  PASS  页面由 Service Worker 接管
+  PASS  离线（断网）状态下导入并渲染 PDF 第 1 页 — {"page":"1","w":1244,"h":1760,"darkRatio":0.0891288034663891}
+  PASS  离线翻到第 2 页且画布非空白 — {"page":"2","w":1244,"h":1760,"darkRatio":0.0875553726610346}
+  PASS  PDF.js worker 请求由 Service Worker 响应 — [{"status":200,"fromSW":true,"path":"/pdfjs/pdf.worker.min.mjs"},{"status":200,"fromSW":true,"path":"/pdfjs/pdf.worker.min.mjs"}]
+  [qa-sw-pdf] 5/5 checks passed
+- PWA verification scripts/verify-pwa.mjs against preview of final dist:
+  PASS  cache created — read-ing-shell-v1.2.0
+  PASS  PWA icons cached
+  PASS  entry JS/CSS precached at install — /assets/index-C_f4McRu.css, /assets/index-hJHUa7cY.js
+  PASS  offline navigation falls back to cached shell
+  39/39 checks passed
+- 完整浏览器回归 scripts/e2e.mjs（production preview + Edge）：28/28 步、283/283 断言通过，0 失败；耗时 440.1s；意外 console/page/网络问题 0（intentional 6、AI 请求 30）
+  版本相关断言（APP_VERSION 固定 v1.2.0 并与 package.json 交叉校验）：
+    OK   A1 品牌为 Read I.N.G v1.2.0（title / 侧栏字标 / 版本行），页面可见文本无旧品牌 Readest :: {"title":"Read I.N.G · 读懂每一页","lockup":"Read I.N.G读懂每一页 · READ DEEPLY","version":"Read I.N.G v1.2.0 · 读懂每一页","manifest":"./manifest.webmanifest","themeColor":"#C35A3A"}
+    OK   D20 设置页关于区与全页使用 Read I.N.G v1.2.0，可见文本无旧品牌 Readest :: brand=Read I.N.G｜badge=v1.2.0｜version=Read I.N.G v1.2.0·离线可用，数据属于你·读懂每一页｜oldBrandVisible=false
+    OK   E21 移动端设置页：无横向溢出、AI 已配置、目标 15 分 / 空闲 45 秒、快捷键小抄含音量键且无 P/暂停行、版本 v1.2.0 :: {"vw":390,"sw":390,"badge":"已配置","goal":"15","idle":"45","kbd":true,"kbdCount":6,"kbdHasPause":false,"version":"v1.2.0","aiPanelWidth":328}
+  移动端阅读器顶栏（E21）：新增朗读按钮后 390px 宽度下压缩按钮宽度（34px / 返回 32px / AI 36px，间距 4px，内边距 6px），章节标题保持可见（实测标题宽 57px）且 8 个按钮全部在视口内；E21 15/15 通过
+
+======================================================================
+7. 设备验证状态与限制
+======================================================================
+- 本机无真机 / 模拟器：APK 未实机安装，覆盖升级、Android WebView 的 PDF canvas 渲染性能/内存、系统 TTS 原生插件（NativeTtsPlugin）与 TTS_SERVICE 语音包发现均待真机复核。
+- 浏览器实测使用 mock speechSynthesis（zh-CN/en-US 本机音色、空音色、仅在线音色、无 speechSynthesis 四种场景）；真实 Edge 系统语音未在自动化中发声。
+- PDF 阅读为单页 canvas 渲染（保留原始页面外观，不重排）；不支持密码解密、表单填写、注释编辑与文档内脚本；扫描版页仅按图像渲染（无文本层）。
+- PWA：SW v1.2.0 安装时预缓存 PDF.js worker/CMaps/标准字体（manifest 187 项）与按需 PDF 代码分片（pdfjs/precache.json），已用 Edge 断网实测导入并渲染第 1/2 页；SW 不缓存跨域 AI 请求。
+

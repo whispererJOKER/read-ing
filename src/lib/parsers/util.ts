@@ -55,6 +55,7 @@ export interface ParsedBookInput {
   format: BookFormat;
   coverUrl?: string;
   chapters: Chapter[];
+  pageCount?: number;
   sourceFileName?: string;
 }
 
@@ -73,6 +74,7 @@ export function finalizeParsedBook(input: ParsedBookInput): ParsedBook {
     totalWords,
   };
   if (input.coverUrl) book.coverUrl = input.coverUrl;
+  if (input.pageCount !== undefined) book.pageCount = input.pageCount;
   if (input.sourceFileName) book.sourceFileName = input.sourceFileName;
   return book;
 }

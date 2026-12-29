@@ -24,6 +24,7 @@ const EN_CHAPTER_RE = new RegExp(
   'i',
 );
 const EN_SPECIAL_RE = /^(?:prologue|epilogue|interlude|preface|foreword|afterword)\b(.*)$/i;
+const MAX_WRAPPED_PARAGRAPH_CHARS = 4_096;
 
 function cleanHeadingTitle(raw: string): string {
   return raw
@@ -75,22 +76,26 @@ export function matchTxtHeading(line: string): string | null {
 export function textLinesToBlocks(lines: string[]): RawBlock[] {
   const paragraphs: string[][] = [];
   let current: string[] = [];
+  let currentChars = 0;
 
   const flushParagraph = (): void => {
     if (current.length === 0) return;
     paragraphs.push(current);
     current = [];
+    currentChars = 0;
   };
 
   for (const rawLine of lines) {
-    const line = rawLine.replace(/\r$/, '');
-    if (line.trim() === '') {
+    const line = rawLine.trim();
+    if (line === '') {
       flushParagraph();
       continue;
     }
-    const indented = /^(?:\u3000+|\t| {2,})/.test(line);
-    if (indented && current.length > 0) flushParagraph();
+    const indented = /^(?:\u3000+|\t| {2,})/.test(rawLine);
+    if (indented || currentChars + line.length > MAX_WRAPPED_PARAGRAPH_CHARS) flushParagraph();
+    if (current.length > 0) currentChars += 1;
     current.push(line);
+    currentChars += line.length;
   }
   flushParagraph();
 
@@ -154,7 +159,7 @@ export function parseTxt(text: string, fileName = ''): ParsedBook {
     if (normalized.trim().length === 0) {
       throw new Error('未能解析该 TXT：文件内容为空');
     }
-    throw new Error('未能解析该 TXT：未找到正文内容');
+    chapters.push(buildChapter(0, '正文', textLinesToBlocks(lines)));
   }
 
   const bookTitle = titleFromFileName(fileName) || cleanHeadingTitle(rawChapters[0]?.title || '') || '未命名文档';

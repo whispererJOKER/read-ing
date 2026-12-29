@@ -7,7 +7,7 @@
 // 书籍与内容
 // ---------------------------------------------------------------------------
 
-export type BookFormat = 'epub' | 'txt' | 'md' | 'sample' | 'html' | 'fb2' | 'cbz';
+export type BookFormat = 'epub' | 'txt' | 'md' | 'sample' | 'html' | 'fb2' | 'cbz' | 'pdf';
 export type BookLanguage = 'zh' | 'en' | 'mixed';
 export type BlockType =
   | 'paragraph'
@@ -61,6 +61,8 @@ export interface Book {
   coverStyle: number;
   chapters: Chapter[];
   totalWords: number;
+  /** PDF 页数（仅 format === 'pdf'） */
+  pageCount?: number;
   addedAt: number;
   lastOpenedAt?: number;
   sourceFileName?: string;
@@ -68,7 +70,7 @@ export interface Book {
 }
 
 /**
- * 解析器（EPUB / TXT / Markdown）的产物：尚未分配 id / addedAt / coverStyle。
+ * 解析器（EPUB / TXT / Markdown / HTML / FB2 / CBZ / PDF）的产物：尚未分配 id / addedAt / coverStyle。
  * parseBookFile 会补齐这些字段得到完整的 Book。
  */
 export interface ParsedBook {
@@ -81,7 +83,16 @@ export interface ParsedBook {
   coverStyle?: number;
   chapters: Chapter[];
   totalWords: number;
+  pageCount?: number;
   sourceFileName?: string;
+}
+
+/** IndexedDB `pdfFiles` 记录：原始 PDF 字节，供离线打开（不整册渲染入库） */
+export interface PdfFileRecord {
+  bookId: string;
+  data: Uint8Array;
+  size: number;
+  addedAt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +355,7 @@ export interface ExportBookMeta {
   coverStyle: number;
   totalWords: number;
   chapterCount: number;
+  pageCount?: number;
   addedAt: number;
   lastOpenedAt?: number;
   sourceFileName?: string;

@@ -1,4 +1,4 @@
-import { ArrowLeft, Bookmark, Languages, Loader2, NotebookPen, PanelLeft, Search } from 'lucide-react';
+import { ArrowLeft, Bookmark, Languages, Loader2, NotebookPen, PanelLeft, Search, Volume2 } from 'lucide-react';
 import clsx from 'clsx';
 
 export interface ReaderToolbarProps {
@@ -15,12 +15,15 @@ export interface ReaderToolbarProps {
   annotationsOpen: boolean;
   appearanceOpen: boolean;
   searchOpen: boolean;
+  ttsOpen: boolean;
+  ttsStatus: 'idle' | 'playing' | 'paused' | 'error';
   onBack: () => void;
   onToggleBookmark: () => void;
   onOpenSearch: () => void;
   onOpenToc: () => void;
   onOpenAnnotations: () => void;
   onAiClick: () => void;
+  onTtsClick: () => void;
   onOpenAppearance: () => void;
 }
 
@@ -42,12 +45,15 @@ export default function ReaderToolbar({
   annotationsOpen,
   appearanceOpen,
   searchOpen,
+  ttsOpen,
+  ttsStatus,
   onBack,
   onToggleBookmark,
   onOpenSearch,
   onOpenToc,
   onOpenAnnotations,
   onAiClick,
+  onTtsClick,
   onOpenAppearance,
 }: ReaderToolbarProps) {
   const clamped = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0));
@@ -156,6 +162,39 @@ export default function ReaderToolbar({
             title="笔记与书签"
           >
             <NotebookPen size={19} strokeWidth={1.9} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            className={clsx(
+              'reader-tool-btn',
+              'reader-tool-btn--tts',
+              ttsOpen && 'is-open',
+              (ttsStatus === 'playing' || ttsStatus === 'paused') && 'is-on',
+            )}
+            data-toolbar-action="tts"
+            onClick={onTtsClick}
+            aria-label={
+              ttsStatus === 'playing'
+                ? '朗读（正在朗读，点击打开朗读面板）'
+                : ttsStatus === 'paused'
+                  ? '朗读（已暂停，点击打开朗读面板）'
+                  : '朗读（中英文语音朗读）'
+            }
+            aria-haspopup="dialog"
+            aria-expanded={ttsOpen}
+            title="朗读（中英文语音朗读）"
+          >
+            <Volume2 size={18} strokeWidth={1.9} aria-hidden="true" />
+            <span className="reader-ai-btn-text reader-tts-btn-text">朗读</span>
+            <span
+              className={clsx(
+                'reader-ai-indicator',
+                'reader-ai-indicator--dot',
+                ttsStatus === 'playing' || ttsStatus === 'paused' ? 'is-on' : 'is-off',
+              )}
+              aria-hidden="true"
+            />
           </button>
 
           <button

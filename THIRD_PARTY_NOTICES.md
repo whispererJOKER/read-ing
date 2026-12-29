@@ -30,3 +30,13 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - 来源：<https://github.com/highlightjs/highlight.js>
 - 许可：BSD-3-Clause License（Copyright © 2006, Ivan Sagalaev and contributors）。
 - 用途：阅读器代码块语法高亮（运行时依赖 `highlight.js`）。
+
+## PDF.js（pdfjs-dist）
+
+- 来源：<https://github.com/mozilla/pdf.js>（npm 包 `pdfjs-dist`，当前使用 4.10.38 legacy 构建）。
+- 许可：Apache License 2.0。
+- 用途：本地 PDF 导入校验、元数据读取与阅读器逐页 canvas 渲染；随应用打包的 worker、CMaps 与标准字体位于 `public/pdfjs/`（由 `scripts/copy-pdfjs-assets.mjs` 从 `pdfjs-dist` 复制，许可证见 `public/pdfjs/LICENSE`）。
+
+## Android 系统 TTS
+
+- 使用 Android 平台自带的 `android.speech.tts.TextToSpeech`（通过本地 Capacitor 插件 `NativeTts` 调用），不依赖第三方 SDK；Web 端降级使用浏览器 Web Speech API。

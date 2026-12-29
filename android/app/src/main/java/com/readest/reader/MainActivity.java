@@ -1,5 +1,6 @@
 package com.readest.reader;
 
+import android.os.Bundle;
 import android.view.KeyEvent;
 import android.webkit.WebView;
 
@@ -26,6 +27,12 @@ public class MainActivity extends BridgeActivity {
         "window.dispatchEvent(new CustomEvent('readest:volume-key',{detail:{direction:'next'}}))";
     private static final String JS_VOLUME_PREV =
         "window.dispatchEvent(new CustomEvent('readest:volume-key',{detail:{direction:'prev'}}))";
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(NativeTtsPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
