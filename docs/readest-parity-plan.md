@@ -2,7 +2,7 @@
 
 > **调研对象**：[readest/readest](https://github.com/readest/readest)（许可证 **AGPL-3.0**；GitHub API 观测：`pushed_at 2026-12-29T15:09:40Z`、约 27,914 stars、仓库约 634 MB；最新 Release **v0.12.26**，发布于 `2026-11-26T18:33:38Z`）。
 > **调研日期**：2026-12-29（所有 URL 均为当日访问；2026-12-30 按本轮 P3 交付更新状态；上游功能迭代很快，实施前需按最新 Release/文档复核）。
-> **对标基线**：Read I.N.G `1.5.0`（本轮在 v1.3.0 已发布基础上并入 P3：标注中心、完整本地 ZIP 备份/导入、生词本与离线词典候选、选区多目标翻译、有界前向预翻译，以及阅读器界面整理；版本尚未推送/发布）。本文只把**当前仓库中真实存在并经验证**的能力标为「已实现」，其余一律「部分实现 / 未实现」。
+> **对标基线**：Read I.N.G `1.6.0`（F5 粘贴文本 + DOCX/RTF 导入已交付；上一基线 `1.5.0`）（本轮在 v1.3.0 已发布基础上并入 P3：标注中心、完整本地 ZIP 备份/导入、生词本与离线词典候选、选区多目标翻译、有界前向预翻译，以及阅读器界面整理；版本尚未推送/发布）。本文只把**当前仓库中真实存在并经验证**的能力标为「已实现」，其余一律「部分实现 / 未实现」。
 > **口径说明**：上游能力来自官方 README、GitHub Releases 正文与官方文档目录（见第 1 节来源）。除明确注明外，**未安装/拆解上游应用进行实测**；上游 README/Release 的描述不等于 Read I.N.G 已完成，也不等于上游每个细节都已核实。
 
 ---
@@ -37,11 +37,11 @@
 
 ## 3. 状态总览（按领域）
 
-状态口径：**已实现**＝代码存在且有本地单测/真实浏览器 QA 证据；**部分实现**＝已有可用子集但明确缺项；**未实现**＝无可用实现。基线为 v1.5.0 工作区（v1.3.0 已发布 + 本轮 P3 交付；未真机验证项单独标注）。
+状态口径：**已实现**＝代码存在且有本地单测/真实浏览器 QA 证据；**部分实现**＝已有可用子集但明确缺项；**未实现**＝无可用实现。基线为 v1.6.0 工作区（v1.5.0 已发布 + v1.6.0 F5 粘贴文本/DOCX/RTF 导入；未真机验证项单独标注）。
 
 | 领域 | 已实现 | 部分实现 | 未实现（上游已有或已计划） |
 | --- | --- | --- | --- |
-| 文件格式 / 导入 | EPUB、TXT（UTF-8/UTF-16/GBK/GB18030/Big5 回退）、Markdown、HTML（静态导入）、FB2、CBZ（≤200 页/≤80 MiB）、PDF（PDF.js 单页 canvas，无文本层） | HTML 仅本地静态导入 | MOBI/KF8(AZW3)、固定版式 EPUB/DRM、PDF 文本选择/搜索/多页双栏、扫描 PDF OCR、粘贴文本/Word/RTF 导入、网页剪藏/网页小说导入 |
+| 文件格式 / 导入 | EPUB、TXT（UTF-8/UTF-16/GBK/GB18030/Big5 回退）、Markdown、HTML（静态导入）、FB2、CBZ（≤200 页/≤80 MiB）、PDF（PDF.js 单页 canvas，无文本层）、**v1.6.0 粘贴文本 + DOCX（OOXML 段落/标题/列表/粗斜体下划线/换行/表格/核心属性）+ RTF（分组/Unicode/代码页/标题/列表/粗斜体下划线，跳过字体表/图片/域指令）** | HTML 仅本地静态导入；DOCX/RTF 不导入图片（DOCX 忽略页眉页脚/批注/修订删除内容；RTF 不导入表格/图片/嵌入对象）；粘贴文本以 TXT 入库 | MOBI/KF8(AZW3)、固定版式 EPUB/DRM、PDF 文本选择/搜索/多页双栏、扫描 PDF OCR、网页剪藏/网页小说导入 |
 | 阅读模式 / 版式 | 上下滚动；v1.3.0 左右翻页（单/双列自动、按容器/字号/字体/间距/字体加载重排、键盘/点击区/音量键/轻扫、锚点段落恢复）；8 字体、字重、字号、行距、段距、字距、缩进、对齐、版心、3 主题 | 双列阈值/版心为固定公式；翻页无纸页/卷曲动画；PDF 单页仅按钮缩放/适应宽度 | 自定义主题色/背景纹理、独立书库主题、e-ink 模式、忽略出版商字体、对话高亮、页眉页脚自定义、自动滚动/自动翻页、翻页手势/纸页动画、分栏间距设置、RTL/漫画页序、并排阅读双书、PDF 捏合缩放/对比度/跨页双栏 |
 | 搜索 | 书内全文搜索（跨章节、最多 100 条、命中高亮/跳转）；书库按书名/作者/简介搜索 | 搜索仅普通子串 | 书库/全库全文索引与模糊/近似词搜索、正则搜索、按章节分组浏览、搜索历史 |
 | 标注 / 笔记 | 旧版整段划线/笔记/书签；v1.3.0 任意选区标注（4 色、上下文笔记、编辑/删除、锚点、跨块、触屏）；**v1.5.0 标注中心**统一查阅选区/旧高亮/旧笔记/书签，按类型/书/颜色/关键词筛选、定位原文、编辑/删除；Markdown/CSV 可读导出；每段三按钮移除，整段操作迁入选区浮层 | 仍缺全屏 linked-writing Notebook、即时标注模式、工具栏自定义、跨页扩选、引文卡片/二维码/手写；无标注导入文件（整库 ZIP 备份可恢复） | Notebook 写作工作区（as-you-type 保存、笔记互链）、即时标注/双指/长按即时高亮、复制标注深链、公式/手写/笔输入、跨页扩选、全局重复文本笔记、朗读/单词高亮与标注样式统一、引文卡片、按样式导出、Readwise/Notion/Obsidian/CrossPoint 同步、Anki 卡片 |
@@ -51,7 +51,7 @@
 | OPDS / Calibre | 无 | 无 | OPDS 目录浏览/搜索/分组/下载入库、Calibre 书库集成、Audiobookshelf/BookOrbit 集成、Calibre/CrossPoint 插件 |
 | TTS / 朗读 | 系统 TTS（Android 原生 TextToSpeech 插件 + Web Speech）：播放/暂停/继续/停止、0.75×–2×、中/英文、段落高亮、章末续读、离开停止、无语音/仅在线音色提示 | 仅中文/英文；仅段落级高亮；无音色列表/选择 | 多语种与混合书内语言切换、音色列表/试听/收藏/过滤、每语言默认音色、逐词/逐句高亮粒度、A-B 循环、定时停止、桌面 Now Playing/Android Auto/CarPlay/后台播放、离线音色下载、Premium 在线音色与 OpenAI 兼容语音服务、歌词式视图、Edge 语音、跳过括号朗读、朗读时禁用音量翻页冲突 |
 | 有声书 / 跟读 | 无 | 无 | 本地音频导入与播放（MP3/M4A/M4B）、有声书配对（EPUB+音频）、EPUB3 Media Overlays 定时高亮、Audiobookshelf/BookOrbit 流式与离线下载、睡眠定时（章末停止）、跟读定位 |
-| 同步 / 生态 | 本地 IndexedDB；JSON 导出（脱敏）；**v1.5.0 完整本地 ZIP 备份/导入**：EPUB/TXT/MD/HTML/FB2/CBZ 原始字节 + PDF 字节、书籍/进度/会话/脱敏设置/旧 annotations/选区标注/书签/译文/生词本；manifest schema+相对路径+大小+SHA-256；路径穿越/重复条目/伪造大小/解压上限/压缩炸弹/哈希/引用完整性校验；事务写入；合并不覆盖现有书/数据，清空还原需显式确认；旧 JSON 合并兼容 | 无云端/WebDAV/KOSync 同步；无备份加密（本地文件由用户自行保管） | Readest Cloud/账号、WebDAV、Google Drive、OneDrive、iCloud、S3 自定义字体/主题同步、设备管理/登出、KOSync/KOReader 同步、CrossPoint、Notion/Readwise/Obsidian/Grimmory/BookOrbit/Hardcover/Pagebound、跨设备统计合并与冲突合并 |
+| 同步 / 生态 | 本地 IndexedDB；JSON 导出（脱敏）；**v1.5.0 完整本地 ZIP 备份/导入**（**v1.6.0 扩展至 EPUB/TXT/MD/HTML/FB2/CBZ/DOCX/RTF 原始字节 + PDF 字节**）：书籍/进度/会话/脱敏设置/旧 annotations/选区标注/书签/译文/生词本；manifest schema+相对路径+大小+SHA-256；路径穿越/重复条目/伪造大小/解压上限/压缩炸弹/哈希/引用完整性校验；事务写入；合并不覆盖现有书/数据，清空还原需显式确认；旧 JSON 合并兼容 | 无云端/WebDAV/KOSync 同步；无备份加密（本地文件由用户自行保管） | Readest Cloud/账号、WebDAV、Google Drive、OneDrive、iCloud、S3 自定义字体/主题同步、设备管理/登出、KOSync/KOReader 同步、CrossPoint、Notion/Readwise/Obsidian/Grimmory/BookOrbit/Hardcover/Pagebound、跨设备统计合并与冲突合并 |
 | 无障碍 | 基本键盘快捷键（方向键/空格/j/k/b/t 等）、ARIA 标签、Esc 关闭弹层、焦点样式 | 未做系统化读屏/全键盘审计 | 完整键盘导航与读屏支持（VoiceOver/TalkBack/NVDA/Orca）、键盘扩展文本选择（Shift/Ctrl/Option+方向键）、自选键盘/鼠标快捷键、页面级 aria-live 与焦点陷阱完备性 |
 | 辅助 / 专注 | 无 | 无 | 阅读标尺（直线/可调）、逐段专注模式（paragraph mode）、速读（RSVP/Word Runner）、自动滚动滚轮式翻页、e-ink 刷新、翻页动画、页脚进度条/章节刻度、页数跳转条、下拉书签 |
 | 平台原生 / 其他 | Capacitor Android：音量键翻页、返回键、系统分享导出、状态持久化；PWA 离线壳 + PDF.js 预缓存 | Android 仅基础壳 | 文件关联 / Open With / Intent filter、系统分享面板接收文件、主屏小组件、Apple Pencil/Android 手写笔手势翻页、E-ink 设备优化、iOS/macOS/Windows/Linux 原生壳（Tauri 生态，非本项目当前平台）、MCP 服务、国际化界面（上游 53%+ 语言覆盖；本项目基本为中文）、引文卡片/二维码/附近 BookDrop 传书 |
@@ -71,7 +71,7 @@
 | F2 | README：Scroll/Page View Modes；Release v0.12.26「Page turns are faster…two-page mode keeps spreads together」 | v1.3.0 已实现文本 scroll/page（单双列自动、重排、键盘/点击区/音量/轻扫、页码恢复）；PDF 仍固定单页 | 缺页眉页脚自定义、翻页动画（paper curl/Page Flip）、页脚进度条/章节刻度、双页跨页对齐策略设置、自动翻页/滚动 | P3/P4 | 现有分页验收保持通过；新增「纸页动画」开关时默认不影响性能：切换后翻页帧率不卡顿；双页模式跨页内容按整跨显示；均需 Edge 桌面 + 390 移动截图与断言 |
 | F3 | README：Customize Font and Layout；Release v0.12.20「ignore publisher fonts…dialogue highlighting…column gap」；v0.12.8「separate theme modes and colors / e-ink」 | 部分实现：8 字体/字重/字号/行距/段距/字距/缩进/对齐/版心/3 主题 | 缺自定义主题色与背景纹理、书库/阅读器独立主题、e-ink、忽略出版商字体、对话高亮、分栏间距可调、自定义字体导入（含 OFL/许可校验） | P3 | 设置项均有 `data-*` 钩子；PDF 除外，文本书切换任一主题/字体/分栏间距后分页重排且锚点段落仍在当前页；主题配置刷新后持久；单测覆盖默认值/钳制/旧数据迁移 |
 | F4 | README：PDF 支持；Release v0.12.26（PDF 并排与拖拽分隔）、v0.12.16（隐藏 PDF 目录缩略图）、v0.12.12（主题混合/缩略图/扫描 PDF 选区）、v0.12.10（翻页动画） | 部分实现：PDF.js 单页 canvas，翻页/页码/缩放（50–300%）/适应宽度/进度/音量键；加密提示、无解密 | 缺 PDF 文本层选区/复制/高亮、跨页选择、扫描 PDF 选区、缩略图目录、对比度/主题混合、捏合缩放/平移、并排 PDF、翻页动画、表单/注释 | P4（高优先扫描/文本层需先评估 PDF.js text layer 许可/性能） | 含文本层 PDF 可选词/句、复制；扫描 PDF 不声称可搜索 OCR；并排 PDF 可拖拽分隔且内存上限有提示；单测/真实 PDF fixture/Edge + 移动端验证 + APK 资源核对 |
-| F5 | Release v0.12.10（HTML 文件作为书）、v0.12.20（粘贴文本、Word/RTF 导入） | 部分实现：本地 HTML 静态导入（去脚本/样式）；无粘贴/Word/RTF | 缺粘贴正文创建书、DOCX/RTF 解析（OOXML 解析可用既有 JSZip；需许可核验） | P3 | 粘贴 2 万字文本生成可读书并持久；导入含标题/粗体/列表的 DOCX；RTF 基本段落；不支持项提示且不崩溃；单测解析 + 书库导入 E2E |
+| F5 | Release v0.12.10（HTML 文件作为书）、v0.12.20（粘贴文本、Word/RTF 导入） | **已实现（v1.6.0）**：书库「粘贴文本」弹窗（标题/作者可选，正文必填，自动按章节标题分章，本地入库为 TXT 且原文写入 `bookFiles`）；**DOCX**（复用既有 MIT JSZip，自写 OOXML 解析：段落/Heading 1–6 与 outlineLvl 切章/列表/粗斜体下划线/换行/表格/核心属性；路径穿越/重复条目/大小/压缩比 ZIP 校验）；**RTF**（自写单遍解析：分组、`\uN` Unicode 含负值代理对、`\'hh` 与 `\ansicpg` 代码页、标题/列表/粗斜体下划线、跳过字体表/图片/域指令）；ZIP 完整备份纳入 docx/rtf 原始字节；无新增第三方依赖（JSZip 为既有依赖，已记入 THIRD_PARTY_NOTICES） | DOCX/RTF 暂不导入图片（DOCX 还忽略页眉页脚/批注/修订删除；RTF 不导入表格/嵌入对象）；不支持旧版 `.doc` / 加密 DOCX，给出可读错误 | 加密 DOCX/旧 `.doc` 支持（需额外解析方案与许可核验）；图片与富媒体导入 | P3（已完成） | 粘贴 2 万字文本生成可读书并持久；导入含标题/粗体/列表/表格的 DOCX；RTF 段落/Unicode/代码页；不支持/损坏/恶意 ZIP 提示且不改书库；单测解析/安全/备份 + Edge E2E（`scripts/qa-v160.mjs`）|
 | F6 | README：Web Page Clipping / From Web Browser / Web Novel；Release v0.12.6、v0.12.8 | 未实现 | 浏览器 CORS/登录态限制；需用户主动触发的 URL 拉取或浏览器扩展/Share 目标；不静默联网、不内置代理；需 Readability 类正文提取库（许可证核验） | P4 | 用户输入 URL 后明确提示将联网，可取消；正文/标题/图片入库并可读；失败/CORS 有可读提示；不在后台自行抓取；提供本地 HTML 粘贴作为离线替代 |
 | F7 | README：File Association and Open With；Release v0.12.6（Nearby BookDrop）、v0.12.26 等 | 未实现 | Android Manifest intent-filter / 分享接收；PWA File Handling API 仅 Chromium 桌面支持有限 | P4 | Android 静态校验 Manifest intent-filter（EPUB/PDF/TXT 等）与 aapt2 badging；Web 端 share_target/file_handlers 不破坏 SW 校验；真机限制如实记录 |
 | F8 | README：Parallel Read；Release v0.12.26 PDF 并排 | 未实现 | 需双阅读器实例（各含分页/进度/TTS 冲突）；平板/桌面横屏 | P4 | 桌面 ≥1024 宽可开启双书分屏；两书独立翻页/主题/进度；刷新恢复；390 宽禁用并提示；E2E 断言两栏几何与独立页码 |
@@ -96,7 +96,7 @@
 | L1 | README：Full-Text Search（书内 + across current library shelf）；Release v0.12.1（全库全文模糊/近似词）、v0.11.16（regex/nearby modes） | 部分实现：书内全文搜索可用（v1.3.0 分页模式跳转正常）；书库仅搜元数据 | 缺书库全文索引（跨书正文）、正则/近似词/模糊匹配、结果按章分组、搜索历史；超大书库需增量索引/worker 避免卡 UI | P3 | 书库输入关键词可命中 3 本示例书正文并跳转到书内命中位置；正则模式非法表达式给出可读提示；索引在导入/删除后一致更新；单测搜索纯函数 + Edge E2E + 性能预算（万段文本搜索 <1s） |
 | L2 | README：Library Management；Release v0.12.26（多字段优先级排序、拖拽排序、按字段搜索）、v0.12.20（合集 bundle、封面搜索）、v0.12.10（bookshelves、批量标签）、v0.11.16（Recently Read shelf） | 部分实现：导入/删除/搜索/筛选/排序/继续阅读/恢复示例；删除确认 | 缺合集/分组/标签、批量操作、元数据编辑、自定义排序、按字段（作者/系列/页数）搜索、封面搜索/隐藏、最近阅读架、页数统计（非 PDF 书）、独立书库背景、重复检测 | P3 | 可建合集并拖拽排序、批量加标签；刷新/重开持久；删合集不删书；页面无横向溢出；旧书库 UI 回归无损；单测筛选/排序纯函数 + Edge E2E |
 | L3 | Release v0.12.1（page counts in book details）、v0.12.16（Pages sort/filter） | 部分实现：PDF 显示总页数；文本书仅字数/约当页数 | 需要 EPUB 分页页数或按引擎估算；与分页模式页数口径说明一致 | P3 | 书详情显示真实/估算页数并标注口径；按页数排序与筛选可用；不同字号下不误导（说明为估算或按当前排版） |
-| L4 | Release v0.12.20（import pasted text / Word / RTF）、v0.12.8（Web Imports） | 未实现 | 同 F5/F6 | P3/P4 | 同 F5/F6 |
+| L4 | Release v0.12.20（import pasted text / Word / RTF）、v0.12.8（Web Imports） | **已实现粘贴文本 / DOCX / RTF（v1.6.0，同 F5）**；Web Imports 仍未实现（同 F6） | Web 剪藏同 F6 | P3/P4 | 粘贴/DOCX/RTF 验收见 F5；Web Imports 见 F6 |
 | L5 | README：OPDS/Calibre Integration；Release v0.12.10（OPDS 有声书流）、v0.11.16（OPDS self link） | 未实现 | 需 OPDS 1/2 Atom/JSON 解析、认证（Basic/自定义 header）与下载入库；Calibre 内容服务器/OPDS 兼容；网络失败提示；不内置目录 | P4 | 添加 OPDS 目录（可指向本地 mock server）→ 浏览分组/搜索/下载 EPUB 入书架；凭据只存本机并可清除；证书错误/超时提示；mock OPDS 服务单测 + Edge E2E；真机网络限制写明 |
 | L6 | README：Download / 多平台 | 已实现本地 APK + PWA；无账号/云书架 | 不照搬付费账号/礼品卡/二维码登录 | 不纳入 | — |
 
@@ -154,7 +154,14 @@
 ### P2.5 · v1.3.0（已发布基线）
 - 已交付：文本 scroll/page 分页；选区高亮/笔记；DB v3 `selectionAnnotations`；版本单一来源。
 
-### P3 · v1.5.0（本轮合并交付：标注工作台 + 完整本地备份 + 生词本 + 阅读器整理）
+### v1.6.0（F5 / L4 切片交付：粘贴文本 + DOCX + RTF 导入）
+- **粘贴文本**：书库工具栏入口 + 弹窗（标题/作者可选、正文必填、字符计数与 2,000,000 字符上限），本地入库为 TXT（`bookFiles` 保存原文与 SHA-256），自动按「第X章 / Chapter N / # 标题」分章；390px 移动端按钮仅图标、弹窗无横向溢出。
+- **DOCX**：`src/lib/parsers/docx.ts`（复用既有 JSZip 与 `inspectZipContainer` 安全校验）；识别 `word/document.xml`、`word/styles.xml`（Heading 样式映射）与 `docProps/core.xml`（书名/作者/简介）；支持段落、Heading 1 切章、outlineLvl、列表、粗体/斜体/下划线、换行、表格（行转段落）、超链接文本；不导入图片/页眉页脚/批注/修订删除文本；限制：ZIP ≤ 40 MiB、解压总量 ≤ 80 MiB、XML ≤ 16 MiB、≤ 50,000 段。
+- **RTF**：`src/lib/parsers/rtf.ts`（自写单遍扫描，无新依赖）；支持分组与忽略目标（字体表/颜色表/样式表/图片/域指令/页眉页脚等）、`\uN` Unicode 含负值代理对、`\'hh` + `\ansicpg` 代码页（内置 windows-1252 精确映射；GBK/GB18030/Big5 等经 TextDecoder）、`\outlinelevel` 与 Heading 样式切章、列表段落、粗体/斜体/下划线、`\line`、`\tab`、`\bin` 跳过；限制 ≤ 20 MiB、嵌套 ≤ 200、≤ 50,000 段；不导入图片/表格/嵌入对象。
+- **备份/兼容**：`BookFormat` 增加 `docx`/`rtf`，ZIP 完整备份白名单、扩展名、原始文件头校验（PK / `{\rtf`）同步扩展；旧备份与 DB v5 数据零迁移；无新增 DB store。
+- **验证**：`tests/core-import-formats.test.ts`（12 项：DOCX/RTF/粘贴/恶意 ZIP/错误边界）、`core-app.test.tsx`（`importPastedText` 持久化）、`scripts/qa-v160.mjs`（真实 Edge 7 步：粘贴/导入/阅读器渲染/XSS 不执行/损坏提示/备份删除还原/移动端）；完整回归与 APK 结果见 README 与 `docs/verify-apk-v1.6.0.txt`。**未验证**：Android 真机/模拟器导入与渲染。
+
+### P3 · v1.5.0（已交付：标注工作台 + 完整本地备份 + 生词本 + 阅读器整理）
 **本轮已交付（可验收）**：
 - **A1/A2 标注中心**：标注 / 生词本双视图；按类型/书籍/颜色/关键词筛选与排序；定位原文并自动打开选区编辑浮层；编辑选区颜色/笔记、编辑整段笔记、删除新旧标注/书签；Markdown/CSV 可读导出（含 quote/context/颜色/时间/状态）；旧 `annotations`/书签零回归。
 - **Y1 本地完整 ZIP 备份/导入**：覆盖全部支持格式原始字节（EPUB/TXT/MD/HTML/FB2/CBZ + PDF）、书籍/进度/会话/脱敏设置/旧 annotations/选区标注/书签/译文/生词本；manifest（schema、相对路径、size、SHA-256）；ZIP 路径穿越/重复条目/伪造大小/解压上限/压缩比/CRC/哈希/schema/引用完整性校验；暂存校验后单事务写入；合并永不覆盖现有书籍与设置；清空还原需显式确认；旧 JSON 合并兼容；secrets 全排除。
@@ -162,8 +169,8 @@
 - **T1 翻译增强**：选区浮层多目标语言翻译（复用现有端点）；有界前向预翻译（按字符默认 600 / 上限 5000，显式勾选确认 + 费用提示，暂停/取消/重试退避，按模型 token 预算分批 + ID 齐全唯一顺序校验 + 失败回退逐段，缓存，离开书/改配置/切目标语言自动取消）。
 - **阅读器整理与 Android 选区**：移除每段下方 sparkle/划线/备注三钮，入口整理到选区浮层；重排段距；Android 原生 ActionMode 在阅读器路由清空菜单项（保留选择）+ JS `contextmenu` 抑制 + 浮层显式复制；移动视口验证（Android 真机未实测）。
 
-**下轮可交付候选（按依赖排序，尚未实现）**：
-1. **F5 粘贴文本 + DOCX/RTF**；**L1 书库全文检索**（分块倒排 + 正则/近似，性能预算）；**V1 TTS 增强**（音色列表/逐块语种/定时，后台播放需真机）。
+**下轮可交付候选（按依赖排序，尚未实现；v1.6.0 已完成 F5/L4 粘贴文本 + DOCX + RTF）**：
+1. **L1 书库全文检索**（分块倒排 + 正则/近似，性能预算）；**V1 TTS 增强**（音色列表/逐块语种/定时，后台播放需真机）。
 2. **A5 Yomitan ZIP 词典包导入**（复用 JSZip，先补齐 ZIP 恶意输入与许可核验）；**L2/L3 书库合集/标签/页数口径**；**T2 章节摘要**；**S4 自定义快捷键**。
 3. **S3 无障碍审计、S1 统计月历、T3 引文卡片/二维码（纯 Canvas 自绘优先）**；**A1 即时标注模式/工具栏自定义**；**Y1 WebDAV 可选同步**。
 4. 更重/强依赖：F1 MOBI/KF8、F4 PDF 文本层/跨页、F8 平行阅读、F6 网页剪藏、L5 OPDS、V2/V3 有声书与 Read-Along、A3 手写/公式、A7 X-Ray、A8 第三方标注生态、P2 原生小组件等。
@@ -196,4 +203,5 @@
 ## 7. 变更记录
 
 - 2026-12-29：按上游 v0.12.26（2026-11-26）README/Release Highlights 与官方文档目录重写；补充 v1.3.0 工作区状态（分页与选区标注）；新增逐项验收定义、阶段顺序、AGPL 说明与风险清单。
-- 2026-12-30：合并 P3 交付（v1.5.0 本地构建，未 Android 真机验证）：标注中心、完整本地 ZIP 备份/导入、离线词典候选与生词本（DB v5）、选区多目标翻译、有界前向预翻译、移除每段三钮与 Android 选择菜单抑制；状态总览/A1/A2/A5/A6/T1/Y1 与阶段 5 更新为「本轮已交付 / 下轮候选」。未进行新的上游代码抓取，AGPL 独立实现结论不变。
+- 2026-12-30（v1.5.0）：合并 P3 交付（v1.5.0 本地构建，未 Android 真机验证）：标注中心、完整本地 ZIP 备份/导入、离线词典候选与生词本（DB v5）、选区多目标翻译、有界前向预翻译、移除每段三钮与 Android 选择菜单抑制；状态总览/A1/A2/A5/A6/T1/Y1 与阶段 5 更新为「本轮已交付 / 下轮候选」。未进行新的上游代码抓取，AGPL 独立实现结论不变。
+- 2026-12-30（v1.6.0）：交付 F5/L4 切片——书库粘贴文本导入 + DOCX / RTF 导入（独立实现，无新增依赖；复用既有 JSZip，已更新 THIRD_PARTY_NOTICES）；ZIP 完整备份扩展 DOCX/RTF 原始字节；DB 仍为 v5（无迁移）。更新状态总览、F5/L4、Y1、阶段 5 与下轮候选（移除 F5）。未做新的上游代码抓取；DOCX/RTF 图片与旧 `.doc`/加密 DOCX 仍为后续项；Android 真机未验证。

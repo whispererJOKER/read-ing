@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：**v1.5.0**（本地签名构建，`versionCode 9`；P3 合并交付：标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**）· 历史版本 v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.6.0**（本地签名构建，`versionCode 10`；F5/L4 切片：书库粘贴文本导入 + DOCX / RTF 导入 + 完整 ZIP 备份纳入 DOCX/RTF 原始字节，独立实现、无新增依赖、无 DB 迁移；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**）· 历史版本 v1.5.0（`versionCode 9`，标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译）· v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,12 +9,24 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.5.0.apk`；历史包 `release/Read-ING-Android-v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.6.0.apk`；历史包 `release/Read-ING-Android-v1.5.0.apk`、`v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
+
+### v1.6.0 本地签名构建（粘贴文本 + DOCX / RTF 导入）
+
+- **新功能 / 变更**：
+  1. **粘贴文本导入**：书库工具栏新增「粘贴文本」按钮与弹窗（`PasteTextModal`），标题/作者可选、正文必填（上限 2,000,000 字符），按 TXT 规则自动分章，本地入库为 TXT 并写入 `bookFiles`（UTF-8 原文 + SHA-256），不联网；390px 移动端按钮仅显示图标、弹窗无横向溢出。
+  2. **DOCX 导入（`src/lib/parsers/docx.ts`）**：复用既有 MIT JSZip 与项目 `inspectZipContainer` 安全校验；解析 `word/document.xml`、`word/styles.xml`、`docProps/core.xml`；支持段落、Heading 1–6 / `outlineLvl` 切章、列表、粗体/斜体/下划线、换行、表格（行转段落）、超链接文本；`<script>` 按字面文本转义；限制 ZIP ≤ 40 MiB、解压总量 ≤ 80 MiB、单 XML ≤ 16 MiB、≤ 50,000 段；不导入图片/页眉页脚/批注/修订删除文本，不支持加密 DOCX 与旧 `.doc`。
+  3. **RTF 导入（`src/lib/parsers/rtf.ts`）**：自写单遍解析器，无新增依赖；分组与忽略目标（字体表/颜色表/样式表/图片/域指令/页眉页脚等）、`\uN`（含负值代理对）、`\'hh` + `\ansicpg`（内置 windows-1252 精确映射；GBK/GB18030/Big5 等经 `TextDecoder`）、`\ucN`/`\bin`、`\outlinelevel` 与 Heading 样式切章、列表、粗斜体下划线、`\line`、`\tab`；限制 ≤ 20 MiB、嵌套 ≤ 200、≤ 50,000 段；不导入图片/表格/嵌入对象。
+  4. **备份兼容**：`BookFormat` 新增 `docx` / `rtf`；ZIP 完整备份 `BOOK_FORMATS`、`SOURCE_EXT`、原始文件头校验（PK / `{\rtf`）同步扩展；无 DB 迁移（仍为 v5）。
+- **版本与构建**：`package.json` 1.6.0 为唯一来源（Vite `define __APP_VERSION__`、Android `versionName` 读取根 `package.json`，`versionCode 10`；`public/sw.js` `SW_VERSION='v1.6.0'`，缓存 `read-ing-shell-v1.6.0`；`scripts/e2e.mjs` 固定断言 `v1.6.0`）。定版 `dist/` 经 `npx tsc --noEmit`、`npm test` **24 个测试文件 / 384 项**、`npm run build`（528 文件；`index.html` SHA-256 `ff1b9b5ab4827de252ab8681935a91794559bcbd27392c0f787047c138219361`；入口 JS `assets/index-D0cCqLH6.js` 3,727,786 B、CSS `assets/index-izbWtXUT.css` 636,474 B、PDF 分片 `assets/pdf-z6sF223D.js` 379,017 B）、Edge QA `scripts/qa-v160.mjs` **7/7 步 / 30/30 断言**、回归 `qa-v140` **14/14 步 / 97/97 断言**、`qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、`verify-pwa` **39/39**、完整 E2E `scripts/e2e.mjs` **28/28 步 / 283/283 断言**通过（432.3 秒，0 意外 console/page/网络问题；30 次本地 mock AI 请求；结果 `%TEMP%\opencode\qa-v110\regression\results.json`）；再以 `node scripts/build-android.mjs --release --skip-build` 构建（`cap sync` + Gradle `assembleRelease --no-daemon` `BUILD SUCCESSFUL in 26s`，229 actionable tasks：46 executed / 183 up-to-date，总 26.3s；日志 `release/build-android-v1.6.0.log`，构建时间 `2026-12-30T04:45:55.908Z`；`release/build-info-v1.6.0.json` 与 `build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.6.0.apk`，**41,755,969 字节（39.82 MB）**，SHA-256 `c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6`（与 `Read-ING-Android-v1.6.0.apk.sha256` 一致）。`aapt2`：`com.readest.reader`、`versionCode 10`、`versionName 1.6.0`、`minSdk 23` / `targetSdk 35`、label `Read I.N.G`、launchable `com.readest.reader.MainActivity`；`apksigner` v1/v2 有效，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.5.0 同证书）；`zipalign -c -P 16 4` 通过；ZIP 995 文件、解压总计 52,251,107 字节（49.83 MB）；`assets/public/**` 与定版 `dist/` **528/528** 逐文件 SHA-256 一致（仅多 2 个 0 字节 capacitor cordova 文件）；`pdfjs/` 189 文件；`classes.dex` 含 `NativeTtsPlugin`/`MainActivity`/`readest:volume-key`/`onActionModeStarted`；Manifest 含 `TTS_SERVICE` 查询、`allowBackup=false`；入口 JS 含 `selectionAnnotations`/`vocabulary`/`data-notebook-page`/`data-vocabulary-panel`/`data-ai-forward`/`data-page-pager`/`data-selection-popover`/`library-paste-button`/`paste-text-form`/`word/document.xml`/DOCX 与 RTF 错误文案/注入 `1.6.0`，不含 `v1.1.1`。审计详见 `release/verify-apk-v1.6.0.txt` 与 `.tools/apk-audit-v160.txt`。
+- **已发布/历史产物保留**：v1.2.0 APK `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`、`.apk.sha256` 文件 `50b15d72a8306f0849f29d1f1d031516f2355464f3b4ded279b02666b09731a9` 未变；v1.3.0 APK `b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61` 未变；v1.5.0 APK `19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7` 未变；v1.1.1 APK `7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f` 保留在工作区未跟踪、未纳入提交。
+- **设备未验证（v1.6.0 特别说明）**：未在真机/模拟器安装。v1.6.0 的 DOCX/RTF 导入与粘贴文本弹窗仅在桌面 Edge 与 390×844 移动视口验证；Android WebView 文件选择器 MIME/扩展名过滤（`.docx`/`.rtf`）、系统文件 URI 读取、大 DOCX 解压内存、中文输入法粘贴未真机复核；DOCX/RTF 暂不导入图片/公式/页眉页脚/批注（RTF 不导入表格）；既有原生 ActionMode、触屏选择手柄/浮层、前向预翻译/批量请求在 WebView 的网络与生命周期、DB v5 真机数据保留与覆盖升级、PDF canvas、原生 TTS、系统音量键/返回键/分享面板均待设备复核。自动化触摸使用 `PointerEvent`/`Range` 模拟，AI 使用本地 mock 接口，TTS 使用 mock 未真实发声。
 
 ### v1.5.0 本地签名构建（标注中心 + 完整本地 ZIP 备份 + 生词本 + 阅读器整理）
 

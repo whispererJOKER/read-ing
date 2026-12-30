@@ -27,7 +27,7 @@ import type {
 import * as db from '../lib/db';
 import { normalizeVocabularyEntry } from '../lib/vocabulary';
 import { createDefaultSettings, mergeSettings } from '../lib/defaults';
-import { detectBookFormat, finalizeBook, parseBookFile, readFileBytes } from '../lib/parsers';
+import { detectBookFormat, finalizeBook, parseBookFile, parsePastedText, readFileBytes, type PastedTextInput } from '../lib/parsers';
 import { parsePdfFile } from '../lib/pdf';
 import { getSampleBooks } from '../lib/samples';
 import { computeStats } from '../lib/stats';
@@ -68,6 +68,8 @@ export interface AppContextValue {
   error?: string;
 
   importBook(file: File): Promise<Book>;
+  /** 导入粘贴文本为 TXT 书籍（纯本地；标题/作者可选，原文写入 bookFiles 供备份） */
+  importPastedText(input: PastedTextInput): Promise<Book>;
   deleteBook(bookId: string): Promise<void>;
   restoreSamples(): Promise<void>;
   updateSettings(patch: Partial<AppSettings> | ((s: AppSettings) => AppSettings)): Promise<void>;
@@ -268,6 +270,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } else {
       await db.putBook(book);
     }
+    setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
+    return book;
+  }, []);
+
+  const importPastedText = useCallback(async (input: PastedTextInput): Promise<Book> => {
+    const parsed = parsePastedText(input);
+    const book = finalizeBook(parsed);
+    const normalized = String(input.text ?? '').replace(/\r\n?/g, '\n');
+    const bytes = new TextEncoder().encode(normalized);
+    await db.putBookWithSource(book, {
+      kind: 'book',
+      record: {
+        bookId: book.id,
+        data: bytes,
+        size: bytes.length,
+        sha256: await sha256Hex(bytes),
+        fileName: book.sourceFileName || `${book.id}.txt`,
+        mediaType: 'text/plain;charset=utf-8',
+        addedAt: Date.now(),
+      },
+    });
     setBooks((prev) => sortBooks([...prev.filter((b) => b.id !== book.id), book]));
     return book;
   }, []);
@@ -680,6 +703,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       vocabulary,
       error,
       importBook,
+      importPastedText,
       deleteBook,
       restoreSamples,
       updateSettings,
@@ -715,6 +739,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       vocabulary,
       error,
       importBook,
+      importPastedText,
       deleteBook,
       restoreSamples,
       updateSettings,

@@ -207,7 +207,7 @@ export interface BackupExistingState {
 type UnknownRecord = Record<string, unknown>;
 
 const BLOCK_TYPES = new Set(['paragraph', 'heading', 'quote', 'list-item', 'image', 'divider', 'code']);
-const BOOK_FORMATS = new Set(['epub', 'txt', 'md', 'sample', 'html', 'fb2', 'cbz', 'pdf']);
+const BOOK_FORMATS = new Set(['epub', 'txt', 'md', 'sample', 'html', 'fb2', 'cbz', 'pdf', 'docx', 'rtf']);
 const LANGUAGES = new Set(['zh', 'en', 'mixed']);
 const ANNOTATION_TYPES = new Set(['highlight', 'note', 'bookmark']);
 const SENSITIVE_KEY = /(api[_-]?key|token|secret|password|passwd|credential|authorization|cookie)/i;
@@ -220,6 +220,8 @@ const SOURCE_EXT: Record<BookFormat, string> = {
   fb2: 'fb2',
   cbz: 'cbz',
   pdf: 'pdf',
+  docx: 'docx',
+  rtf: 'rtf',
   sample: 'txt',
 };
 
@@ -671,11 +673,14 @@ function validateZipData(
     if (entry.format === 'pdf') {
       const head = new TextDecoder('latin1').decode(rawBytes.subarray(0, Math.min(5, rawBytes.length)));
       if (head !== '%PDF-') fail(`《${entry.title}》的 PDF 原始文件头无效`);
-    } else if (entry.format === 'epub' || entry.format === 'cbz') {
+    } else if (entry.format === 'epub' || entry.format === 'cbz' || entry.format === 'docx') {
       if (rawBytes.length < 4 || rawBytes[0] !== 0x50 || rawBytes[1] !== 0x4b) fail(`《${entry.title}》的压缩包原始文件头无效`);
     } else if (entry.format === 'fb2') {
       const head = new TextDecoder('utf-8').decode(rawBytes.subarray(0, Math.min(rawBytes.length, 4096)));
       if (!/<FictionBook\b/i.test(head)) fail(`《${entry.title}》的 FB2 原始文件头无效`);
+    } else if (entry.format === 'rtf') {
+      const head = new TextDecoder('latin1').decode(rawBytes.subarray(0, Math.min(rawBytes.length, 512)));
+      if (!/^\s*\{\\rtf(?![a-zA-Z])/i.test(head.replace(/^\uFEFF/, ''))) fail(`《${entry.title}》的 RTF 原始文件头无效`);
     } else if (rawBytes.length === 0) {
       fail(`《${entry.title}》的原始文件为空`);
     }

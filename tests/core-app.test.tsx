@@ -288,6 +288,36 @@ describe('AppContext · 导入、touchBook、删除', () => {
     expect(app().books).toHaveLength(4);
   });
 
+  it('importPastedText 以 TXT 入库并持久化原文与作者；空正文报错且不改书库', async () => {
+    mounted = await mountApp();
+    let imported: Awaited<ReturnType<AppContextValue['importPastedText']>> | null = null;
+    await act(async () => {
+      imported = await app().importPastedText({
+        title: '剪贴板摘录',
+        author: '匿名',
+        text: '第一章 开始\n第一段。\n\n第二段。',
+      });
+    });
+    const book = imported!;
+    expect(book.title).toBe('剪贴板摘录');
+    expect(book.author).toBe('匿名');
+    expect(book.format).toBe('txt');
+    expect(book.sourceFileName).toBe('剪贴板摘录.txt');
+    expect(book.chapters).toHaveLength(1);
+    expect(book.chapters[0].title).toBe('第一章 开始');
+    expect(book.chapters[0].blocks.map((b) => b.text)).toEqual(['第一段。', '第二段。']);
+    expect(app().books[0].id).toBe(book.id);
+    const stored = await getBook(book.id);
+    expect(stored?.author).toBe('匿名');
+    const file = await getBookFile(book.id);
+    expect(file?.fileName).toBe('剪贴板摘录.txt');
+    expect(new TextDecoder().decode(file!.data)).toBe('第一章 开始\n第一段。\n\n第二段。');
+    expect(file?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    await expect(app().importPastedText({ text: '   ' })).rejects.toThrow('请先粘贴正文内容');
+    expect(app().books).toHaveLength(4);
+  });
+
   it('touchBook 更新 lastOpenedAt 并置顶；deleteBook 清理进度/标注/译文但保留 sessions', async () => {
     mounted = await mountApp();
     const ctx = app();

@@ -35,7 +35,14 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 
 - 来源：<https://github.com/Stuk/jszip>（npm 包 `jszip`，当前使用 3.10.2）。
 - 许可：MIT License（Copyright © 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso）。
-- 用途：生成/解析本地完整 ZIP 备份与 CBZ 漫画压缩包；服务端 QA 脚本仅用于测试夹具。ZIP 备份的路径/重复条目/大小/压缩比/哈希校验为项目独立实现。
+- 用途：生成/解析本地完整 ZIP 备份、CBZ 漫画压缩包与 DOCX（OOXML）导入的 ZIP 解包；服务端 QA 脚本仅用于测试夹具。ZIP 备份与 DOCX 的路径/重复条目/大小/压缩比/哈希校验为项目独立实现。
+
+## DOCX / RTF 导入（v1.6.0）
+
+- `src/lib/parsers/docx.ts`、`src/lib/parsers/rtf.ts`、`src/lib/parsers/rich.ts` 为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方解析器源码，未新增第三方依赖。
+- DOCX 解析复用已有 MIT 许可的 JSZip 读取 OOXML 包内的 XML 部件（`word/document.xml`、`word/styles.xml`、`docProps/core.xml`），并复用项目自身的 ZIP 安全校验（路径穿越/重复条目/大小/压缩比）；不支持加密 DOCX、旧版 `.doc` 与图片/页眉页脚导入。
+- RTF 解析为自写单遍扫描器（分组、`\uN` Unicode、`\'hh` 代码页转义、`\ansicpg`、标题/列表/粗斜体下划线、跳过字体表/图片/域指令等），不依赖第三方 RTF 库；不导入图片与表格。
+- 「粘贴文本」导入仅使用浏览器内建 `File` / `TextEncoder`，在本地以 TXT 格式入库，不联网。
 
 ## highlight.js
 

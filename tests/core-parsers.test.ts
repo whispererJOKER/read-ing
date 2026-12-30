@@ -828,6 +828,8 @@ describe('EPUB 解析', () => {
     expect(detectBookFormat('a.fb2')).toBe('fb2');
     expect(detectBookFormat('a.cbz')).toBe('cbz');
     expect(detectBookFormat('a.pdf')).toBe('pdf');
+    expect(detectBookFormat('a.DOCX')).toBe('docx');
+    expect(detectBookFormat('a.rtf')).toBe('rtf');
     expect(detectBookFormat('noext', 'application/epub+zip')).toBe('epub');
     expect(detectBookFormat('noext', 'text/plain; charset=utf-8')).toBe('txt');
     expect(detectBookFormat('noext', 'text/markdown')).toBe('md');
@@ -835,9 +837,12 @@ describe('EPUB 解析', () => {
     expect(detectBookFormat('noext', 'application/x-fictionbook+xml')).toBe('fb2');
     expect(detectBookFormat('noext', 'application/vnd.comicbook+zip')).toBe('cbz');
     expect(detectBookFormat('noext', 'application/pdf')).toBe('pdf');
+    expect(detectBookFormat('noext', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe('docx');
+    expect(detectBookFormat('noext', 'application/rtf')).toBe('rtf');
+    expect(detectBookFormat('noext', 'text/rtf; charset=utf-8')).toBe('rtf');
     expect(detectBookFormat('a.doc', 'application/msword')).toBeNull();
     await expect(parseBookFile(makeFile(['x'], 'a.doc', 'application/msword'))).rejects.toThrow(
-      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF',
+      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF',
     );
   });
 });

@@ -209,7 +209,7 @@ function makeSettings(overrides: Partial<AppSettings> = {}): AppSettings {
 }
 
 function makeInput(overrides: Partial<BackupBuildInput> = {}): BackupBuildInput {
-  const formats: BookFormat[] = ['epub', 'txt', 'md', 'html', 'fb2', 'cbz', 'pdf', 'sample'];
+  const formats: BookFormat[] = ['epub', 'txt', 'md', 'html', 'fb2', 'cbz', 'pdf', 'docx', 'rtf', 'sample'];
   const books = formats.map((format) => makeBook(format, format));
   const bookFiles: BookFileRecord[] = [];
   const pdfFiles: PdfFileRecord[] = [];
@@ -221,11 +221,13 @@ function makeInput(overrides: Partial<BackupBuildInput> = {}): BackupBuildInput 
       continue;
     }
     const bytes =
-      book.format === 'epub' || book.format === 'cbz'
+      book.format === 'epub' || book.format === 'cbz' || book.format === 'docx'
         ? new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4])
         : book.format === 'fb2'
           ? enc('<?xml version="1.0"?><FictionBook><body/></FictionBook>')
-          : enc(`source bytes for ${book.format}`);
+          : book.format === 'rtf'
+            ? enc('{\\rtf1\\ansi source bytes for rtf}')
+            : enc(`source bytes for ${book.format}`);
     bookFiles.push({
       bookId: book.id,
       data: bytes,
@@ -408,8 +410,8 @@ describe('backup · ZIP 构建与解析往返', () => {
     expect(manifest.app).toBe('Read I.N.G');
     expect(manifest.credentialsExcluded).toBe(true);
     expect(manifest.summary).toMatchObject({
-      books: 8,
-      originalFiles: 7,
+      books: 10,
+      originalFiles: 9,
       progress: 1,
       sessions: 2,
       annotations: 3,
@@ -419,7 +421,7 @@ describe('backup · ZIP 构建与解析往返', () => {
       vocabulary: 0,
     });
     expect(manifest.books.find((b) => b.format === 'sample')?.originalAvailable).toBe(false);
-    expect(manifest.books.filter((b) => b.originalAvailable)).toHaveLength(7);
+    expect(manifest.books.filter((b) => b.originalAvailable)).toHaveLength(9);
     for (const file of manifest.files) {
       expect(file.path).not.toMatch(/^\/|\\|\.\./);
       expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -451,7 +453,7 @@ describe('backup · ZIP 构建与解析往返', () => {
     expect(parsed.settings.ai.model).toBe('custom-model');
     expect((parsed.settings.ai as any).apiKey).toBeUndefined();
     expect(parsed.settings.seeded).toBe(true);
-    expect(parsed.sources.size).toBe(7);
+    expect(parsed.sources.size).toBe(9);
     for (const file of input.bookFiles) {
       expect(Array.from(parsed.sources.get(file.bookId)!.bytes)).toEqual(Array.from(file.data));
       expect(parsed.sources.get(file.bookId)!.kind).toBe('book');
@@ -574,9 +576,9 @@ describe('backup · ZIP 构建与解析往返', () => {
       translations: [],
     });
     expect(preview.kind).toBe('zip');
-    expect(preview.bookCount).toBe(8);
+    expect(preview.bookCount).toBe(10);
     expect(preview.conflicts.books).toBe(1);
-    expect(preview.willAdd.books).toBe(7);
+    expect(preview.willAdd.books).toBe(9);
     expect(preview.conflicts.sessions).toBe(1);
     expect(preview.willAdd.sessions).toBe(1);
     expect(preview.conflicts.annotations).toBe(3);
@@ -584,7 +586,7 @@ describe('backup · ZIP 构建与解析往返', () => {
     expect(preview.willAdd.selectionAnnotations).toBe(0);
     expect(preview.settingsWillApply).toBe('replace');
     expect(preview.canReplace).toBe(true);
-    expect(preview.originalFileCount).toBe(7);
+    expect(preview.originalFileCount).toBe(9);
     expect(preview.missingOriginalCount).toBe(1);
     expect(preview.bookmarkCount).toBe(1);
   });
@@ -774,6 +776,60 @@ describe('backup · 恶意/越限 ZIP 容器防护', () => {
   });
 });
 
+describe('backup · DOCX / RTF 原始文件', () => {
+  it('导出包含 DOCX / RTF 原始字节并随备份还原；伪造 RTF 文件头被拒绝', async () => {
+    const input = await readyInput();
+    const { data, manifest } = await buildBackupArchive(input);
+    const docxMeta = manifest.books.find((b) => b.id === 'docx')!;
+    const rtfMeta = manifest.books.find((b) => b.id === 'rtf')!;
+    expect(docxMeta.format).toBe('docx');
+    expect(docxMeta.originalAvailable).toBe(true);
+    expect(docxMeta.source?.path).toBe('files/books/docx.docx');
+    expect(rtfMeta.source?.path).toBe('files/books/rtf.rtf');
+    expect(manifest.files.some((f) => f.path === 'files/books/rtf.rtf' && f.role === 'book-source' && f.bookId === 'rtf')).toBe(
+      true,
+    );
+
+    const parsed = await parseBackupZip(data);
+    const rtfSource = parsed.sources.get('rtf')!;
+    expect(new TextDecoder().decode(rtfSource.bytes)).toBe('{\\rtf1\\ansi source bytes for rtf}');
+    expect(Array.from(parsed.sources.get('docx')!.bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+
+    // 还原后 bookFiles 中包含两种新格式
+    await resetDB();
+    await commitBackupPlan({
+      books: parsed.books,
+      bookFiles: input.bookFiles,
+      pdfFiles: input.pdfFiles,
+      progress: parsed.progress,
+      sessions: parsed.sessions,
+      annotations: parsed.annotations,
+      selectionAnnotations: parsed.selectionAnnotations,
+      translations: parsed.translations,
+      vocabulary: parsed.vocabulary,
+      replace: true,
+    });
+    expect((await getBook('docx'))?.format).toBe('docx');
+    expect((await getBook('rtf'))?.format).toBe('rtf');
+    expect((await getBookFile('docx'))?.size).toBeGreaterThan(0);
+    expect((await getBookFile('rtf'))?.size).toBeGreaterThan(0);
+
+    const badRtf = await mutateArchive(data, async (zip, m) => {
+      const mAny = m as any;
+      const bytes = enc('not an rtf file');
+      const sha = await sha256Hex(bytes);
+      zip.file('files/books/rtf.rtf', bytes, { binary: true });
+      const fileEntry = mAny.files.find((f: { path: string }) => f.path === 'files/books/rtf.rtf');
+      fileEntry.size = bytes.length;
+      fileEntry.sha256 = sha;
+      const rtfBook = mAny.books.find((b: { id: string }) => b.id === 'rtf');
+      rtfBook.source.size = bytes.length;
+      rtfBook.source.sha256 = sha;
+    });
+    await expect(parseBackupZip(badRtf)).rejects.toThrow(/RTF 原始文件头无效/);
+  });
+});
+
 describe('backup · 生词本与译文随完整备份', () => {
   it('vocabulary.json 写入 manifest/摘要/哈希；往返还原；引用不存在书籍拒绝；合并跳过冲突、还原全量写入', async () => {
     const vocabA: VocabularyEntry = {
@@ -947,7 +1003,7 @@ describe('backup · DB v4 原子导入与合并策略', () => {
       replace: false,
     });
     expect(summary.booksSkipped).toBe(1);
-    expect(summary.booksAdded).toBe(7);
+    expect(summary.booksAdded).toBe(9);
     expect(summary.progressAdded).toBe(0);
     expect(summary.progressSkipped).toBe(1);
     expect(summary.annotationsAdded).toBe(0);
@@ -968,7 +1024,7 @@ describe('backup · DB v4 原子导入与合并策略', () => {
     expect(selections.map((a) => a.id)).toEqual(['existing-sel']);
     expect(await getBook('pdf')).toMatchObject({ format: 'pdf', title: 'Book pdf' });
     expect((await getAllBookFiles()).map((f) => f.bookId)).not.toContain('epub');
-    expect((await getAllBookFiles()).length).toBe(5);
+    expect((await getAllBookFiles()).length).toBe(7);
     expect((await getAllSessions()).map((s) => s.id).sort()).toEqual(['s-old']);
     expect(await getAllTranslations()).toEqual([]);
 
@@ -990,7 +1046,7 @@ describe('backup · DB v4 原子导入与合并策略', () => {
       repeats[i] = again.booksAdded + again.sessionsAdded + again.annotationsAdded + again.selectionAnnotationsAdded;
     }
     expect(repeats).toEqual({ 0: 0, 1: 0 });
-    expect((await getAllBooks()).length).toBe(8);
+    expect((await getAllBooks()).length).toBe(10);
     expect((await getAllSessions()).length).toBe(1);
   });
 
@@ -1019,9 +1075,9 @@ describe('backup · DB v4 原子导入与合并策略', () => {
       replace: true,
     });
     expect(summary).toMatchObject({
-      booksAdded: 8,
+      booksAdded: 10,
       booksSkipped: 0,
-      bookFilesAdded: 6,
+      bookFilesAdded: 8,
       pdfFilesAdded: 1,
       progressAdded: 1,
       sessionsAdded: 2,
@@ -1038,7 +1094,7 @@ describe('backup · DB v4 原子导入与合并策略', () => {
     expect(await getAllAnnotations()).toHaveLength(3);
     expect(await getAllSelectionAnnotations()).toHaveLength(2);
     expect(await getAllTranslations()).toHaveLength(1);
-    expect(await getAllBookFiles()).toHaveLength(6);
+    expect(await getAllBookFiles()).toHaveLength(8);
     expect(await getAllProgress()).toHaveLength(1);
   });
 

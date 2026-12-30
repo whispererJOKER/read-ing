@@ -1,10 +1,12 @@
 import type { Book, BookFormat, ParsedBook } from '../../types';
 import { parsePdfFile } from '../pdf';
 import { parseCbzData } from './cbz';
+import { parseDocxData } from './docx';
 import { parseEpubData } from './epub';
 import { parseFb2 } from './fb2';
 import { parseHtml } from './html';
 import { parseMarkdown } from './markdown';
+import { parseRtfData } from './rtf';
 import { parseTxt } from './txt';
 import { coverStyleFromTitle } from './util';
 
@@ -13,6 +15,8 @@ export { parseMarkdown } from './markdown';
 export { parseEpubData } from './epub';
 export { parseCbzData, CBZ_MAX_PAGES, CBZ_MAX_TOTAL_BYTES } from './cbz';
 export { parseFb2 } from './fb2';
+export { parseDocxData, DOCX_MAX_BYTES, DOCX_MAX_TOTAL_UNCOMPRESSED, DOCX_MAX_XML_BYTES, DOCX_MAX_BLOCKS } from './docx';
+export { parseRtfData, parseRtfText, bytesToLatin1, RTF_MAX_BYTES, RTF_MAX_BLOCKS } from './rtf';
 export {
   buildChapter,
   escapeHtml,
@@ -27,7 +31,7 @@ export { sanitizeHtml } from './sanitize';
 export { coverStyleFromTitle, titleFromFileName, totalWordsOf } from './util';
 export { parsePdfFile, openPdfDocument, describePdfError, pdfAssetUrl } from '../pdf';
 
-export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz' | 'pdf'>;
+export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz' | 'pdf' | 'docx' | 'rtf'>;
 
 /** 读取 Blob / File 的二进制内容（兼容旧环境） */
 export async function readFileBytes(file: Blob): Promise<ArrayBuffer> {
@@ -81,6 +85,8 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (lower.endsWith('.fb2')) return 'fb2';
   if (lower.endsWith('.cbz')) return 'cbz';
   if (lower.endsWith('.pdf')) return 'pdf';
+  if (lower.endsWith('.docx')) return 'docx';
+  if (lower.endsWith('.rtf')) return 'rtf';
   const mime = (mimeType || '').toLowerCase().split(';')[0].trim();
   if (mime === 'application/epub+zip') return 'epub';
   if (mime === 'text/markdown' || mime === 'text/x-markdown') return 'md';
@@ -89,6 +95,8 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (mime === 'application/x-fictionbook+xml' || mime === 'application/x-fictionbook') return 'fb2';
   if (mime === 'application/vnd.comicbook+zip' || mime === 'application/x-cbz') return 'cbz';
   if (mime === 'application/pdf') return 'pdf';
+  if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+  if (mime === 'application/rtf' || mime === 'text/rtf') return 'rtf';
   return null;
 }
 
@@ -131,7 +139,7 @@ export async function parseBookFile(file: File): Promise<Book> {
   if (!file) throw new Error('未选择文件');
   const format = detectBookFormat(file.name || '', file.type || '');
   if (!format) {
-    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF');
+    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF');
   }
 
   if (format === 'pdf') {
@@ -144,6 +152,10 @@ export async function parseBookFile(file: File): Promise<Book> {
     parsed = await parseEpubData(buffer, file.name || '');
   } else if (format === 'cbz') {
     parsed = await parseCbzData(buffer, file.name || '');
+  } else if (format === 'docx') {
+    parsed = await parseDocxData(buffer, file.name || '');
+  } else if (format === 'rtf') {
+    parsed = parseRtfData(buffer, file.name || '');
   } else {
     const text = decodeTextBuffer(buffer);
     if (format === 'txt') parsed = parseTxt(text, file.name || '');
@@ -154,4 +166,45 @@ export async function parseBookFile(file: File): Promise<Book> {
   const book = finalizeBook(parsed);
   book.format = format;
   return book;
+}
+
+export const PASTED_TEXT_MAX_CHARS = 2_000_000;
+
+export interface PastedTextInput {
+  title?: string;
+  author?: string;
+  text: string;
+}
+
+/** 为粘贴文本生成安全的 `.txt` 源文件名（保留中文，移除路径分隔符与控制字符） */
+export function pastedTextFileName(title: string): string {
+  const safe = String(title || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return `${safe || '粘贴文本'}.txt`;
+}
+
+/** 解析「粘贴文本」为 TXT 书籍：标题/作者可选，正文必填，纯本地不入网 */
+export function parsePastedText(input: PastedTextInput): ParsedBook {
+  const text = String(input?.text ?? '').replace(/\r\n?/g, '\n');
+  if (!text.trim()) throw new Error('请先粘贴正文内容');
+  if (text.length > PASTED_TEXT_MAX_CHARS) {
+    throw new Error(`粘贴内容过长（最多 ${PASTED_TEXT_MAX_CHARS.toLocaleString('en-US')} 字符）`);
+  }
+  const parsed = parseTxt(text, '');
+  const title = String(input?.title ?? '').trim().slice(0, 200) || '粘贴文本';
+  const author = String(input?.author ?? '').trim().slice(0, 200);
+  const chapters = parsed.chapters.map((chapter, index) => ({ ...chapter, id: `ch-${index + 1}` }));
+  const adjusted = chapters.length > 0 ? chapters : parsed.chapters;
+  return {
+    ...parsed,
+    title,
+    author,
+    description: `由粘贴文本导入，共 ${adjusted.length} 章。`,
+    chapters: adjusted,
+    format: 'txt',
+    sourceFileName: pastedTextFileName(title),
+  };
 }

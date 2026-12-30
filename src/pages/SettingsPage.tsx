@@ -723,7 +723,7 @@ export default function SettingsPage() {
                 <div className="set-data-text">
                   <strong>完整本地备份（ZIP）</strong>
                   <p>
-                    打包全部书籍原始文件（EPUB / TXT / MD / HTML / FB2 / CBZ 字节与 PDF 字节）、书籍记录、阅读进度、脱敏设置、阅读会话、整段标注、选区标注、书签与译文；不含 API Key / token / 凭据。
+                    打包全部书籍原始文件（EPUB / TXT / MD / HTML / FB2 / CBZ / DOCX / RTF 字节与 PDF 字节）、书籍记录、阅读进度、脱敏设置、阅读会话、整段标注、选区标注、书签、译文与生词本；不含 API Key / token / 凭据。
                     导入前先完整校验路径、重复条目、大小、SHA-256 与引用完整性，再以事务写入；合并导入不会覆盖现有书籍或数据。
                   </p>
                   {lastImportSummary ? (
@@ -1022,7 +1022,7 @@ export default function SettingsPage() {
               </span>
               <div>
                 <h3>支持格式</h3>
-                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16 / GBK·GB18030）、Markdown、HTML、FB2、CBZ 漫画、PDF（原样页面渲染，含扫描版；不支持密码保护与表单脚本）。MOBI/AZW3 等格式将在后续版本支持。</p>
+                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16 / GBK·GB18030）、Markdown、HTML、FB2、CBZ 漫画、PDF（原样页面渲染，含扫描版；不支持密码保护与表单脚本）、DOCX（正文段落/标题/列表/基础格式/表格，暂不导入图片）、RTF（正文/基础格式/标题/列表，暂不导入图片与表格）；也可在书库直接粘贴文本。MOBI/AZW3 等格式将在后续版本支持。</p>
               </div>
             </div>
           </div>

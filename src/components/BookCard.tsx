@@ -21,6 +21,8 @@ const FORMAT_LABEL: Record<string, string> = {
   fb2: 'FB2',
   cbz: 'CBZ',
   pdf: 'PDF',
+  docx: 'DOCX',
+  rtf: 'RTF',
   sample: '示例',
 };
 
