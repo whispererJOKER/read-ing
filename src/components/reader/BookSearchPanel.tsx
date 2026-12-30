@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Book } from '../../types';
 import { searchBook, type BookSearchResult } from '../../lib/search';
+import SnippetMark from '../SnippetMark';
 import { useDialog } from './useDialog';
 
 export interface BookSearchPanelProps {
@@ -9,22 +10,6 @@ export interface BookSearchPanelProps {
   book: Book;
   onClose: () => void;
   onSelect: (result: BookSearchResult) => void;
-}
-
-function renderSnippet(result: BookSearchResult) {
-  const { snippet, matchStart, matchLength } = result;
-  const start = Math.max(0, Math.min(snippet.length, matchStart));
-  const end = Math.max(start, Math.min(snippet.length, start + Math.max(0, matchLength)));
-  const before = snippet.slice(0, start);
-  const match = snippet.slice(start, end);
-  const after = snippet.slice(end);
-  return (
-    <>
-      {before}
-      {match ? <mark className="reader-search-mark">{match}</mark> : null}
-      {after}
-    </>
-  );
 }
 
 /** 书内全文搜索面板（桌面右侧滑出，移动端底部 sheet） */
@@ -203,7 +188,13 @@ export default function BookSearchPanel({ open, book, onClose, onSelect }: BookS
                       <span className="reader-search-result-num">{String(result.chapterIndex + 1).padStart(2, '0')}</span>
                       <span className="reader-search-result-title">{result.chapterTitle}</span>
                     </span>
-                    <span className="reader-search-result-snippet">{renderSnippet(result)}</span>
+                    <span className="reader-search-result-snippet">
+                      <SnippetMark
+                        snippet={result.snippet}
+                        matchStart={result.matchStart}
+                        matchLength={result.matchLength}
+                      />
+                    </span>
                   </button>
                 </li>
               ))}

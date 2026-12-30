@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Search,
   SearchX,
+  TextSearch,
   Upload,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import { formatCompactNumber, formatDuration } from '../lib/words';
 import BookCard from '../components/BookCard';
 import BookCover from '../components/BookCover';
 import ConfirmDialog from '../components/ConfirmDialog';
+import LibrarySearchPanel from '../components/LibrarySearchPanel';
 import PasteTextModal from '../components/PasteTextModal';
 import DurationText from '../components/DurationText';
 import EmptyState from '../components/EmptyState';
@@ -49,6 +51,7 @@ import {
 type FilterKey = 'all' | 'reading' | 'unread' | 'done';
 type SortKey = 'recent' | 'added' | 'title';
 type Category = 'reading' | 'unread' | 'done';
+type SearchMode = 'book' | 'full';
 
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: 'all', label: '全部' },
@@ -210,6 +213,7 @@ export default function LibraryPage() {
   const toast = useToast();
 
   const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<SearchMode>('book');
   const [filter, setFilter] = useState<FilterKey>('all');
   const [sort, setSort] = useState<SortKey>('recent');
   const [importState, setImportState] = useState<{ total: number; done: number; current: string } | null>(null);
@@ -237,7 +241,7 @@ export default function LibraryPage() {
     return result;
   }, [books, progress]);
 
-  const tokens = useMemo(() => queryTokens(query), [query]);
+  const tokens = useMemo(() => (searchMode === 'book' ? queryTokens(query) : []), [query, searchMode]);
   const hasQuery = tokens.length > 0;
 
   const visibleBooks = useMemo(() => {
@@ -312,6 +316,11 @@ export default function LibraryPage() {
     setQuery('');
   }, []);
 
+  const switchSearchMode = useCallback((mode: SearchMode) => {
+    setSearchMode(mode);
+    window.setTimeout(() => searchRef.current?.focus(), 0);
+  }, []);
+
   const handleFiles = useCallback(
     async (fileList: FileList | File[] | null) => {
       const files = Array.from(fileList ?? []);
@@ -350,27 +359,34 @@ export default function LibraryPage() {
       setImportState(null);
 
       if (imported.length > 0) {
-        // 若当前筛选 / 搜索会隐藏新书，自动切回「全部」并清理不匹配的搜索词
+        // 若当前筛选 / 书目搜索会隐藏新书，自动切回「全部」并清理不匹配的搜索词；
+        // 全文搜索模式保留关键词，结果会随书库更新自动刷新。
         setFilter('all');
-        setQuery((prev) => {
-          const t = queryTokens(prev);
-          if (t.length === 0) return prev;
-          const anyVisible = imported.some((book) => matchesTokens(book, t));
-          return anyVisible ? prev : '';
-        });
+        if (searchMode === 'book') {
+          setQuery((prev) => {
+            const t = queryTokens(prev);
+            if (t.length === 0) return prev;
+            const anyVisible = imported.some((book) => matchesTokens(book, t));
+            return anyVisible ? prev : '';
+          });
+        }
       }
     },
-    [importBook, toast],
+    [importBook, searchMode, toast],
   );
 
-  const onPasteImported = useCallback((book: Book) => {
-    setFilter('all');
-    setQuery((prev) => {
-      const t = queryTokens(prev);
-      if (t.length === 0) return prev;
-      return matchesTokens(book, t) ? prev : '';
-    });
-  }, []);
+  const onPasteImported = useCallback(
+    (book: Book) => {
+      setFilter('all');
+      if (searchMode === 'full') return;
+      setQuery((prev) => {
+        const t = queryTokens(prev);
+        if (t.length === 0) return prev;
+        return matchesTokens(book, t) ? prev : '';
+      });
+    },
+    [searchMode],
+  );
 
   const onFileChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -570,41 +586,68 @@ export default function LibraryPage() {
         </div>
 
         <div className="lib-actions">
-          <div className="search-box" role="search">
-            <Search className="search-icon" aria-hidden="true" />
-            <label htmlFor="library-search" className="sr-only">
-              搜索书架
-            </label>
-            <input
-              ref={searchRef}
-              id="library-search"
-              type="search"
-              className="search-input"
-              placeholder="搜索书名、作者或简介…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              enterKeyHint="search"
-            />
-            {query ? (
+          <div className="lib-search-cluster">
+            <div className="search-mode-switch" role="group" aria-label="搜索范围">
               <button
                 type="button"
-                className="search-clear"
-                aria-label="清除搜索"
-                title="清除搜索"
-                onClick={() => {
-                  setQuery('');
-                  searchRef.current?.focus();
-                }}
+                className={clsx('search-mode-tab', searchMode === 'book' && 'is-active')}
+                aria-pressed={searchMode === 'book'}
+                onClick={() => switchSearchMode('book')}
+                data-testid="library-search-mode-book"
+                title="按书名、作者或简介筛选书架"
               >
-                <X aria-hidden="true" />
+                <BookOpen size={13} strokeWidth={1.9} aria-hidden="true" />
+                书目
               </button>
-            ) : (
-              <kbd className="search-kbd" aria-hidden="true">
-                /
-              </kbd>
-            )}
+              <button
+                type="button"
+                className={clsx('search-mode-tab', searchMode === 'full' && 'is-active')}
+                aria-pressed={searchMode === 'full'}
+                onClick={() => switchSearchMode('full')}
+                data-testid="library-search-mode-full"
+                title="在书库全部书籍正文中离线搜索"
+              >
+                <TextSearch size={13} strokeWidth={1.9} aria-hidden="true" />
+                全文
+              </button>
+            </div>
+            <div className="search-box" role="search">
+              <Search className="search-icon" aria-hidden="true" />
+              <label htmlFor="library-search" className="sr-only">
+                {searchMode === 'full' ? '搜索书库全文' : '搜索书架'}
+              </label>
+              <input
+                ref={searchRef}
+                id="library-search"
+                type="search"
+                className="search-input"
+                data-testid="library-search-input"
+                placeholder={searchMode === 'full' ? '搜索全库正文（中英文）…' : '搜索书名、作者或简介…'}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                enterKeyHint="search"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="search-clear"
+                  aria-label="清除搜索"
+                  title="清除搜索"
+                  onClick={() => {
+                    setQuery('');
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              ) : (
+                <kbd className="search-kbd" aria-hidden="true">
+                  /
+                </kbd>
+              )}
+            </div>
           </div>
 
           <button
@@ -667,6 +710,17 @@ export default function LibraryPage() {
         </div>
       ) : null}
 
+      {searchMode === 'full' ? (
+        <LibrarySearchPanel
+          books={books}
+          query={query}
+          onSuggestion={(value) => {
+            setQuery(value);
+            searchRef.current?.focus();
+          }}
+        />
+      ) : (
+        <>
       {/* 继续阅读 Hero */}
       {heroData ? (
         <section className="hero" aria-labelledby="hero-title">
@@ -1070,6 +1124,8 @@ export default function LibraryPage() {
           </div>
         )}
       </section>
+        </>
+      )}
 
       {/* 拖放覆盖层 */}
       {dragActive ? (

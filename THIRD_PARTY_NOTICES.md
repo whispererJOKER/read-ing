@@ -44,6 +44,12 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - RTF 解析为自写单遍扫描器（分组、`\uN` Unicode、`\'hh` 代码页转义、`\ansicpg`、标题/列表/粗斜体下划线、跳过字体表/图片/域指令等），不依赖第三方 RTF 库；不导入图片与表格。
 - 「粘贴文本」导入仅使用浏览器内建 `File` / `TextEncoder`，在本地以 TXT 格式入库，不联网。
 
+## 书库离线全文搜索（v1.7.0）
+
+- `src/lib/search.ts`（`searchLibrary` / `getLibrarySearchScope` 以及既有 `searchBook` 的摘要截取复用）、`src/components/LibrarySearchPanel.tsx`、`src/components/SnippetMark.tsx` 与 `src/pages/LibraryPage.tsx` 的搜索入口均为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方应用的源码、界面文本、素材或索引实现。
+- 搜索直接扫描本机 IndexedDB `books` 中已保存的章节正文，使用与书内搜索一致的字面子串匹配（`String.prototype.toLowerCase` + `indexOf`）、内存 `WeakMap` 小写文本缓存、`AbortSignal` 分片让出主线程（`MessageChannel` / `setTimeout`），**未新增任何第三方依赖、索引服务、分词库或词典数据**，全程不联网。
+- 新功能不改变数据库 schema（仍为 DB v5），不需要新增数据源许可核验；本文件其余第三方数据/组件声明保持不变。
+
 ## highlight.js
 
 - 来源：<https://github.com/highlightjs/highlight.js>

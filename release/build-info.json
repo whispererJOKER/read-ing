@@ -1,14 +1,14 @@
 {
   "app": "Read I.N.G",
   "appId": "com.readest.reader",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "variant": "Release",
   "signed": true,
-  "builtAt": "2026-12-30T04:45:55.908Z",
-  "apk": "release/Read-ING-Android-v1.6.0.apk",
+  "builtAt": "2026-12-30T07:21:39.779Z",
+  "apk": "release/Read-ING-Android-v1.7.0.apk",
   "apkSource": "android/app/build/outputs/apk/release/app-release.apk",
-  "sizeBytes": 41755969,
-  "sizeMB": 39.82,
-  "sha256": "c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6",
-  "distIndexSha256": "ff1b9b5ab4827de252ab8681935a91794559bcbd27392c0f787047c138219361"
+  "sizeBytes": 41760243,
+  "sizeMB": 39.83,
+  "sha256": "99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1",
+  "distIndexSha256": "08a3af136d62069a9daa0a6fc0d5c0d3607d3d2bb00875bf460dadec68437910"
 }
