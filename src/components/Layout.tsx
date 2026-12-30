@@ -106,10 +106,7 @@ export default function Layout() {
               <span className="privacy-note-icon" aria-hidden="true">
                 <ShieldCheck />
               </span>
-              <div>
-                <strong>本地优先，离线可读</strong>
-                <p>书籍、笔记与统计只保存在这台设备，不上传云端。</p>
-              </div>
+              <span>本地优先 · 离线可读</span>
             </div>
           )}
           <p className="sidebar-version">{APP_VERSION_LABEL} · 读懂每一页</p>

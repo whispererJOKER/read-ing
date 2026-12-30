@@ -62,7 +62,7 @@ export default function PasteTextModal({ open, onClose, onImported }: PasteTextM
       open={open}
       onClose={saving ? undefined : onClose}
       title="粘贴文本"
-      description="把文章、章节或笔记直接粘贴进来，保存为本地 TXT 书籍；不会上传任何内容。"
+      description="保存为本地 TXT，不上传。"
       size="md"
       className="paste-dialog"
       footer={
@@ -127,8 +127,7 @@ export default function PasteTextModal({ open, onClose, onImported }: PasteTextM
           />
         </label>
         <p className="paste-hint">
-          仅保存在本机浏览器 / 应用存储，不会上传；当前 {text.length.toLocaleString('en-US')} 字符（上限{' '}
-          {PASTED_TEXT_MAX_CHARS.toLocaleString('en-US')}）
+          仅存本机 · 当前 {text.length.toLocaleString('en-US')} 字符（上限 {PASTED_TEXT_MAX_CHARS.toLocaleString('en-US')}）
         </p>
         {error ? (
           <p className="paste-error" role="alert" data-testid="paste-error">

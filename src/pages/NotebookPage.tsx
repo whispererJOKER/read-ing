@@ -249,9 +249,7 @@ export default function NotebookPage() {
           <div className="notebook-head-text">
             <p className="eyebrow">READ I.N.G · NOTEBOOK</p>
             <h1>标注中心</h1>
-            <p className="notebook-head-sub">
-              统一管理标注与生词：选区高亮、整段笔记、书签；离线收藏生词、调整复习状态并导出，全部保存于本机。
-            </p>
+            <p className="notebook-head-sub">标注与生词，全部保存于本机。</p>
           </div>
         </header>
         <div className="notebook-view-tabs" role="tablist" aria-label="标注中心视图">
@@ -291,9 +289,7 @@ export default function NotebookPage() {
         <div className="notebook-head-text">
           <p className="eyebrow">READ I.N.G · NOTEBOOK</p>
           <h1>标注中心</h1>
-          <p className="notebook-head-sub">
-            统一查阅选区高亮、整段笔记、整段划线与书签；筛选、定位原文、编辑或删除，全部保存于本机。
-          </p>
+          <p className="notebook-head-sub">标注与笔记，全部保存于本机。</p>
         </div>
         <div className="notebook-head-actions">
           <button
@@ -487,7 +483,7 @@ export default function NotebookPage() {
             <NotebookPen size={28} strokeWidth={1.6} />
           </span>
           <h2>还没有标注</h2>
-          <p>在阅读器中拖选任意文本即可高亮或写笔记；也可以使用段落操作添加整段划线、笔记与书签。</p>
+          <p>阅读时选中文本，即可高亮或写笔记。</p>
           <button type="button" className="btn btn-primary" onClick={() => navigate('/')}>
             去书库选一本
             <ArrowRight size={16} aria-hidden="true" />

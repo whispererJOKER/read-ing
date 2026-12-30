@@ -34,7 +34,7 @@ export default function NotFoundPage() {
             这一页走丢了
           </h1>
           <p className="nf-desc">
-            你访问的页面可能已经合上，或者这个链接从未写进目录。别担心，你的书架、进度和笔记都还好好地待在原处。
+            页面不存在，你的书架、进度和笔记不受影响。
           </p>
           <div className="nf-actions">
             <Link to="/" className="btn btn-primary btn-lg">

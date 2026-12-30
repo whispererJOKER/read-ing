@@ -281,41 +281,31 @@
 
 .privacy-note {
   display: flex;
-  gap: 11px;
-  padding: 13px 13px;
-  border-radius: 16px;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
   background: rgba(251, 248, 242, 0.62);
   border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .privacy-note-icon {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--sage-soft);
   color: var(--sage-ink);
 }
 
 .privacy-note-icon svg {
-  width: 17px;
-  height: 17px;
-}
-
-.privacy-note strong {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink);
-  margin-bottom: 2px;
-}
-
-.privacy-note p {
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--muted);
+  width: 15px;
+  height: 15px;
 }
 
 .sidebar-version {
@@ -436,9 +426,9 @@
     bottom: 0;
     z-index: var(--z-tabbar);
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: rgba(251, 248, 242, 0.92);
     -webkit-backdrop-filter: blur(16px) saturate(1.2);
     backdrop-filter: blur(16px) saturate(1.2);
@@ -452,13 +442,29 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    height: 50px;
+    min-width: 0;
+    min-height: 50px;
+    padding: 4px 2px;
     border-radius: 14px;
     font-size: 11px;
     font-weight: 650;
-    letter-spacing: 0.02em;
+    line-height: 1.2;
+    letter-spacing: 0;
+    white-space: nowrap;
     color: var(--muted);
     transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  }
+
+  .tab-item > span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tab-item:focus-visible {
+    outline-offset: -2px;
+    border-radius: 14px;
+    background: var(--accent-wash);
   }
 
   .tab-item .tab-icon {

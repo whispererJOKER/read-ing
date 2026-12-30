@@ -167,7 +167,7 @@ export default function AiPopover({
               </span>
               <div className="reader-ai-callout-copy">
                 <strong>连接你的 AI 翻译</strong>
-                <p>填入你自己的 Base URL、密钥与模型，保存后即可逐段或整章生成译文。密钥只保存在此浏览器。</p>
+                <p>填入 Base URL、密钥与模型；密钥仅存本机。</p>
               </div>
               <button
                 type="button"
@@ -317,7 +317,7 @@ export default function AiPopover({
                   </em>
                 </div>
                 <p className="reader-ai-forward-desc">
-                  从当前位置向后按顺序预翻译尚未缓存的段落：当前与紧接着的原文优先，按模型上下文分批并写入本章译文缓存。仅在点击下方按钮后才会调用你自行配置的 API，可能产生费用（按你的服务商计费）；不会自动启动或静默计费。
+                  从当前位置向后预翻译未缓存段落；点击后才调用你配置的 API，可能产生费用（按服务商计费），不会自动启动。
                 </p>
                 <div className="reader-ai-forward-row">
                   <label className="reader-ai-forward-chars">

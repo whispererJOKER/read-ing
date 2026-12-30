@@ -5,8 +5,8 @@
 Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**、**可配置 AI 翻译**、**真实阅读统计**。它不要求账号、不依赖后端，书籍、进度、笔记、统计与 API Key 全部保存在你的设备上。
 
 - GitHub 仓库：<https://github.com/whispererJOKER/read-ing>
-- [v1.7.0 Release](https://github.com/whispererJOKER/read-ing/releases/tag/v1.7.0) · [Android APK](https://github.com/whispererJOKER/read-ing/releases/download/v1.7.0/Read-ING-Android-v1.7.0.apk) · [SHA-256 校验文件](https://github.com/whispererJOKER/read-ing/releases/download/v1.7.0/Read-ING-Android-v1.7.0.apk.sha256)
-- 历史 [v1.6.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.6.0) · [v1.5.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.5.0) · [v1.3.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.3.0) · [v1.2.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.2.0) · [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0) · [v1.0.2](https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.2)
+- [v1.8.0 Release](https://github.com/whispererJOKER/read-ing/releases/tag/v1.8.0) · [Android APK](https://github.com/whispererJOKER/read-ing/releases/download/v1.8.0/Read-ING-Android-v1.8.0.apk) · [SHA-256 校验文件](https://github.com/whispererJOKER/read-ing/releases/download/v1.8.0/Read-ING-Android-v1.8.0.apk.sha256)
+- 历史 [v1.7.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.7.0) · [v1.6.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.6.0) · [v1.5.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.5.0) · [v1.3.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.3.0) · [v1.2.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.2.0) · [v1.1.0](https://github.com/whispererJOKER/read-ing/releases/tag/v1.1.0) · [v1.0.2](https://github.com/whispererJOKER/read-ing/releases/tag/v1.0.2)
 
 | 书库 | 阅读器 · 双语翻译 |
 | --- | --- |
@@ -19,6 +19,8 @@ Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**�
 | ![粘贴文本导入](docs/screenshots/v160-paste-modal-empty.png) | ![DOCX 导入阅读](docs/screenshots/v160-docx-reader.png) |
 | **书库离线全文搜索（v1.7.0）** | **全文搜索入口与范围说明（v1.7.0）** |
 | ![书库全文搜索结果](docs/screenshots/v170-fulltext-zh-results.png) | ![全文搜索入口](docs/screenshots/v170-fulltext-intro.png) |
+| **IME 组合输入上屏即搜（v1.8.0）** | **移动底部导航 4 项同一行（v1.8.0 · 320px）** |
+| ![IME 候选上屏结果](docs/screenshots/v180-ime-committed-results.png) | ![移动底部导航](docs/screenshots/v180-mobile320-tabbar.png) |
 
 > 截图来自真实运行的验收流程；阅读数据由测试期间真实滚动阅读产生，AI 译文由本地 mock 接口提供（见 `docs/qa-report.md`）。
 
@@ -29,6 +31,12 @@ Read I.N.G 把三件事放进同一个安静的阅读现场：**沉浸阅读**�
 - **v1.1.0 阅读工具**：书内搜索可跨章节查找正文、高亮结果摘要中的关键词，并跳转到命中位置；代码块支持语法高亮和随阅读主题切换配色。英文单词透镜保留离线释义，点击「查询维基百科」可联网请求中文维基百科摘要（浏览器或 WebView 须能访问 `zh.wikipedia.org`，并允许跨域请求）。
 - **v1.2.0 本地 PDF 与中英朗读**：**PDF** 可从书架导入并离线打开，原始文件保存在本机 IndexedDB 的 `pdfFiles`（DB v2，不整册渲染入库，删除书籍时一并清理）；按原始页面外观逐页渲染，支持翻页、页码跳转、缩放（50%–300% / 适应宽度）、恢复上次页码与音量键/键盘翻页。PDF 进度按页码记录，不参与字数统计；**不支持加密 PDF**（导入时提示已加密）、表单填写、注释编辑或文档内脚本；扫描版页面仅按图像显示、**不做 OCR**、无文本层。**朗读**位于文本阅读器顶栏：支持播放/暂停/继续/停止、0.75×–2× 语速、中文/英文自动选择、段落高亮与自动滚动、章末续读下一章，离开阅读器自动停止；Android App 使用系统自带 TTS（设备缺少对应语音包时提示），浏览器使用 Web Speech API，平台不支持或无可用语音时面板会提示，浏览器仅提供在线音色时会显示联网提示。TXT 导入同时修复了“仅由章名组成”与“连续硬折行超长段落”两类问题（原 v1.1.1 修复已并入本版）。应用版本号单一来源为 `package.json` 的 `version`：Web 端构建/测试时注入 `__APP_VERSION__`（侧栏与设置页“关于”），Android `versionName` 同样从根 `package.json` 读取，界面不再硬编码。
 - **v1.3.0 分页与选区标注**：文本阅读器排版面板新增「阅读布局：上下滚动 / 左右翻页」——左右翻页按实际容器尺寸、字号、字体、间距与字体加载自动分页（宽屏双列、窄屏/移动端单列），支持方向键 / PageUp·PageDown / 空格 / 左右点击区 / 翻页栏按钮 / 触屏轻扫与 Android 音量键翻页，并在字号、版式、窗口尺寸变化后保持锚点段落所在页；PDF 保持固定页阅读不受影响。阅读正文支持鼠标或触屏任意选中文本后弹出浮层：4 种高亮色、带选区与前后文的笔记、点击高亮再编辑（改色/改笔记）与删除；锚点保存为块 ID + 块内文本偏移 + quote/前后文，跨文本节点、跨段（单页内）与单词透镜重排后仍保持，旧版整段划线/笔记/书签继续可用；IndexedDB 升级至 v3 新增独立 `selectionAnnotations`（旧数据保留），删书级联清理，导出 JSON 包含选区标注。
+- **v1.8.0 移动底部导航 + IME 搜索修复 + 可见文案精简（交互修复切片）**：
+  - **A · 底部导航 4 项同一行**：原 `repeat(3, 1fr)` 改为 `repeat(4, minmax(0, 1fr))`（gap 2px），书库 / 标注中心 / 阅读报告 / 设置 4 项在 390px 与 320px 窄屏均为同一行；实测每项 93×50px（390px）/ 76×50px（320px），标签单行无截断、无横向溢出，触摸高度 ≥44px；键盘 Tab 聚焦有 2px 内描边焦点环，Enter 可激活。
+  - **B · 书库全文搜索 CJK/IME**：组合输入阶段输入框即时跟随（`onChange` 用 `currentTarget.value`），`compositionend` 读取最终值并递增 `searchCommit` 跳过 140ms 防抖立即搜索；普通键入仍防抖，关键词/书库/提交序号变化时 cleanup 立即清计时器并 `AbortController.abort()`，旧结果同步隐藏；点击示例词同样立即搜索。CDP 合成真实 `composition` 事件（g→guang→光）验证上屏后 51ms 内出 9 条高亮结果，无需删除/重输；真实中文系统输入法与 Android 真机仍未验证。
+  - **C · 文案整理**：精简书库、全文空态/结果摘要、标注中心、生词本、阅读报告、设置卡片与阅读器空态中的重复功能说明/营销脚注；保留搜索范围与 PDF 限制、统计口径、预翻译费用确认与「不会自动启动」、API Key 仅存本机/仅向所配置接口发送原文、备份/重置作用、DRM/格式限制、「无释义也可保存」。**未改**用户标注/笔记/书签/生词的数据模型与读写逻辑，未清理源码注释。
+  - **D/E/F 评估未实现**：MOBI/KF8 仅核验候选 `foliate-js` 1.0.1 MIT 元数据（未安装/未复制/未解析，DRM 明确不支持）；AI 就本书对话（RAG）与词典包/逐词 AI 释义未实现，无新增词典数据或外部付费 AI 调用；切片计划见 [`docs/next-phase-handoff.md`](docs/next-phase-handoff.md) 第 6 节。
+  - **兼容性与验证**：DB 仍 v5、备份 schema 1、`BookFormat` 仍 10 种；`qa-v180` 6/6 步 21/21 断言、新增 3 项 UI 单测、既有 QA/E2E/PWA/APK 回归通过（详见下文与 [`docs/qa-v180-report.md`](docs/qa-v180-report.md)）。
 - **v1.7.0 书库离线全文搜索（L1 核心切片）**：
   - **清晰入口**：书库搜索框上方新增「书目 / 全文」切换；默认仍是按书名/作者/简介筛选书架（既有行为不变），切到「全文」后输入框占位、焦点与主区切换为全库正文搜索面板；入口直接展示当前可搜索书籍/段落/字符规模、上限说明与「无文本层 PDF 暂不支持全文搜索」提示。
   - **跨书搜索与高亮**：完全离线扫描本机 IndexedDB `books` 中已保存的全部正文章节，支持中英文关键词、英文大小写不敏感，匹配规则与书内搜索一致（字面子串，每段首次命中）；结果按书分组，摘要用 `<mark>` 高亮命中词，并显示章序号/章名、命中数量、扫描范围与耗时。
@@ -73,20 +81,24 @@ npm.cmd run preview -- --host 127.0.0.1 --port 4173   # 生产预览（PWA 生�
 
 ### Android App（APK）
 
-**直接安装 v1.7.0**（Release 签名包，本地最新构建）：
+**直接安装 v1.8.0**（Release 签名包，本地最新构建）：
 
 ```powershell
-adb install -r release\Read-ING-Android-v1.7.0.apk
+adb install -r release\Read-ING-Android-v1.8.0.apk
 ```
 
 或把 APK 传到 Android 手机点击安装（系统最低要求为 Android 6.0 / API 23，需允许安装未知来源应用）。应用名 **Read I.N.G**；包名 `com.readest.reader` 为兼容升级与保护本地数据而保留的技术标识。
 
-**v1.7.0 本地签名包**：`release/Read-ING-Android-v1.7.0.apk` · **41,760,243 字节（39.83 MB）** · `versionCode 11` / `versionName 1.7.0`。
+**v1.8.0 本地签名包**：`release/Read-ING-Android-v1.8.0.apk` · **41,756,615 字节（39.82 MB）** · `versionCode 12` / `versionName 1.8.0`。
 
-- **SHA-256**：`99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1`（与同名 `.apk.sha256` 一致）。
-- 新增**书库离线全文搜索**：书库「书目 / 全文」清晰切换，支持中英文跨书查询（字面子串、大小写不敏感）、命中摘要 `<mark>` 高亮，点击结果在上下滚动与左右翻页布局中准确跳到原段并闪亮；直接扫描本机现有书籍正文，**旧库 DB v5 零迁移、无新增 store、无新增依赖、不联网**；导入/删除/恢复示例书后结果自动一致；无文本层 PDF 跳过并在入口/空态/结果明确提示；全库最多 100 条 / 每本最多 20 条并提示截断；140ms 防抖 + `AbortController` 中止旧查询、每 160 段让出主线程；实测 4 本 / 10,104 段 / 952,362 字符全量扫描纯耗时 4.6ms、输入到渲染 300ms。APK 签名证书与 v1.0.2–v1.6.0 相同（`6f13d7f1…8266a`），v1/v2 签名校验与 ZIP 对齐通过；包内 Web 资源与定版 `dist/` **528/528** 逐文件一致（含 PDF.js 189 个资源文件；入口 JS `index-CTSBAif2.js` 含全文搜索全部标记与注入的 `1.7.0`）。
-- 校验记录：`release/verify-apk-v1.7.0.txt`、`release/build-info-v1.7.0.json`、`release/build-android-v1.7.0.log`。**Android 真机未实测**：书库全文搜索仅在桌面 Edge 与 390×844 移动视口验证，Android WebView 内的中文输入法组合输入/删除/取消、搜索结果深链跳转与滚动/分页/极长段落定位、大书库内存与主线程表现、旧库 v5 覆盖升级均待设备复核；既有原生 ActionMode 菜单清空、触屏选择手柄/浮层、前向预翻译/批量请求在 WebView 的网络与生命周期、分页重排性能、PDF 渲染、原生系统 TTS、音量键/返回键/分享面板亦待设备验证；自动化中触摸/点击为 Playwright 模拟，朗读使用 mock 语音，AI 请求使用本地 mock 接口。详见 [`docs/android.md`](docs/android.md) 与 [`docs/qa-v170-report.md`](docs/qa-v170-report.md)。
-- 历史构建保留：**v1.6.0** `release/Read-ING-Android-v1.6.0.apk`（41,755,969 字节，SHA-256 `c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6`，`versionCode 10`，`release/verify-apk-v1.6.0.txt`）；**v1.5.0** `release/Read-ING-Android-v1.5.0.apk`（41,748,673 字节，SHA-256 `19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7`，`versionCode 9`，`release/verify-apk-v1.5.0.txt`）；**v1.3.0** `release/Read-ING-Android-v1.3.0.apk`（41,708,124 字节，SHA-256 `b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61`，`versionCode 7`，`release/verify-apk-v1.3.0.txt`）；**v1.2.0** `release/Read-ING-Android-v1.2.0.apk`（41,696,986 字节，SHA-256 `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`，`versionCode 6`，`release/verify-apk-v1.2.0.txt`）；**v1.1.0** `release/Read-ING-Android-v1.1.0.apk`（39,169,464 字节，`versionCode 4`，SHA-256 `caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425`）；**v1.0.2** `release/Read-ING-Android-v1.0.2.apk`（39,102,636 字节，`versionCode 3`，校验记录 `release/verify-apk.txt`）。旧版 v1.0.0 / v1.0.1 继续保留在 GitHub Releases 与 `release/`。
+- **SHA-256**：`d2d7c4b1b4162cc9157cae52589f6592d5b68b279baa650faf5eb9cf21e5fb1c`（与同名 `.apk.sha256` 一致）。
+- **A 移动导航**：底部 4 项（书库/标注中心/阅读报告/设置）同一行，390px 每项 93×50px、320px 每项 76×50px，无换行/截断/横向溢出；触摸目标 ≥44px，键盘 Tab focus-visible 2px 轮廓，Enter 可跳转。
+- **B IME 全文搜索**：组合阶段输入框即时跟随（g→guang），`compositionend` 候选上屏后读取最终值并跳过 140ms 防抖立即搜索（CDP 合成真实 composition 事件实测 51ms 出 9 条高亮结果，无需删除/重输）；普通输入仍防抖，`AbortController.abort()` 取消旧查询且旧结果不串入。
+- **C 文案精简**：移除书库/全文/标注/生词本/报告/设置/阅读器的重复功能说明；保留搜索范围与 PDF 限制、统计口径、费用确认与不会自动启动、API Key 仅存本机、备份/重置作用、格式与 DRM 限制、无释义保存；未改用户标注/笔记读写逻辑与源码注释。
+- **D/E/F 仅评估未实现**：MOBI/KF8（仅核验候选 `foliate-js` 1.0.1 MIT 元数据，未捆绑；DRM/加密明确不支持）、AI 就本书对话（RAG）、词典包导入/逐词 AI 释义均未交付；无新增词典数据、无外部付费 AI 调用。切片计划见 [`docs/next-phase-handoff.md`](docs/next-phase-handoff.md) 第 6 节。
+- **兼容与验证**：DB 保持 v5 零迁移、备份 schema 1、`BookFormat` 仍 10 种；单测 **26 文件 / 404 项**；`qa-v180` **6/6 步 21/21 断言**；`qa-v170` 39/39、`qa-v160` 30/30、`qa-v140` 97/97、`qa-v130` 78/78、`qa-v120` 71/71、offline 5/5、PWA 39/39；完整 E2E **28/28 步 283/283 断言**（441.4 秒；0 未预期异常；30 次本地 mock AI 请求）。APK 签名证书与 v1.0.2–v1.7.0 相同（`6f13d7f1…8266a`），v1/v2 签名与 zipalign 通过；包内 Web 资源与定版 `dist/` **528/528** 逐文件一致（另 2 个 0 字节 cordova 文件；含 PDF.js 189 个资源文件；入口 JS `index-B-kRrtGB.js` 含 IME/精简文案标记与注入的 `1.8.0`）。
+- 校验记录：`release/verify-apk-v1.8.0.txt`、`release/build-info-v1.8.0.json`、`release/build-android-v1.8.0.log`。**Android 真机未实测**：底部导航触摸/安全区、IME 组合输入与软键盘、覆盖升级保留旧库 v5、既有 ActionMode/选区/PDF/TTS/音量键/返回键/分享面板均待设备复核；**IME 自动化使用 Chromium CDP 合成真实 composition 事件，不是实际中文系统输入法/软键盘测试**；触摸/点击为 Playwright 输入调度，AI 请求使用本地 mock，TTS 使用 mock 未真实发声。详见 [`docs/android.md`](docs/android.md) 与 [`docs/qa-v180-report.md`](docs/qa-v180-report.md)。
+- 历史构建保留：**v1.7.0** `release/Read-ING-Android-v1.7.0.apk`（41,760,243 字节，SHA-256 `99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1`，`versionCode 11`，`release/verify-apk-v1.7.0.txt`）；**v1.6.0** `release/Read-ING-Android-v1.6.0.apk`（41,755,969 字节，SHA-256 `c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6`，`versionCode 10`，`release/verify-apk-v1.6.0.txt`）；**v1.5.0** `release/Read-ING-Android-v1.5.0.apk`（41,748,673 字节，SHA-256 `19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7`，`versionCode 9`，`release/verify-apk-v1.5.0.txt`）；**v1.3.0** `release/Read-ING-Android-v1.3.0.apk`（41,708,124 字节，SHA-256 `b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61`，`versionCode 7`，`release/verify-apk-v1.3.0.txt`）；**v1.2.0** `release/Read-ING-Android-v1.2.0.apk`（41,696,986 字节，SHA-256 `c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5`，`versionCode 6`，`release/verify-apk-v1.2.0.txt`）；**v1.1.0** `release/Read-ING-Android-v1.1.0.apk`（39,169,464 字节，`versionCode 4`，SHA-256 `caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425`）；**v1.0.2** `release/Read-ING-Android-v1.0.2.apk`（39,102,636 字节，`versionCode 3`，校验记录 `release/verify-apk.txt`）。旧版 v1.0.0 / v1.0.1 继续保留在 GitHub Releases 与 `release/`。
 - 原 v1.1.1（`versionCode 5`，未公开发布的本地 TXT 修复构建）的修复已并入后续版本：仅由章名组成的非空 TXT 不再被拒绝，连续硬折行形成的超长段落会按长度切分。已导入且打不开的同类长 TXT 需要从原文件重新导入；新版不会删除旧书或改写其段落 ID。v1.1.1 的 APK 仅保留在本地工作区，未纳入仓库。
 
 **从源码重建**（会重新生成 `dist/`；本机工具链见 [`docs/android.md`](docs/android.md)）：
@@ -195,11 +207,14 @@ npm.cmd run mock:ai      # 本地 mock AI（另开终端）
 npm.cmd run preview -- --host 127.0.0.1 --port 4173
 npm.cmd run pwa:verify   # 针对 preview 地址校验 PWA（脚本可传 URL）
 node scripts/qa-v160.mjs # 粘贴文本 / DOCX / RTF 定向验收（自动启动 preview 4296）
-node scripts/qa-v170.mjs # 新功能定向验收（书库离线全文搜索，自动启动 preview 4297）
+node scripts/qa-v170.mjs # 书库离线全文搜索回归（自动启动 preview 4297）
+node scripts/qa-v180.mjs # 新功能定向验收（移动导航 / IME 搜索 / 文案整理，自动启动 preview 4298）
 npm.cmd run e2e          # 全链路浏览器验收（自动启动/关闭 preview 与 mock，全新 profile，约 7 分钟）
 ```
 
-**v1.7.0 验收（本地交付）**：类型检查通过；Vitest 共 **25 个测试文件 / 401 项**（新增 `tests/core-library-search.test.ts` 17 项，扩展 `core-version` 到 1.7.0 / versionCode 11 / SW v1.7.0）；Edge 定向 QA `scripts/qa-v170.mjs` **8/8 步、39/39 断言**（入口/旧库 DB v5、中文「光」跨书 9 条 + 滚动布局 `chapter=5&block=3` 定位 `top=83px`、英文 `LANTERN` 2 条 + 分页布局第 2 页包含目标块、PDF 跳过提示、导入/删除/恢复示例书一致、10 章 / 10,000 段大库性能与限制、快速切换 4 个关键词最终一致、390×844 移动无溢出与触摸跳转；0 运行期异常）；回归 `qa-v160` **7/7 步、30/30 断言**、`qa-v140` **14/14 步、97/97 断言**、`qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、PWA 校验 **39/39**（`read-ing-shell-v1.7.0`）；完整浏览器回归 `scripts/e2e.mjs` **28/28 步、283/283 断言通过**（433.6 秒，0 意外 console/page/网络问题；6 条故意触发异常放行；Recharts 警告 0；30 次本地 mock AI 请求；截图刷新）。大库实测（3 本示例书 + 1 本 10 章大型 TXT：4 本 / 10,104 段 / 952,362 字符）：全量扫描稀有词纯耗时 **4.6ms**、输入到结果渲染 **300ms**（含 140ms 防抖）；高频词 `lantern` 命中 22 条（大书按单本上限截断为 20 条）、仅扫描 124 段、纯耗时约 0.2ms；单测 10,000 段 / 928,040 字符冷查询 4–11ms / 缓存命中 2–5ms。APK：`release/Read-ING-Android-v1.7.0.apk`（**41,760,243 字节 / 39.83 MB**，SHA-256 `99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1`，`versionCode 11` / `versionName 1.7.0`，v1/v2 签名与 zipalign 通过，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`，`assets/public` 与定版 `dist/` 528/528 一致，dist 528 文件，`index.html` SHA-256 `08a3af136d62069a9daa0a6fc0d5c0d3607d3d2bb00875bf460dadec68437910`）。完整记录见 `release/verify-apk-v1.7.0.txt`、[`docs/qa-v170-report.md`](docs/qa-v170-report.md) 与 [`docs/android.md`](docs/android.md)。**Android 真机未实测；书库全文搜索仅在桌面 Edge + 390×844 移动视口验证；自动化触摸/AI/TTS 使用模拟与本地 mock（见已知边界）。**
+**v1.8.0 验收（本地交付）**：类型检查通过；Vitest 共 **26 个测试文件 / 404 项**（新增 `tests/core-library-search-ui.test.tsx` 3 项：提交序号跳过防抖、切词立即 abort 且隐藏旧结果、清空卸载 abort）。Edge 定向 QA `scripts/qa-v180.mjs` **6/6 步、21/21 断言**（版本 v1.8.0 / 旧库 DB v5 无迁移；CDP 真实 composition 事件 g→guang→光 上屏 51ms 出 9 条高亮结果、快速切词无旧结果；14 类旧冗长文案移除且范围/PDF/口径/密钥/无释义保存/空态提示保留；390px 4 列 93px、每项 93×50px，320px 4 列 75.5px、每项 76×50px，同一行无溢出/截断，触摸 4 项导航正确；键盘 Tab 聚焦「标注中心」focus-visible `solid 2px`、offset `-2px`，Enter 进 `#/notebook`；runtime 0 异常）。回归 `qa-v170` **8/8 步 39/39 断言**（大库 4 本 / 10,104 段 / 952,362 字符，稀有词纯耗时 3.3ms、输入到渲染 286ms）、`qa-v160` **7/7 步 30/30 断言**、`qa-v140` **14/14 步 97/97 断言**、`qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、PWA 校验 **39/39**（`read-ing-shell-v1.8.0`）；完整 E2E **28/28 步、283/283 断言通过**（441.4 秒；0 未预期 console/page/网络问题；6 条故意触发异常放行；Recharts 警告 0；30 次本地 mock AI 请求；截图刷新；E2E 的 A3/A4/C12b 旧文案断言随 C 更新为新精简文案，其余断言未放宽）。APK：`release/Read-ING-Android-v1.8.0.apk`（**41,756,615 字节 / 39.82 MB**，SHA-256 `d2d7c4b1b4162cc9157cae52589f6592d5b68b279baa650faf5eb9cf21e5fb1c`，`versionCode 12` / `versionName 1.8.0`，v1/v2 签名与 zipalign 通过，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`，`assets/public` 与定版 `dist/` 528/528 一致，dist 528 文件，`index.html` SHA-256 `8a70101225506a0cde03d787b2ca43d77bcf31eb369c742694eac7cdd5316ceb`，入口 JS `index-B-kRrtGB.js`，CSS `index-B3hQ_-0P.css`）。完整记录见 `release/verify-apk-v1.8.0.txt`、[`docs/qa-v180-report.md`](docs/qa-v180-report.md) 与 [`docs/android.md`](docs/android.md)。**Android 真机未实测；IME 为 Chromium CDP 合成 composition 事件而非实际系统输入法/软键盘；D/E/F 未实现（见 handoff）；自动化触摸/AI/TTS 使用模拟与本地 mock。**
+
+**v1.7.0 验收（历史记录）**：类型检查通过；Vitest 共 **25 个测试文件 / 401 项**（新增 `tests/core-library-search.test.ts` 17 项，扩展 `core-version` 到 1.7.0 / versionCode 11 / SW v1.7.0）；Edge 定向 QA `scripts/qa-v170.mjs` **8/8 步、39/39 断言**（入口/旧库 DB v5、中文「光」跨书 9 条 + 滚动布局 `chapter=5&block=3` 定位 `top=83px`、英文 `LANTERN` 2 条 + 分页布局第 2 页包含目标块、PDF 跳过提示、导入/删除/恢复示例书一致、10 章 / 10,000 段大库性能与限制、快速切换 4 个关键词最终一致、390×844 移动无溢出与触摸跳转；0 运行期异常）；回归 `qa-v160` **7/7 步、30/30 断言**、`qa-v140` **14/14 步、97/97 断言**、`qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、PWA 校验 **39/39**（`read-ing-shell-v1.7.0`）；完整浏览器回归 `scripts/e2e.mjs` **28/28 步、283/283 断言通过**（433.6 秒，0 意外 console/page/网络问题；6 条故意触发异常放行；Recharts 警告 0；30 次本地 mock AI 请求；截图刷新）。大库实测（3 本示例书 + 1 本 10 章大型 TXT：4 本 / 10,104 段 / 952,362 字符）：全量扫描稀有词纯耗时 **4.6ms**、输入到结果渲染 **300ms**（含 140ms 防抖）；高频词 `lantern` 命中 22 条（大书按单本上限截断为 20 条）、仅扫描 124 段、纯耗时约 0.2ms；单测 10,000 段 / 928,040 字符冷查询 4–11ms / 缓存命中 2–5ms。APK：`release/Read-ING-Android-v1.7.0.apk`（**41,760,243 字节 / 39.83 MB**，SHA-256 `99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1`，`versionCode 11` / `versionName 1.7.0`，v1/v2 签名与 zipalign 通过，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`，`assets/public` 与定版 `dist/` 528/528 一致，dist 528 文件，`index.html` SHA-256 `08a3af136d62069a9daa0a6fc0d5c0d3607d3d2bb00875bf460dadec68437910`）。完整记录见 `release/verify-apk-v1.7.0.txt`、[`docs/qa-v170-report.md`](docs/qa-v170-report.md) 与 [`docs/android.md`](docs/android.md)。**Android 真机未实测；书库全文搜索仅在桌面 Edge + 390×844 移动视口验证；自动化触摸/AI/TTS 使用模拟与本地 mock（见已知边界）。**
 
 **v1.6.0 验收（历史记录）**：类型检查通过；Vitest 共 **24 个测试文件 / 384 项**（新增 `core-import-formats` 12 项，扩展 `core-app`/`core-backup`/`core-parsers`/`core-version`）；Edge 定向 QA `scripts/qa-v160.mjs` **7/7 步、30/30 断言**（粘贴文本空正文报错与本地入库/阅读/字面标签转义；DOCX/RTF 导入与书卡角标、阅读器渲染/脚本不执行、原始字节哈希；损坏 DOCX 可读错误且书库不变；ZIP 备份含 DOCX/RTF 并删除后合并还原；390×844 移动端书库与弹窗无横向溢出）；回归 `qa-v140` **14/14 步、97/97 断言**、`qa-v130` **78/78**、`qa-v120` **71/71**、断网 PWA `qa-v120-offline` **5/5**、PWA 校验 **39/39**（`read-ing-shell-v1.6.0`）；完整浏览器回归 `scripts/e2e.mjs` **28/28 步、283/283 断言通过**（432.3 秒，0 意外 console/page/网络问题；30 次本地 mock AI 请求；截图刷新）。APK：`release/Read-ING-Android-v1.6.0.apk`（**41,755,969 字节 / 39.82 MB**，SHA-256 `c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6`，`versionCode 10` / `versionName 1.6.0`，v1/v2 签名与 zipalign 通过，证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`，`assets/public` 与定版 `dist/` 528/528 一致，dist 528 文件，`index.html` SHA-256 `ff1b9b5ab4827de252ab8681935a91794559bcbd27392c0f787047c138219361`）。完整记录见 `release/verify-apk-v1.6.0.txt` 与 [`docs/android.md`](docs/android.md)。**Android 真机未实测；DOCX/RTF 导入与粘贴文本仅在桌面 Edge + 390×844 移动视口验证；自动化触摸/AI/TTS 使用模拟与本地 mock（见已知边界）。**
 
@@ -234,12 +249,12 @@ D:\AI\app\reading
 │  ├─ styles\           tokens、base、layout、library、stats、settings、reader、pdf 等
 │  ├─ types.ts / App.tsx / main.tsx
 ├─ tests\               Vitest 单测（含 PDF / TTS / 分页 / 选区 / 标注中心 / 备份 ZIP / 生词本 / 批量翻译与 tests/fixtures/ 样例 PDF）
-├─ scripts\             mock-ai-server、e2e、qa-v101-ai-config、qa-v110-web、qa-v120、qa-v120-offline、qa-v130、qa-v140、qa-v160、qa-v170、copy-pdfjs-assets、generate-pdf-fixture、build-android、generate-brand-assets、verify-pwa
+├─ scripts\             mock-ai-server、e2e、qa-v101-ai-config、qa-v110-web、qa-v120、qa-v120-offline、qa-v130、qa-v140、qa-v160、qa-v170、qa-v180、copy-pdfjs-assets、generate-pdf-fixture、build-android、generate-brand-assets、verify-pwa
 ├─ android\             Capacitor Android 原生工程（含本地 TTS 插件 NativeTtsPlugin）
 ├─ resources\           图标与启动图源文件
 ├─ public\              manifest、Service Worker、PWA 图标、pdfjs\（PDF.js worker / CMap / 标准字体与许可证）
-├─ release\             Read-ING-Android-v1.7.0.apk 及历史 v1.6.0/v1.5.0/v1.3.0/v1.2.0 APK、校验与构建记录（历史版本 APK 保留）
-├─ docs\                design-spec.md、qa-report.md、qa-v170-report.md、release-notes-v1.7.0.md、next-phase-handoff.md、readest-parity-plan.md、android.md、screenshots\
+├─ release\             Read-ING-Android-v1.8.0.apk 及历史 v1.7.0/v1.6.0/v1.5.0/v1.3.0/v1.2.0 APK、校验与构建记录（历史版本 APK 保留）
+├─ docs\                design-spec.md、qa-report.md、qa-v170-report.md、qa-v180-report.md、release-notes-v1.8.0.md、next-phase-handoff.md、readest-parity-plan.md、android.md、screenshots\
 └─ .tools\node\         便携 Node 22（仅本机，不提交）
 ```
 
@@ -249,14 +264,14 @@ D:\AI\app\reading
 - 对标 Readest 功能计划：[`docs/readest-parity-plan.md`](docs/readest-parity-plan.md)
 - 第三方数据与许可：[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 - Android 构建、安装、原生能力与限制：[`docs/android.md`](docs/android.md)
-- QA 验收报告：[`docs/qa-report.md`](docs/qa-report.md)（v1.1.0 历史报告）、[`docs/qa-v170-report.md`](docs/qa-v170-report.md)（v1.7.0 全文搜索与性能实测）
-- 发布说明：[`docs/release-notes-v1.7.0.md`](docs/release-notes-v1.7.0.md) · 下一阶段交接：[`docs/next-phase-handoff.md`](docs/next-phase-handoff.md)
+- QA 验收报告：[`docs/qa-v180-report.md`](docs/qa-v180-report.md)（v1.8.0 当前）、[`docs/qa-v170-report.md`](docs/qa-v170-report.md)（v1.7.0 全文搜索与性能实测）、[`docs/qa-report.md`](docs/qa-report.md)（v1.1.0 历史报告）
+- 发布说明：[`docs/release-notes-v1.8.0.md`](docs/release-notes-v1.8.0.md)（当前）· [`docs/release-notes-v1.7.0.md`](docs/release-notes-v1.7.0.md)（历史）· 下一阶段交接（含 D/E/F 切片计划）：[`docs/next-phase-handoff.md`](docs/next-phase-handoff.md)
 - 最终截图：`docs/screenshots/`
 
 ## 已知边界
 
 - **格式**：支持无 DRM 重排 EPUB、TXT（UTF-8 / UTF-16 BOM / GBK·GB18030；Big5 为回退，部分文件可能被 GB18030 优先误判）、Markdown、HTML、FB2、CBZ、PDF、DOCX 与 RTF，并可在书库粘贴文本创建 TXT 书籍。复杂 EPUB 会统一排版；HTML 导入会移除原样式、脚本和非内嵌图片。不支持固定版式 EPUB、DRM 电子书、MOBI/AZW3、旧版 `.doc` 与加密 DOCX。
-- **书库离线全文搜索（v1.7.0）**：仅字面子串匹配（中英文、英文大小写不敏感，每段首次命中，与书内搜索规则一致），**不支持正则、近似/模糊匹配、分词、跨段落整句匹配、搜索历史或持久化倒排索引**；为避免大库卡顿，全书库最多显示前 100 条（上限 200）、每本书最多 20 条，达到上限提前停止扫描并显示截断提示；输入防抖 140ms，新关键词会中止旧查询，每 160 段让出主线程；未命中可通过更短关键词缩小范围。无文本层 PDF 不参与全文搜索（入口/空态/结果处明确提示已跳过数量），CBZ 仅图片不参与；旧书库无需迁移（DB 仍 v5），导入/删除/恢复后结果自动重算。实测性能见 [`docs/qa-v170-report.md`](docs/qa-v170-report.md)，不代表低端 Android 真机或数十万段超大书库；Android WebView 内的中文 IME 组合输入/取消、结果深链跳转与大书库内存未真机验证。
+- **书库离线全文搜索（v1.7.0）**：仅字面子串匹配（中英文、英文大小写不敏感，每段首次命中，与书内搜索规则一致），**不支持正则、近似/模糊匹配、分词、跨段落整句匹配、搜索历史或持久化倒排索引**；为避免大库卡顿，全书库最多显示前 100 条（上限 200）、每本书最多 20 条，达到上限提前停止扫描并显示截断提示；输入防抖 140ms，新关键词会中止旧查询，每 160 段让出主线程；未命中可通过更短关键词缩小范围。v1.8.0 修复 IME：组合阶段输入框即时跟随，`compositionend` 最终值跳过防抖立即搜索，旧查询仍立即 abort 且旧结果隐藏；自动化用 Chromium CDP 合成真实 composition 事件验证（g→guang→光，上屏 51ms 出 9 条结果），**不是实际系统输入法/软键盘测试**，Android WebView 内的中文 IME/取消、结果深链跳转与大书库内存未真机验证。无文本层 PDF 不参与全文搜索（入口/空态/结果处明确提示已跳过数量），CBZ 仅图片不参与；旧书库无需迁移（DB 仍 v5），导入/删除/恢复后结果自动重算。实测性能见 [`docs/qa-v170-report.md`](docs/qa-v170-report.md) 与 [`docs/qa-v180-report.md`](docs/qa-v180-report.md)，不代表低端 Android 真机或数十万段超大书库。
 - **DOCX / RTF / 粘贴文本（v1.6.0）**：DOCX/RTF 仅提取正文文本与基础结构（标题/列表/粗斜体下划线/换行；DOCX 另支持表格行，RTF 不支持表格），**不导入图片、页眉页脚、批注、公式、嵌入对象与分页/精确样式**；DOCX 中被删除的修订文字会被忽略，RTF 图片/域指令/字体表被跳过。DOCX 使用既有 JSZip 与项目 ZIP 安全校验（路径穿越、重复条目、分片/加密 ZIP、解压上限、压缩比、声明大小与本地头一致），RTF 为内存单遍解析；超大或嵌套过深的文件会被拒绝并给出中文原因，失败不会改动书库。粘贴文本以 UTF-8 TXT 原文保存（去掉 CRLF 归一化为 LF 写入 `bookFiles`），标题/作者可留空，单个文件不限制章节数但正文上限 2,000,000 字符。
 - **CBZ 漫画**：按图片文件名的自然顺序逐页阅读，支持 JPEG、PNG、WebP、GIF。每册最多 **200 页**，解压后的图片总大小最多 **80 MiB（83,886,080 字节）**；漫画图片不做 OCR，书内搜索只匹配文本。
 - **PDF**：单页 canvas 按原始页面外观渲染（每次仅保留当前页），不重排、不提取正文用于搜索或朗读；**不支持加密 PDF**（导入时提示已加密，不提供解密）、表单填写、注释编辑、文档内脚本与外部链接；扫描版页面只按图像显示，**不做 OCR**、无文本层；原始字节整份存入 IndexedDB，受浏览器/WebView 存储配额限制，超大 PDF 可能导入失败；进度按页码记录，不写阅读时长。WebView 中的渲染性能与大页面内存未在真机验证。
@@ -268,7 +283,8 @@ D:\AI\app\reading
 - **AI 协议**：仅支持 OpenAI 兼容 Chat Completions（含流式）；不支持 Anthropic 原生 Messages 协议或需要特殊签名的云厂商私有协议。浏览器直连接口需要对方允许 CORS。
 - **数据存储**：全部数据保存在当前浏览器 / App WebView 的 IndexedDB（当前 schema v5）中；清除站点数据、卸载 App 或更换设备会丢失数据。请使用「设置 → 数据管理 → 导出完整备份（ZIP）」备份全部书籍原始字节、PDF、进度、会话、脱敏设置、新旧标注、书签、译文与生词本，再在目标设备导入；旧的「导出数据」JSON 仅含元数据/进度/统计，不能恢复书籍正文，但可合并导入兼容。APK 与 PWA 的数据互不互通。
 - **统计**：阅读速度为近似量化口径；页数为按 300 字/页估算，并非真实印刷页码。
-- **Android**：未在真机/模拟器上安装实测；v1.7.0 的书库离线全文搜索仅在桌面 Edge 与 390×844 移动视口验证，Android WebView 内的中文输入法组合输入/删除/取消、搜索结果深链跳转与滚动/分页/极长段落定位、大书库内存与主线程表现、旧库 v5 覆盖升级未真机复核；v1.6.0 的 DOCX/RTF 导入与粘贴文本弹窗仅在桌面 Edge 与 390×844 移动视口验证，Android WebView 内的文件选择器 MIME 过滤、系统文件 URI 读取、大 DOCX 解压内存与中文输入法粘贴未真机复核；v1.5.0 的原生 ActionMode 菜单清空效果与各厂商 WebView/ROM 差异、触摸选择手柄与选区浮层/轻扫翻页冲突、前向预翻译/批量网络请求在 WebView 生命周期下的表现、DB v4→v5 真机迁移与覆盖升级数据保留、分页重排性能、PDF 渲染性能与内存、原生系统 TTS 与语音包发现、系统音量键、返回键、分享面板需真机复核。UI 自动化在桌面 Edge 与 390×844 移动视口中运行；触摸选区/轻扫为 `PointerEvent`/`Range` 模拟，不是真实 Android 系统选择手柄；AI/前向预翻译使用本地 mock 接口，未调用真实付费模型。`allowBackup=false`，不参与系统云备份。阅读器内调音量需离开阅读器。
+- **移动导航 / IME / 文案（v1.8.0）**：底部 4 项同一行在 Edge 390×844 与 320×568 移动视口验证（93×50 / 76×50px、≥44px、focus-visible 2px），Android 真机安全区/触摸/读屏未验证；IME 为 Chromium CDP 合成真实 composition 事件，不等于真实中文系统输入法/软键盘；文案精简只改可见说明文本，未改用户标注/笔记数据逻辑与源码注释。**未实现**：MOBI/KF8（仅评估候选 foliate-js 1.0.1 MIT 元数据，未捆绑；DRM 明确不支持）、AI 就本书对话（RAG）、Yomitan/自定义词典包导入、逐词 AI 释义、新词典数据；无新后台/付费 AI 请求。切片计划见 [`docs/next-phase-handoff.md`](docs/next-phase-handoff.md) 第 6 节。
+- **Android**：未在真机/模拟器上安装实测；v1.8.0 的底部导航/IME/文案、v1.7.0 的书库离线全文搜索仅在桌面 Edge 与 390×844（及 v1.8.0 320×568）移动视口验证，Android WebView 内的中文输入法组合输入/删除/取消、搜索结果深链跳转与滚动/分页/极长段落定位、大书库内存与主线程表现、旧库 v5 覆盖升级未真机复核；v1.6.0 的 DOCX/RTF 导入与粘贴文本弹窗仅在桌面 Edge 与 390×844 移动视口验证，Android WebView 内的文件选择器 MIME 过滤、系统文件 URI 读取、大 DOCX 解压内存与中文输入法粘贴未真机复核；v1.5.0 的原生 ActionMode 菜单清空效果与各厂商 WebView/ROM 差异、触摸选择手柄与选区浮层/轻扫翻页冲突、前向预翻译/批量网络请求在 WebView 生命周期下的表现、DB v4→v5 真机迁移与覆盖升级数据保留、分页重排性能、PDF 渲染性能与内存、原生系统 TTS 与语音包发现、系统音量键、返回键、分享面板需真机复核。UI 自动化在桌面 Edge 与 390×844 移动视口中运行；触摸选区/轻扫为 `PointerEvent`/`Range` 模拟，不是真实 Android 系统选择手柄；AI/前向预翻译使用本地 mock 接口，未调用真实付费模型。`allowBackup=false`，不参与系统云备份。阅读器内调音量需离开阅读器。
 - **AI 配置**：切换应用内「服务商」预设会按预设填入 Base URL 与推荐模型（API Key 不会被清空）；手动填写的未保存内容在保存阅读偏好等其他设置时不会被覆盖，但只有点击「保存设置」后才会持久化。
 - **签名**：`release/Read-ING-Android-v1.2.0.apk` 及 v1.0.2 / v1.1.0 均使用同一专用 Release keystore 签名；覆盖升级须延用该签名。
 - **示例内容与素材**：三本示例书、封面、图标、启动图均为本项目原创；不含任何第三方专有素材。项目与同名开源项目无关联，未使用其代码或资源。

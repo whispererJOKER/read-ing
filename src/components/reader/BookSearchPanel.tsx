@@ -157,9 +157,7 @@ export default function BookSearchPanel({ open, book, onClose, onSelect }: BookS
                 <Search size={24} strokeWidth={1.6} />
               </span>
               <h3 className="reader-empty-title">在全书中查找</h3>
-              <p className="reader-empty-text">
-                输入关键词，快速定位 {book.chapters.length} 个章节中的原文段落；点击结果即可跳转并高亮所在段落。
-              </p>
+              <p className="reader-empty-text">在 {book.chapters.length} 个章节中查找原文。</p>
             </div>
           ) : searched && results.length === 0 ? (
             <div className="reader-empty reader-empty--compact reader-search-empty" data-search-empty>
@@ -167,7 +165,7 @@ export default function BookSearchPanel({ open, book, onClose, onSelect }: BookS
                 <Search size={24} strokeWidth={1.6} />
               </span>
               <h3 className="reader-empty-title">没有找到「{trimmed}」</h3>
-              <p className="reader-empty-text">换个关键词试试，支持中英文、词组与整句片段。</p>
+              <p className="reader-empty-text">换个关键词试试。</p>
             </div>
           ) : results.length > 0 ? (
             <ul className="reader-search-results" aria-label="搜索结果">

@@ -119,7 +119,7 @@ export default function TocDrawer({
           </span>
           <h3 className="reader-empty-title">还没有笔记与书签</h3>
           <p className="reader-empty-text">
-            阅读时把鼠标移到段落上，点击段落旁的图标即可划线、写笔记；也可以按 <kbd>B</kbd> 或下方按钮为当前位置添加书签。
+            选中正文即可高亮或写笔记；按 <kbd>B</kbd> 或下方按钮添加书签。
           </p>
           <button
             type="button"

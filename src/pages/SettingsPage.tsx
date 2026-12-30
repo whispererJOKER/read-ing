@@ -12,12 +12,10 @@ import {
   Archive,
   Check,
   Download,
-  FileText,
   Gauge,
   Keyboard,
   Languages,
   Loader2,
-  Lock,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -398,7 +396,7 @@ export default function SettingsPage() {
         <div className="page-head-text">
           <p className="eyebrow">PREFERENCES</p>
           <h1 className="page-title">设置</h1>
-          <p className="page-sub">调整 AI 翻译、英语阅读、阅读目标与统计偏好。所有设置只保存在这台设备上。</p>
+          <p className="page-sub">所有设置仅保存在本机。</p>
         </div>
         <div className="page-head-actions">
           <span className="set-local-pill">
@@ -425,9 +423,6 @@ export default function SettingsPage() {
                   {aiReady ? '已配置' : '未配置'}
                 </span>
               </div>
-              <p className="set-card-sub">
-                配置任意 OpenAI 兼容接口，在阅读器里逐段或整章翻译，译文内联显示在原文下方，形成双语对照。
-              </p>
             </div>
           </header>
 
@@ -438,11 +433,7 @@ export default function SettingsPage() {
           <footer className="set-ai-foot">
             <p className="set-ai-privacy">
               <ShieldCheck aria-hidden="true" />
-              API Key 仅保存在此浏览器的 IndexedDB 中；翻译时只会把原文发送到你配置的接口，Read I.N.G 不经过任何中转服务器，也不会上传你的书。
-            </p>
-            <p className="set-ai-providers">
-              <strong>支持的接口</strong>
-              DeepSeek、OpenAI、通义千问、Kimi、智谱 GLM、硅基流动、OpenRouter、Ollama（本地）以及任意 OpenAI 兼容 Chat Completions 接口。
+              API Key 仅存本机；翻译时仅向所配置的接口发送原文。
             </p>
           </footer>
         </section>
@@ -463,9 +454,7 @@ export default function SettingsPage() {
                   {levelLabel} · 单词透镜{lensOn ? '已开启' : '已关闭'}
                 </span>
               </div>
-              <p className="set-card-sub">
-                内置离线 CEFR 词表（CEFR-J / Octanove，约 8,800 词，含音标、中文释义与例句）。单词透镜会在英文书单词上方显示小号中文释义，点击单词可查看悬浮词典；不调用 AI 或网络。
-              </p>
+              <p className="set-card-sub">离线 CEFR 词表（约 8,800 词，含音标、中文释义与例句）。</p>
             </div>
           </header>
 
@@ -474,7 +463,7 @@ export default function SettingsPage() {
               <span className="set-field-label" id="set-level-label">
                 英语水平
               </span>
-              <p className="set-field-desc">按 CEFR 欧洲语言共同参考框架（A1–C2）选择当前英语水平，点击后立即保存。</p>
+              <p className="set-field-desc">选择当前英语水平，点击即保存。</p>
             </div>
             <div
               className="set-levels"
@@ -507,9 +496,6 @@ export default function SettingsPage() {
                 );
               })}
             </div>
-            <p className="set-level-note">
-              单词透镜按<strong>当前等级及以上</strong>标注：选 B1 会标注 B1–C2 词汇（包括较生僻的进阶词），等级越低标注越密，C2 只标 C2。
-            </p>
           </div>
 
           <div className="set-lens-row">
@@ -517,7 +503,6 @@ export default function SettingsPage() {
               <p className="set-lens-label" id="set-lens-label">
                 显示单词透镜
               </p>
-              <p className="set-lens-desc">关闭后英文书正文不显示单词释义标注。</p>
             </div>
             <div className="set-switch-wrap">
               <span className="set-switch-state" aria-hidden="true">
@@ -538,10 +523,6 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <p className="set-english-foot">
-            <ShieldCheck aria-hidden="true" />
-            词表数据来源：CEFR-J / Octanove / WordMaster（详见 THIRD_PARTY_NOTICES.md）；离线运行，不调用 AI 或网络。
-          </p>
         </section>
 
         {/* 阅读与统计 */}
@@ -554,9 +535,6 @@ export default function SettingsPage() {
               <h2 id="set-reading-title" className="set-card-title">
                 阅读与统计
               </h2>
-              <p className="set-card-sub">
-                设定每日目标与空闲暂停阈值。Read I.N.G 据此计算目标完成度，并保证统计里的每一分钟都来自真实阅读。
-              </p>
             </div>
           </header>
 
@@ -569,7 +547,7 @@ export default function SettingsPage() {
                     每日阅读目标
                   </label>
                   <p className="set-field-desc" id="set-goal-desc">
-                    用于书库「今日脉搏」与阅读报告的今日目标环。范围 {GOAL_MIN}–{GOAL_MAX} 分钟。
+                    范围 {GOAL_MIN}–{GOAL_MAX} 分钟。
                   </p>
                 </div>
                 <div className="set-number">
@@ -623,7 +601,7 @@ export default function SettingsPage() {
                     空闲自动暂停阈值
                   </label>
                   <p className="set-field-desc" id="set-idle-desc">
-                    超过这段时间没有滚动、点击或按键时，阅读器会自动暂停计时，避免挂机产生虚假时长。范围 {IDLE_MIN}–{IDLE_MAX} 秒。
+                    无操作超过该时长自动暂停计时。范围 {IDLE_MIN}–{IDLE_MAX} 秒。
                   </p>
                 </div>
                 <div className="set-number">
@@ -713,7 +691,7 @@ export default function SettingsPage() {
           <div className="set-data">
             <div className="set-data-head">
               <h3 className="set-data-title">数据管理</h3>
-              <p className="set-data-sub">导出备份，或只清空阅读统计。书库、进度、笔记与译文始终保留，除非你主动删除书籍。</p>
+              <p className="set-data-sub">备份或重置统计，不删除书籍与笔记。</p>
             </div>
             <div className="set-data-rows">
               <div className="set-data-row set-data-row--backup">
@@ -722,10 +700,7 @@ export default function SettingsPage() {
                 </span>
                 <div className="set-data-text">
                   <strong>完整本地备份（ZIP）</strong>
-                  <p>
-                    打包全部书籍原始文件（EPUB / TXT / MD / HTML / FB2 / CBZ / DOCX / RTF 字节与 PDF 字节）、书籍记录、阅读进度、脱敏设置、阅读会话、整段标注、选区标注、书签、译文与生词本；不含 API Key / token / 凭据。
-                    导入前先完整校验路径、重复条目、大小、SHA-256 与引用完整性，再以事务写入；合并导入不会覆盖现有书籍或数据。
-                  </p>
+                  <p>包含全部书籍原始文件、进度、设置、标注、译文与生词本；不含 API Key 等凭据。</p>
                   {lastImportSummary ? (
                     <p className="backup-last-summary" data-testid="backup-last-summary">
                       上次导入：新增 {lastImportSummary.booksAdded} 本书、{lastImportSummary.bookFilesAdded + lastImportSummary.pdfFilesAdded} 个原始文件、{lastImportSummary.sessionsAdded} 条会话、{lastImportSummary.annotationsAdded + lastImportSummary.selectionAnnotationsAdded} 条标注。
@@ -773,7 +748,7 @@ export default function SettingsPage() {
                 </span>
                 <div className="set-data-text">
                   <strong>导出全部数据</strong>
-                  <p>下载旧版 JSON（书库元数据、阅读进度、标注、统计与脱敏设置），不含 API Key、书籍正文、PDF 字节与译文。可用于兼容旧版或只迁移标注/统计；完整还原请使用上方 ZIP 备份。</p>
+                  <p>旧版 JSON：元数据、进度、标注与统计，不含正文、译文与 API Key。完整还原请用 ZIP 备份。</p>
                 </div>
                 <button
                   type="button"
@@ -792,7 +767,7 @@ export default function SettingsPage() {
                 </span>
                 <div className="set-data-text">
                   <strong>重置阅读统计</strong>
-                  <p>只清空阅读会话与速度统计（时长、趋势、时段、连续天数、书籍明细）；书库、进度、笔记与译文都会保留。</p>
+                  <p>只清空阅读会话与统计，保留书库、进度、笔记与译文。</p>
                 </div>
                 <button
                   type="button"
@@ -997,35 +972,9 @@ export default function SettingsPage() {
             </div>
           </header>
 
-          <div className="set-features">
-            <div className="set-feature">
-              <span className="set-feature-icon set-feature-icon--sage" aria-hidden="true">
-                <ShieldCheck />
-              </span>
-              <div>
-                <h3>本地优先</h3>
-                <p>书籍、阅读进度、笔记、书签与统计只保存在这台设备的 IndexedDB 中。不需要账号，不上传云端，断网也能读。</p>
-              </div>
-            </div>
-            <div className="set-feature">
-              <span className="set-feature-icon set-feature-icon--accent" aria-hidden="true">
-                <Lock />
-              </span>
-              <div>
-                <h3>AI 隐私承诺</h3>
-                <p>API Key 只存本地，导出数据时自动剔除；翻译请求只把你的原文发送到所配置的接口，不经过任何 Read I.N.G 中转服务器。</p>
-              </div>
-            </div>
-            <div className="set-feature">
-              <span className="set-feature-icon set-feature-icon--gold" aria-hidden="true">
-                <FileText />
-              </span>
-              <div>
-                <h3>支持格式</h3>
-                <p>EPUB（无 DRM 重排）、TXT（UTF-8 / UTF-16 / GBK·GB18030）、Markdown、HTML、FB2、CBZ 漫画、PDF（原样页面渲染，含扫描版；不支持密码保护与表单脚本）、DOCX（正文段落/标题/列表/基础格式/表格，暂不导入图片）、RTF（正文/基础格式/标题/列表，暂不导入图片与表格）；也可在书库直接粘贴文本。MOBI/AZW3 等格式将在后续版本支持。</p>
-              </div>
-            </div>
-          </div>
+          <p className="set-about-facts">
+            EPUB · TXT · Markdown · HTML · FB2 · CBZ · PDF · DOCX · RTF（不支持 DRM；MOBI/AZW3 后续支持）· 本地存储，无账号与中转服务器。
+          </p>
 
           <div className="set-about-grid">
             <div className="set-about-block">
@@ -1035,9 +984,7 @@ export default function SettingsPage() {
                 </span>
                 阅读速度口径
               </h3>
-              <p>
-                阅读速度 = 新读完字词 ÷ 活跃阅读分钟；翻回重读不重复计。活跃时间只在阅读器可见、未暂停且持续交互时累计，空闲超过阈值会自动暂停计时。约当页数按 300 字/页估算，适合自我量化，而非神经科学测量。
-              </p>
+              <p>速度 = 新读完字词 ÷ 活跃分钟；约当页数按 300 字/页估算。</p>
             </div>
 
             <div className="set-about-block">

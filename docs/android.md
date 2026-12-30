@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：**v1.7.0**（本地签名构建，`versionCode 11`；L1 核心切片：书库离线全文搜索——书目/全文切换、中英文跨书查询、摘要高亮、滚动/分页精确跳转、导入/删除/还原一致、无文本层 PDF 跳过提示、大库上限与旧查询中止；独立原创、无新增依赖、无新增数据源、无 DB 迁移仍 v5；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**）· 历史版本 v1.6.0（`versionCode 10`，粘贴文本 + DOCX/RTF 导入）· v1.5.0（`versionCode 9`，标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译）· v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.8.0**（本地签名构建，`versionCode 12`；交互修复切片：移动底部导航 4 项同一行、书库全文搜索 CJK/IME 组合输入即时更新与旧查询取消、可见功能说明文案精简；D/E/F 仅评估未实现，无新增依赖/数据源/DB 迁移仍 v5；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**，IME 仅用 Chromium CDP 合成 composition 事件验证，非真实系统输入法）· 历史版本 v1.7.0（`versionCode 11`，书库离线全文搜索）· v1.6.0（`versionCode 10`，粘贴文本 + DOCX/RTF 导入）· v1.5.0（`versionCode 9`，标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译）· v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,14 +9,26 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.7.0.apk`；历史包 `release/Read-ING-Android-v1.6.0.apk`、`v1.5.0.apk`、`v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.8.0.apk`；历史包 `release/Read-ING-Android-v1.7.0.apk`、`v1.6.0.apk`、`v1.5.0.apk`、`v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
 
-### v1.7.0 本地签名构建（书库离线全文搜索）
+### v1.8.0 本地签名构建（移动导航 / IME 搜索 / 文案整理；D/E/F 仅评估）
+
+- **新功能 / 变更**：
+  1. **A 移动底部导航**：`src/styles/layout.css` 将 `.mobile-tabbar` 改为 4 列等分（`repeat(4, minmax(0,1fr))`、gap 2px、padding 6px），`.tab-item` 增加 `min-width:0; min-height:50px; line-height:1.2; white-space:nowrap` 与标签省略保护，新增 2px 内描边 `:focus-visible`。`qa-v180` 实测 390px 每项 93×50px、320px 每项 76×50px，4 项同一行、无溢出/截断；触摸 4 项导航与键盘 Tab/Enter 均通过。
+  2. **B IME 全文搜索**：`LibraryPage` 受控搜索输入 `onChange` 使用 `event.currentTarget.value`，新增 `onCompositionEnd` 读取最终值并递增 `searchCommit`；`LibrarySearchPanel` 新增 `searchCommit` prop，普通输入 140ms 防抖、提交序号变化 `setTimeout(...,0)` 立即搜索；effect cleanup 清理计时器并 `AbortController.abort()`，按 `{query, books}` 匹配 settled 状态，旧结果同步隐藏。新增 `tests/core-library-search-ui.test.tsx` 3 项；`qa-v180` 用 CDP `Input.imeSetComposition`/`Input.insertText` 验证 g→guang→ 光，上屏后 51ms 内出 9 条高亮结果，快速切词无旧结果。
+  3. **C 文案整理**：精简书库/全文/标注/生词本/报告/设置/阅读器空态重复功能说明；保留搜索范围/PDF 限制/统计口径/预翻译费用确认与不会自动启动/API Key 本地保存与仅向所配置接口发送原文/备份与重置作用/格式与 DRM 限制/无释义保存。未改用户标注、笔记、书签、生词的数据模型与读写逻辑；未清理源码注释。
+  4. **D/E/F 未实现**：MOBI/KF8 仅核验 `foliate-js` 1.0.1 npm 元数据（MIT、含 `mobi.js`），未安装/未复制/未解析，DRM 明确不支持；AI 就本书对话、词典包、逐词 AI 释义均未实现；无新增词典数据、无外部付费 AI 调用。计划见 `docs/next-phase-handoff.md` 第 6 节。
+- **版本与构建**：`package.json` 1.8.0 为唯一来源（`versionCode 12`，`versionName` 读取根 `package.json`；`public/sw.js` `SW_VERSION='v1.8.0'`；`scripts/e2e.mjs` 固定断言 `v1.8.0`）。`npm test` **26 个测试文件 / 404 项**；`qa-v180` **6/6 步 / 21/21 断言**；`qa-v170` **8/8 步 / 39/39 断言**；`qa-v160` **7/7 步 / 30/30 断言**；`qa-v140` **14/14 步 / 97/97 断言**；`qa-v130` **78/78**；`qa-v120` **71/71**；`qa-v120-offline` **5/5**；`verify-pwa` **39/39**；完整 E2E 与 APK 数字见下方（构建后回填）。
+- **构建与验证结果**：`npm test` **26 文件 / 404 项**；`qa-v180` **6/6 步 / 21/21 断言**；`qa-v170` **8/8 步 / 39/39 断言**；`qa-v160` **7/7 步 / 30/30 断言**；`qa-v140` **14/14 步 / 97/97 断言**；`qa-v130` **78/78**；`qa-v120` **71/71**；`qa-v120-offline` **5/5**；`verify-pwa` **39/39**；完整 E2E `scripts/e2e.mjs` **28/28 步 / 283/283 断言通过**（441.4 秒；0 未预期 console/page/网络问题；6 条故意触发异常放行；Recharts 警告 0；30 次本地 mock AI 请求；截图刷新）。`dist/` 528 文件，`index.html` SHA-256 `8a70101225506a0cde03d787b2ca43d77bcf31eb369c742694eac7cdd5316ceb`；入口 JS `assets/index-B-kRrtGB.js` 3,729,797 B、CSS `assets/index-B3hQ_-0P.css` 643,459 B、PDF 分片 `assets/pdf-z6sF223D.js` 379,017 B。构建命令 `node scripts/build-android.mjs --release --skip-build`（`cap sync` 2.3s + Gradle `assembleRelease --no-daemon` BUILD SUCCESSFUL in 43s，229 tasks: 46 executed / 183 up-to-date；日志 `release/build-android-v1.8.0.log`，构建完成 `2026-12-30T18:08:12.934Z`；`release/build-info-v1.8.0.json` 与 `build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.8.0.apk`，**41,756,615 字节（39.82 MB）**，SHA-256 `d2d7c4b1b4162cc9157cae52589f6592d5b68b279baa650faf5eb9cf21e5fb1c`（与 `Read-ING-Android-v1.8.0.apk.sha256` 一致）。`aapt2`：`com.readest.reader`、`versionCode 12`、`versionName 1.8.0`、`minSdk 23` / `targetSdk 35`、label `Read I.N.G`、launchable `com.readest.reader.MainActivity`；`apksigner` v1/v2 有效（v3/v3.1/v4 未启用，与历史一致），证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.7.0 同证书）；`zipalign -c -P 16 4` 通过；ZIP 995 文件、解压总计 52,260,103 字节；`assets/public/**` 与定版 `dist/` **528/528** 逐文件 SHA-256 一致（仅多 2 个 0 字节 capacitor cordova 文件）；`pdfjs/` 189 文件（3.22 MB）；`classes.dex` 含 `NativeTtsPlugin`/`MainActivity`/`readest:volume-key`/`onActionModeStarted`；Manifest 含 `TTS_SERVICE` 查询、`allowBackup=false`；入口 JS 含 `selectionAnnotations`/`vocabulary`/`data-notebook-page`/`data-vocabulary-panel`/`data-ai-forward`/`data-page-pager`/`data-selection-popover`/`library-paste-button`/`paste-text-form`/`library-search-mode-full`/`library-search-result`/`library-search-pdf-note`/`lib-search-mark`/「无文本层 PDF 暂不支持全文搜索」/DOCX 与 RTF 错误文案/`onCompositionEnd`/「正在搜索…」/注入 `1.8.0`，不含 `v1.1.1`。审计详见 `release/verify-apk-v1.8.0.txt` 与 `.tools/apk-audit-v180.txt`。历史 v1.2.0–v1.7.0 APK 哈希与 v1.1.1 未跟踪本地文件均保持不变。
+- **设备未验证（v1.8.0 特别说明）**：未在真机/模拟器安装。底部导航触摸/安全区/焦点、IME 组合输入、覆盖升级到 v1.8.0 后的旧库 v5 数据保留均未真机验证；IME 自动化是 Chromium CDP 合成真实 composition 事件，不是实际系统中文输入法/软键盘测试。既有原生 ActionMode、触摸选择、PDF canvas、系统 TTS、音量键/返回键/分享面板亦待设备复核。自动化 AI 请求仅本地 mock，TTS 使用 mock 未真实发声；未实现 MOBI/KF8、AI 就本书对话、词典包/逐词 AI 释义。
+
+### v1.7.0 本地签名构建（书库离线全文搜索；历史记录）
 
 - **新功能 / 变更**：
   1. **书库「书目 / 全文」入口**：`LibraryPage` 搜索框上方新增模式切换，默认书目筛选保持既有行为；全文模式展示 `LibrarySearchPanel`（可搜索书籍/段落/字符规模、离线与上限说明、PDF 提示、示例词、loading/error/empty/按书分组结果、截断提示）。

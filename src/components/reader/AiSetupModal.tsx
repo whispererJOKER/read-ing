@@ -42,7 +42,7 @@ export default function AiSetupModal({ open, onClose, onSaved }: AiSetupModalPro
           </span>
           <div className="reader-ai-modal-titles">
             <h2>连接你的 AI 翻译</h2>
-            <p>使用你自己的 OpenAI 兼容接口。保存后会自动继续刚才的翻译，也可以随时在顶栏 AI 面板中调整。</p>
+            <p>使用你自己的 OpenAI 兼容接口；保存后自动继续翻译。</p>
           </div>
           <button
             type="button"

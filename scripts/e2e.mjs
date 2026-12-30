@@ -31,7 +31,7 @@ import JSZip from 'jszip';
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const APP_VERSION = 'v1.7.0';
+const APP_VERSION = 'v1.8.0';
 if (PKG_VERSION !== APP_VERSION.slice(1)) {
   console.error(`[e2e] package.json version ${PKG_VERSION} != 发布版本 ${APP_VERSION.slice(1)}`);
   process.exit(1);
@@ -1054,7 +1054,7 @@ async function runDesktop(ctx, page, env) {
       await new Promise((r) => setTimeout(r, 200));
       return { visible, text, gone: !document.querySelector('.lib-drop') };
     });
-    recordCheck(entry, '拖放蒙层列出六种格式与 .htm 扩展名，离开后消失', dragRes.visible && dragRes.text.includes('松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ') && dragRes.text.includes('.htm ·') && dragRes.gone, JSON.stringify(dragRes));
+    recordCheck(entry, '拖放蒙层使用精简文案「松开以导入书籍 / 可一次拖入多本」（不再重复列格式），离开后消失', dragRes.visible && dragRes.text.includes('松开以导入书籍') && dragRes.text.includes('可一次拖入多本') && dragRes.gone, JSON.stringify(dragRes));
 
     // library-import.png：含 6 本书的书架截图
     await dismissToasts(page);
@@ -1187,7 +1187,7 @@ async function runDesktop(ctx, page, env) {
     await deleteCard(env.fixtures.epub.title, false);
     await page.waitForSelector('.shelf-empty', { timeout: 5000 });
     const emptyText = (await page.locator('.shelf-empty').innerText()).replace(/\s+/g, ' ');
-    recordCheck(entry, '书架为空时显示空状态「书架还是空的」+ 导入 + 恢复示例书，且空态文案使用新品牌 Read I.N.G', emptyText.includes('书架还是空的') && emptyText.includes('恢复示例书') && emptyText.includes('导入书籍') && emptyText.includes('欢迎来到 Read I.N.G') && !/Readest/.test(emptyText), emptyText.slice(0, 100));
+    recordCheck(entry, '书架为空时显示空状态「书架还是空的」+ 导入 + 恢复示例书，空态说明精简且无旧品牌 Readest', emptyText.includes('书架还是空的') && emptyText.includes('恢复示例书') && emptyText.includes('导入书籍') && emptyText.includes('导入书籍、粘贴文本，或先用示例书开始阅读。') && !/Readest/.test(emptyText), emptyText.slice(0, 120));
     const dbEmpty = await readDB(page);
     recordCheck(entry, 'DB books=0（sessions 历史保留但为 0）', dbEmpty.books.length === 0 && dbEmpty.sessions.length === 0, `books=${dbEmpty.books.length} sessions=${dbEmpty.sessions.length}`);
 
@@ -2098,7 +2098,7 @@ async function runDesktop(ctx, page, env) {
   // -------------------------------------------------------------------------
   // C12b 设置页「英语阅读」卡片（英语水平 / 单词透镜开关）—— v1.0.1 新增
   // -------------------------------------------------------------------------
-  await runStep('C12b', '/settings 英语阅读卡片（v1.0.2 / CEFR A1–C2）：位于 AI 与阅读统计之间；v1.0.2 新说明/阈值规则提示条/署名脚注；6 个等级选项且默认 B1+透镜开；切 A1/C2/B1 立即持久化并 toast；方向键循环；关闭透镜刷新保持；恢复开启并截图 settings-english.png', async (entry) => {
+  await runStep('C12b', '/settings 英语阅读卡片（v1.8.0 文案整理）：位于 AI 与阅读统计之间；保留短说明、移除旧规则条/来源脚注；6 个等级选项且默认 B1+透镜开；切 A1/C2/B1 立即持久化并 toast；方向键循环；关闭透镜刷新保持；恢复开启并截图 settings-english.png', async (entry) => {
     await dismissToasts(page);
     const cardState = () =>
       page.evaluate(() => {
@@ -2135,11 +2135,10 @@ async function runDesktop(ctx, page, env) {
     const v102Copy = { sub: st0?.sub || '', note: st0?.note || '', foot: st0?.hint || '' };
     recordCheck(
       entry,
-      'v1.0.2 英语阅读新文案：说明含「内置离线 CEFR 词表（CEFR-J / Octanove，约 8,800 词，含音标、中文释义与例句）」；规则提示条含「按当前等级及以上」「选 B1 会标注 B1–C2」「等级越低标注越密」「C2 只标 C2」；脚注署名 CEFR-J / Octanove / WordMaster（THIRD_PARTY_NOTICES.md）',
-      v102Copy.sub.includes('内置离线 CEFR 词表') && v102Copy.sub.includes('CEFR-J / Octanove') && v102Copy.sub.includes('约 8,800 词') && v102Copy.sub.includes('音标') && v102Copy.sub.includes('中文释义与例句') &&
-        v102Copy.note.includes('当前等级及以上') && v102Copy.note.includes('选 B1') && v102Copy.note.includes('B1–C2') && v102Copy.note.includes('生僻') && v102Copy.note.includes('等级越低') && v102Copy.note.includes('越密') && v102Copy.note.includes('C2 只标 C2') &&
-        v102Copy.foot.includes('CEFR-J / Octanove / WordMaster') && v102Copy.foot.includes('THIRD_PARTY_NOTICES.md'),
-      JSON.stringify({ sub: v102Copy.sub.slice(0, 70), note: v102Copy.note.slice(0, 90), foot: v102Copy.foot.slice(0, 90) }),
+      'v1.8.0 文案整理：英语阅读仅保留短说明（离线 CEFR 词表约 8,800 词，含音标、中文释义与例句），旧的重复等级规则条与来源脚注已移除（来源仍在 THIRD_PARTY_NOTICES.md）',
+      v102Copy.sub.includes('离线 CEFR 词表') && v102Copy.sub.includes('约 8,800 词') && v102Copy.sub.includes('音标') && v102Copy.sub.includes('中文释义与例句') &&
+        v102Copy.note === '' && v102Copy.foot === '',
+      JSON.stringify({ sub: v102Copy.sub.slice(0, 90), note: v102Copy.note, foot: v102Copy.foot }),
     );
 
     // 切 A1

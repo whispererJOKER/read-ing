@@ -137,8 +137,8 @@ export default function VocabularyPanel() {
     const detected = detectWordLanguage(word, formLanguage);
     const candidates = lookupLexiconCandidates(word, { saved: vocabulary, fallbackLanguage: formLanguage || detected });
     if (candidates.length === 0) {
-      setLookupNote('离线词表暂无命中：可直接保存为无释义词条，稍后手动补充。');
-      toast.info('离线词表暂无命中，可手动填写释义；无释义也可保存。');
+      setLookupNote('暂无离线释义，可直接保存，稍后补充。');
+      toast.info('暂无离线释义，仍可保存。');
       return;
     }
     const chosen = candidates.find((c) => c.language === formLanguage) ?? candidates.find((c) => c.language === detected) ?? candidates[0];
@@ -147,7 +147,7 @@ export default function VocabularyPanel() {
     setFormLanguage(chosen.language);
     const sources = [...new Set(chosen.definitions.map((d) => d.source))].join('、');
     const cefr = chosen.cefr ? ` · CEFR ${chosen.cefr}` : '';
-    setLookupNote(`离线候选来源：${sources}${cefr}（未联网；候选不等于完整词典）`);
+    setLookupNote(`来源：${sources}${cefr}（离线）`);
   }, [formLanguage, formWord, toast, vocabulary]);
 
   const saveEditor = useCallback(async () => {
@@ -346,9 +346,8 @@ export default function VocabularyPanel() {
 
       <div className="notebook-result-bar" aria-live="polite">
         <span>
-          显示 <strong>{filtered.length}</strong> / {vocabulary.length} 条生词 · 离线收藏，不自动联网
+          显示 <strong>{filtered.length}</strong> / {vocabulary.length} 条生词
         </span>
-        <span className="notebook-result-hint">释义仅来自内置可核源词表与本机词条，不声称绝对最全</span>
       </div>
 
       {vocabulary.length === 0 ? (
@@ -357,7 +356,7 @@ export default function VocabularyPanel() {
             <BookOpen size={28} strokeWidth={1.6} />
           </span>
           <h2>生词本还是空的</h2>
-          <p>阅读时用鼠标拖选或长按选中词语，在选区浮层点「收藏生词」即可离线加入；没有释义也可以先收藏，稍后补充或调整学习状态。</p>
+          <p>阅读时选中词语，在选区浮层点「收藏生词」；无释义也可保存。</p>
         </section>
       ) : filtered.length === 0 ? (
         <section className="panel notebook-empty" data-vocab-empty>
@@ -419,7 +418,7 @@ export default function VocabularyPanel() {
                 </div>
               </header>
               <p className={clsx('vocab-definition', !entry.definition && 'is-empty')}>
-                {entry.definition || '暂无释义（无释义也可保存；可离线查词或手动补充）'}
+                {entry.definition || '暂无释义（可稍后补充）'}
               </p>
               {entry.context ? (
                 <p className="vocab-context">
@@ -449,7 +448,7 @@ export default function VocabularyPanel() {
       <Modal
         open={!!editing || isNew}
         title={isNew ? '手动添加生词' : '编辑生词'}
-        description="离线保存到本机 IndexedDB；只有当你点击翻译/离线查词时才读取本地词表，不会自动联网。"
+        description="仅保存在本机。"
         size="md"
         onClose={closeEditor}
         footer={

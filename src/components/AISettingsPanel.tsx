@@ -9,7 +9,6 @@ import {
   Loader2,
   PlugZap,
   Save,
-  ShieldCheck,
 } from 'lucide-react';
 import type { AIConfig, AIConnectionTestResult, AIProvider } from '../types';
 import {
@@ -182,7 +181,7 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
           <i aria-hidden="true" />
           {badgeText}
         </span>
-        <span className="ai-panel-top-hint">OpenAI 兼容接口 · 数据仅保存在本机</span>
+        <span className="ai-panel-top-hint">OpenAI 兼容 · 仅存本机</span>
       </div>
 
       {/* 服务商 */}
@@ -245,9 +244,7 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
             aria-invalid={trimmedBase !== '' && !baseOk}
             data-ai-baseurl
           />
-          <p className="ai-panel-hint">
-            填写 OpenAI 兼容地址（通常以 /v1 结尾）；本机地址（localhost / 127.0.0.1）可留空 Key。
-          </p>
+          <p className="ai-panel-hint">通常以 /v1 结尾；localhost / 127.0.0.1 可留空 Key。</p>
         </div>
 
         {/* API Key */}
@@ -343,7 +340,6 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
               </option>
             ))}
           </select>
-          <p className="ai-panel-hint">译文会翻译为该语言，并按语言分别缓存。</p>
         </div>
 
         {/* 额外翻译要求 */}
@@ -397,7 +393,6 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
         <div className="ai-panel-switch-row">
           <div className="ai-panel-switch-copy">
             <span className="ai-panel-switch-title">流式输出</span>
-            <span className="ai-panel-switch-desc">逐字返回译文，阅读时实时出现</span>
           </div>
           <button
             type="button"
@@ -414,7 +409,6 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
         <div className="ai-panel-switch-row">
           <div className="ai-panel-switch-copy">
             <span className="ai-panel-switch-title">启用 AI 翻译</span>
-            <span className="ai-panel-switch-desc">关闭后阅读器不会发起翻译请求</span>
           </div>
           <button
             type="button"
@@ -501,15 +495,8 @@ export default function AISettingsPanel({ compact = false, onSaved }: AISettings
         </button>
       </div>
       <p className="ai-panel-saved-note" aria-live="polite">
-        {savedFlash ? '设置已保存到本机，可立即在阅读器中使用。' : '\u00a0'}
+        {savedFlash ? '已保存到本机。' : '\u00a0'}
       </p>
-
-      <div className="ai-panel-security">
-        <ShieldCheck size={16} strokeWidth={1.8} aria-hidden="true" />
-        <p>
-          安全说明：API Key 仅保存在此浏览器的 IndexedDB 中，不会上传到任何第三方；翻译时原文会发送到你配置的接口。
-        </p>
-      </div>
     </section>
   );
 }

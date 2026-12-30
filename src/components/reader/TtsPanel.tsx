@@ -115,7 +115,7 @@ export default function TtsPanel({
               <div>
                 <strong>无法朗读</strong>
                 <p>{error}</p>
-                <p className="reader-tts-hint">请在系统设置中安装或启用对应语言的语音包，或改用支持系统语音的浏览器（如 Edge / Chrome）。朗读仅调用设备可用的系统语音，不会连接外部翻译服务。</p>
+                <p className="reader-tts-hint">请安装对应语言语音包，或改用 Edge / Chrome。</p>
               </div>
             </div>
           ) : null}
@@ -180,7 +180,6 @@ export default function TtsPanel({
           <p className="reader-tts-progress" data-tts-progress aria-live="polite">
             {progressText}
           </p>
-          <p className="reader-tts-foot">仅使用设备可用的系统语音；离开阅读器会自动停止朗读。</p>
         </div>
       </div>
     </div>

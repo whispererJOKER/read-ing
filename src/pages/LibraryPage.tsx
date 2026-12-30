@@ -213,6 +213,7 @@ export default function LibraryPage() {
   const toast = useToast();
 
   const [query, setQuery] = useState('');
+  const [searchCommit, setSearchCommit] = useState(0);
   const [searchMode, setSearchMode] = useState<SearchMode>('book');
   const [filter, setFilter] = useState<FilterKey>('all');
   const [sort, setSort] = useState<SortKey>('recent');
@@ -319,6 +320,12 @@ export default function LibraryPage() {
   const switchSearchMode = useCallback((mode: SearchMode) => {
     setSearchMode(mode);
     window.setTimeout(() => searchRef.current?.focus(), 0);
+  }, []);
+
+  // IME 组合输入结束 / 点示例词时，从输入框读取最终文本并立即触发搜索（不重置、不丢字）
+  const commitSearchInput = useCallback((value: string) => {
+    setQuery(value);
+    setSearchCommit((n) => n + 1);
   }, []);
 
   const handleFiles = useCallback(
@@ -624,7 +631,8 @@ export default function LibraryPage() {
                 data-testid="library-search-input"
                 placeholder={searchMode === 'full' ? '搜索全库正文（中英文）…' : '搜索书名、作者或简介…'}
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                onCompositionEnd={(event) => commitSearchInput(event.currentTarget.value)}
                 autoComplete="off"
                 spellCheck={false}
                 enterKeyHint="search"
@@ -714,8 +722,9 @@ export default function LibraryPage() {
         <LibrarySearchPanel
           books={books}
           query={query}
+          searchCommit={searchCommit}
           onSuggestion={(value) => {
-            setQuery(value);
+            commitSearchInput(value);
             searchRef.current?.focus();
           }}
         />
@@ -846,9 +855,7 @@ export default function LibraryPage() {
                     </span>
                   ) : null}
                 </div>
-              ) : (
-                <p className="hero-note">只有真正在阅读时才会计时，空闲会自动暂停。</p>
-              )}
+              ) : null}
             </div>
           </div>
         </section>
@@ -861,7 +868,6 @@ export default function LibraryPage() {
             <h2 id="pulse-title" className="section-title">
               今日脉搏
             </h2>
-            <p className="section-sub">来自真实活跃阅读时间与新读完字词</p>
           </div>
           <Link to="/stats" className="link-btn">
             查看阅读报告
@@ -918,9 +924,6 @@ export default function LibraryPage() {
               {speedHasData ? <span className="pulse-unit">字/分</span> : null}
             </div>
             <div className="pulse-sub">{speedSub}</div>
-            <div className="pulse-foot-note">
-              {speedHasData ? '新读完字词 ÷ 活跃阅读分钟' : '读完几段文字后开始记录'}
-            </div>
           </Link>
 
           <Link
@@ -940,10 +943,7 @@ export default function LibraryPage() {
               <span className="pulse-unit">天</span>
             </div>
             <div className="pulse-sub">
-              {stats.streak.longest > 0 ? `最长连续 ${stats.streak.longest} 天` : '读几分钟，就点亮第一天'}
-            </div>
-            <div className="pulse-foot-note">
-              {stats.streak.current > 0 ? '今天有阅读，连续记录保持中' : '今天读一会儿，连续就不断'}
+              {stats.streak.longest > 0 ? `最长连续 ${stats.streak.longest} 天` : '今日尚无阅读'}
             </div>
           </Link>
 
@@ -964,9 +964,6 @@ export default function LibraryPage() {
               <span className="pulse-unit">本</span>
             </div>
             <div className="pulse-sub">书架共 {books.length} 本藏书</div>
-            <div className="pulse-foot-note">
-              {finishedCount > 0 ? '每一本读完的书都算数' : '读完第一本时，会亮在这里'}
-            </div>
           </Link>
         </div>
       </section>
@@ -1024,7 +1021,7 @@ export default function LibraryPage() {
             <EmptyState
               illustration={<EmptyShelfIllustration />}
               title="书架还是空的"
-              description="欢迎来到 Read I.N.G。导入一本 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX 或 RTF，也可以直接粘贴文本；或者先让三本原创示例书陪你读起来——读懂每一页，从第一页开始。"
+              description="导入书籍、粘贴文本，或先用示例书开始阅读。"
               actions={
                 <>
                   <button type="button" className="btn btn-primary btn-lg" onClick={openPicker} disabled={importing}>
@@ -1049,7 +1046,6 @@ export default function LibraryPage() {
                 </>
               }
             />
-            <p className="shelf-empty-formats">支持 EPUB · TXT · Markdown · HTML · FB2 · CBZ · PDF · DOCX · RTF，也可以直接粘贴文本或把文件拖到页面上</p>
           </div>
         ) : noResult ? (
           <div className="panel shelf-noresult">
@@ -1118,7 +1114,7 @@ export default function LibraryPage() {
                 {importing && importState ? importState.current : '点击选择，或拖入文件'}
               </span>
               <span className="import-tile-formats" aria-hidden="true">
-                EPUB · TXT · MD · HTML · FB2 · CBZ · PDF · DOCX · RTF
+                EPUB · TXT · PDF · DOCX 等
               </span>
             </button>
           </div>
@@ -1134,8 +1130,8 @@ export default function LibraryPage() {
             <span className="lib-drop-icon">
               <Upload />
             </span>
-            <p className="lib-drop-title">松开以导入 EPUB / TXT / Markdown / HTML / FB2 / CBZ / PDF / DOCX / RTF</p>
-            <p className="lib-drop-sub">支持 .epub · .txt · .md · .markdown · .html · .htm · .fb2 · .cbz · .pdf · .docx · .rtf，可一次拖入多本书</p>
+            <p className="lib-drop-title">松开以导入书籍</p>
+            <p className="lib-drop-sub">可一次拖入多本</p>
           </div>
         </div>
       ) : null}

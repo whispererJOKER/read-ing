@@ -235,7 +235,7 @@ export default function StatsPage() {
       index: '01',
       value: avgSpeed > 0 ? avgSpeed.toLocaleString('zh-CN') : '--',
       unit: avgSpeed > 0 ? '字/分' : undefined,
-      sub: avgSpeed > 0 ? `字/分钟 · 最佳单日 ${bestSpeed.toLocaleString('zh-CN')} 字/分` : '字/分钟 · 读完几段并保持计时后生成',
+      sub: avgSpeed > 0 ? `字/分钟 · 最佳单日 ${bestSpeed.toLocaleString('zh-CN')}` : '暂无数据',
     },
     {
       key: 'duration',
@@ -246,8 +246,8 @@ export default function StatsPage() {
       value: allTime.activeMs > 0 ? <DurationText text={formatDuration(allTime.activeMs)} /> : '0 分钟',
       sub:
         allTime.sessions > 0
-          ? `共 ${allTime.sessions} 次阅读 · 平均每次 ${formatDuration(stats.avgSessionMs)}`
-          : '还没有阅读记录',
+          ? `${allTime.sessions} 次阅读 · 平均 ${formatDuration(stats.avgSessionMs)}`
+          : '暂无记录',
     },
     {
       key: 'words',
@@ -257,7 +257,7 @@ export default function StatsPage() {
       index: '03',
       value: allTime.wordsRead > 0 ? formatCompactNumber(allTime.wordsRead) : '0',
       unit: '字词',
-      sub: `约 ${allTime.pagesApprox} 页（按 300 字/页估算）`,
+      sub: `约 ${allTime.pagesApprox} 页（按 300 字/页）`,
     },
     {
       key: 'days',
@@ -297,7 +297,6 @@ export default function StatsPage() {
         <div className="page-head-text">
           <p className="eyebrow">READING REPORT</p>
           <h1 className="page-title">阅读报告</h1>
-          <p className="page-sub">基于真实活跃阅读时间与新读完字词，看看你把时间读成了什么。</p>
         </div>
         <div className="page-head-actions">
           <div className="segmented" role="group" aria-label="每日图表时间范围（仅影响每日趋势图）">
@@ -336,11 +335,6 @@ export default function StatsPage() {
           </button>
         </div>
       </header>
-
-      <p className="scope-note">
-        <Info aria-hidden="true" />
-        时间范围（近 7 / 14 / 30 天）只影响「阅读速度趋势」与「每日阅读时长」；累计指标、时段分布、12 周热力图、书籍明细与最近记录始终覆盖全部历史。
-      </p>
 
       {/* 第一屏：今日目标 + 核心指标 */}
       <section className="stats-top" aria-label="今日目标与核心指标">
@@ -440,9 +434,7 @@ export default function StatsPage() {
           </div>
           <div className="stats-empty-body">
             <h2>还没有阅读记录</h2>
-            <p>
-              打开一本书开始阅读，Read I.N.G 会真实记录你的活跃时长、读完字词与阅读速度。读上几分钟再回来，这里的曲线、时段与热力图就会亮起来。
-            </p>
+            <p>打开一本书开始阅读，这里会记录你的时长、字词与速度。</p>
           </div>
           <Link to="/" className="btn btn-primary btn-lg">
             <LibraryBig aria-hidden="true" />
@@ -458,7 +450,7 @@ export default function StatsPage() {
           <header className="chart-head">
             <div>
               <h3 className="chart-title">阅读速度趋势</h3>
-              <p className="chart-sub">每日新读完字词 ÷ 活跃阅读分钟 · 单位：字/分钟</p>
+              <p className="chart-sub">每日新读完字词 ÷ 活跃分钟</p>
             </div>
             <span className="chart-legend">
               <i className="chart-legend-dot chart-legend-dot--accent" aria-hidden="true" />
@@ -472,7 +464,7 @@ export default function StatsPage() {
           <header className="chart-head">
             <div>
               <h3 className="chart-title">每日阅读时长</h3>
-              <p className="chart-sub">每日活跃阅读分钟 · 今日柱高亮</p>
+              <p className="chart-sub">每日活跃分钟</p>
             </div>
             <span className="chart-legend">
               <i className="chart-legend-dot chart-legend-dot--accent" aria-hidden="true" />
@@ -490,7 +482,7 @@ export default function StatsPage() {
           <header className="chart-head">
             <div>
               <h3 className="chart-title">阅读时段分布</h3>
-              <p className="chart-sub">按开始阅读的时间归入 6 个时段（每段 4 小时）</p>
+              <p className="chart-sub">按开始时间归入 6 个时段</p>
             </div>
             <span className="chart-legend">
               <i className="chart-legend-dot chart-legend-dot--accent" aria-hidden="true" />
@@ -504,7 +496,7 @@ export default function StatsPage() {
                 你最常在 <strong>「{peak.name}」</strong> 阅读（{peak.hours}），累计 {peak.minutes} 分钟，占全部阅读时长的 {peakShare}%。
               </>
             ) : (
-              '开始阅读后，这里会告诉你自己最常在哪个时段进入状态。'
+              '暂无时段记录。'
             )}
           </p>
         </article>
@@ -513,7 +505,7 @@ export default function StatsPage() {
           <header className="chart-head">
             <div>
               <h3 className="chart-title">近 12 周热力图</h3>
-              <p className="chart-sub">每格一天，周一起始，最后一格是今天 · 颜色越深读得越久</p>
+              <p className="chart-sub">颜色越深读得越久</p>
             </div>
           </header>
           <ReadingHeatmap days={heatStats.daily} />
@@ -547,7 +539,7 @@ export default function StatsPage() {
             variant="compact"
             icon={<BookOpen />}
             title="还没有书籍明细"
-            description="开始阅读任意一本书并滚动几页，这里就会出现它的阅读时长、字词与速度。"
+            description="开始阅读后，这里会按书显示阅读数据。"
             actions={
               <Link to="/" className="btn btn-primary btn-sm">
                 <LibraryBig aria-hidden="true" />
@@ -651,7 +643,7 @@ export default function StatsPage() {
             variant="compact"
             icon={<Clock3 />}
             title="还没有阅读记录"
-            description="每次阅读结束后，这里会留下一条记录：时间、读了多久、读完多少字词，以及那一次的平均速度。"
+            description="每次阅读结束后，这里会保留一条记录。"
             actions={
               <Link to="/" className="btn btn-primary btn-sm">
                 <LibraryBig aria-hidden="true" />
@@ -705,7 +697,7 @@ export default function StatsPage() {
         <Info aria-hidden="true" />
         <p>
           <strong>统计口径</strong>
-          　阅读速度 = 新读完字词 ÷ 活跃阅读分钟；翻回重读不重复计。约当页数按 300 字/页估算。活跃时间只在阅读器可见、未暂停且持续交互时累计，空闲自动暂停计时。所有数据只保存在本机，导出文件不含 API Key、书籍正文与译文。
+          　速度 = 新读完字词 ÷ 活跃阅读分钟；约当页数按 300 字/页估算；数据仅存本机。
         </p>
       </footer>
 

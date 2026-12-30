@@ -50,6 +50,13 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - 搜索直接扫描本机 IndexedDB `books` 中已保存的章节正文，使用与书内搜索一致的字面子串匹配（`String.prototype.toLowerCase` + `indexOf`）、内存 `WeakMap` 小写文本缓存、`AbortSignal` 分片让出主线程（`MessageChannel` / `setTimeout`），**未新增任何第三方依赖、索引服务、分词库或词典数据**，全程不联网。
 - 新功能不改变数据库 schema（仍为 DB v5），不需要新增数据源许可核验；本文件其余第三方数据/组件声明保持不变。
 
+## v1.8.0：移动导航、IME 搜索修复与可见文案整理
+
+- **未新增任何第三方依赖、词典数据、MOBI/KF8 解析器或 AI 能力**；未改变项目许可证，也未改动原有数据源许可声明。
+- `src/components/Layout.tsx` / `src/styles/layout.css`（底部 4 项同一行）、`src/components/LibrarySearchPanel.tsx` / `src/pages/LibraryPage.tsx`（IME 组合输入即时更新与旧查询取消）、各页面可见文案精简均为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方应用的源码、界面文本或素材；`tests/core-library-search-ui.test.tsx` 与 `scripts/qa-v180.mjs` 为原创测试。
+- **MOBI/KF8 仅做方案评估，未引入/捆绑代码**：评估过 `foliate-js` 1.0.1（npm 包元数据声明 MIT，含 `mobi.js`），但本轮未安装、未复制其代码，也未解析任何 MOBI/AZW3 文件；如后续采用，须先固化 LICENSE 原文、审计 PalmDB/MOBI/KF8 解压与 DRM 检测边界、补齐有效样例与恶意输入测试，并更新本文件。加密/DRM 电子书明确不支持。
+- **AI 就本书对话、逐词 AI 释义、授权词典包导入**均为后续工作，本轮未加入运行时能力，也未新增付费请求或云服务。
+
 ## highlight.js
 
 - 来源：<https://github.com/highlightjs/highlight.js>
