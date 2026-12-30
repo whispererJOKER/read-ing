@@ -1,0 +1,22 @@
+{
+  "schema": "read-ing-dictionary-v1",
+  "id": "qa-original-dictionary",
+  "name": "QA 原创测试词典",
+  "language": "en",
+  "license": "CC0-1.0",
+  "sourceUrl": "https://example.org/read-ing/qa-dictionary",
+  "attribution": "Read I.N.G QA original fixture, dedicated to CC0-1.0",
+  "version": "1.0.0",
+  "entries": [
+    {
+      "word": "zzzqx",
+      "definitions": ["n. 测试专用词（原创夹具）"],
+      "ipa": "/zzz/"
+    },
+    {
+      "word": "quokka",
+      "definitions": ["n. 短尾矮袋鼠（测试夹具）"],
+      "examples": ["The quokka smiled at the camera."]
+    }
+  ]
+}

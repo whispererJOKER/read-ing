@@ -14,6 +14,7 @@ import type {
   AppSettings,
   Book,
   BookFileRecord,
+  DictionaryPackage,
   ExportBookMeta,
   ExportData,
   PdfFileRecord,
@@ -64,6 +65,8 @@ export interface AppContextValue {
   selectionAnnotations: SelectionAnnotation[];
   /** 全部生词本条目 */
   vocabulary: VocabularyEntry[];
+  /** 本地导入词典包（read-ing-dictionary-v1） */
+  dictionaryPackages: DictionaryPackage[];
   /** 启动加载失败时的可读错误信息 */
   error?: string;
 
@@ -90,6 +93,10 @@ export interface AppContextValue {
   /** 新增或覆盖一条生词本条目 */
   saveVocabulary(entry: VocabularyEntry): Promise<void>;
   removeVocabulary(id: string): Promise<void>;
+  /** 导入或替换一个本地词典包（id 相同则替换），仅保存在本机 */
+  saveDictionaryPackage(pkg: DictionaryPackage): Promise<void>;
+  /** 删除本地导入的词典包 */
+  removeDictionaryPackage(id: string): Promise<void>;
   loadChapterTranslations(
     bookId: string,
     chapterIndex: number,
@@ -141,10 +148,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectionAnnotations, setSelectionAnnotations] = useState<SelectionAnnotation[]>([]);
   const [vocabulary, setVocabulary] = useState<VocabularyEntry[]>([]);
+  const [dictionaryPackages, setDictionaryPackages] = useState<DictionaryPackage[]>([]);
   const [error, setError] = useState<string | undefined>(undefined);
 
-  const stateRef = useRef({ books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary });
-  stateRef.current = { books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary };
+  const stateRef = useRef({ books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary, dictionaryPackages });
+  stateRef.current = { books, progress, settings, sessions, annotations, selectionAnnotations, vocabulary, dictionaryPackages };
 
   const bootstrappedRef = useRef(false);
 
@@ -162,6 +170,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           loadedAnnotations,
           loadedSelections,
           loadedVocabulary,
+          loadedDictionaries,
         ] = await Promise.all([
           db.getSettings(),
           db.getAllBooks(),
@@ -170,6 +179,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           db.getAllAnnotations(),
           db.getAllSelectionAnnotations(),
           db.getAllVocabulary(),
+          db.getDictionaryPackages(),
         ]);
 
         let nextSettings = loadedSettings;
@@ -194,6 +204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAnnotations(loadedAnnotations);
         setSelectionAnnotations(loadedSelections);
         setVocabulary(loadedVocabulary);
+        setDictionaryPackages(loadedDictionaries);
         setError(undefined);
       } catch (err) {
         console.error('[readest] 初始化本地数据失败', err);
@@ -205,7 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reloadAllFromDb = useCallback(async (): Promise<void> => {
-    const [loadedSettings, loadedBooks, loadedProgress, loadedSessions, loadedAnnotations, loadedSelections, loadedVocabulary] =
+    const [loadedSettings, loadedBooks, loadedProgress, loadedSessions, loadedAnnotations, loadedSelections, loadedVocabulary, loadedDictionaries] =
       await Promise.all([
         db.getSettings(),
         db.getAllBooks(),
@@ -214,6 +225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         db.getAllAnnotations(),
         db.getAllSelectionAnnotations(),
         db.getAllVocabulary(),
+        db.getDictionaryPackages(),
       ]);
     const nextBooks = sortBooks(loadedBooks);
     const nextProgress = toProgressMap(loadedProgress);
@@ -226,6 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       annotations: loadedAnnotations,
       selectionAnnotations: loadedSelections,
       vocabulary: loadedVocabulary,
+      dictionaryPackages: loadedDictionaries,
     };
     setSettings(loadedSettings);
     setBooks(nextBooks);
@@ -234,6 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAnnotations(loadedAnnotations);
     setSelectionAnnotations(loadedSelections);
     setVocabulary(loadedVocabulary);
+    setDictionaryPackages(loadedDictionaries);
   }, []);
 
   // -------------------------------------------------------------------------
@@ -428,6 +442,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setVocabulary((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const saveDictionaryPackage = useCallback(async (pkg: DictionaryPackage): Promise<void> => {
+    const current = stateRef.current.dictionaryPackages;
+    const next = [...current.filter((item) => item.id !== pkg.id), pkg];
+    await db.putDictionaryPackages(next);
+    stateRef.current = { ...stateRef.current, dictionaryPackages: next };
+    setDictionaryPackages(next);
+  }, []);
+
+  const removeDictionaryPackage = useCallback(async (id: string): Promise<void> => {
+    const current = stateRef.current.dictionaryPackages;
+    const next = current.filter((item) => item.id !== id);
+    await db.putDictionaryPackages(next);
+    stateRef.current = { ...stateRef.current, dictionaryPackages: next };
+    setDictionaryPackages(next);
+  }, []);
+
   // -------------------------------------------------------------------------
   // 译文缓存
   // -------------------------------------------------------------------------
@@ -547,6 +577,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       freshBookFiles,
       freshPdfFiles,
       freshVocabulary,
+      freshDictionaries,
     ] = await Promise.all([
       db.getSettings(),
       db.getAllBooks(),
@@ -558,6 +589,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       db.getAllBookFiles(),
       db.getAllPdfFiles(),
       db.getAllVocabulary(),
+      db.getDictionaryPackages(),
     ]);
     const { data } = await buildBackupArchive({
       appVersion: APP_VERSION,
@@ -569,6 +601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       selectionAnnotations: freshSelections,
       translations: freshTranslations,
       vocabulary: freshVocabulary,
+      dictionaries: freshDictionaries,
       bookFiles: freshBookFiles,
       pdfFiles: freshPdfFiles,
     });
@@ -681,6 +714,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         selectionAnnotations,
         translations,
         vocabulary,
+        dictionaries: payload.dictionaries ?? [],
         settings: mode === 'replace' ? importedSettings : undefined,
         replace: mode === 'replace',
         allowExistingBookRefs: payload.kind === 'legacy-json',
@@ -701,6 +735,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       annotations,
       selectionAnnotations,
       vocabulary,
+      dictionaryPackages,
       error,
       importBook,
       importPastedText,
@@ -719,6 +754,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeSelectionAnnotation,
       saveVocabulary,
       removeVocabulary,
+      saveDictionaryPackage,
+      removeDictionaryPackage,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,
@@ -737,6 +774,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       annotations,
       selectionAnnotations,
       vocabulary,
+      dictionaryPackages,
       error,
       importBook,
       importPastedText,
@@ -754,6 +792,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeSelectionAnnotation,
       saveVocabulary,
       removeVocabulary,
+      saveDictionaryPackage,
+      removeDictionaryPackage,
       loadChapterTranslations,
       saveChapterTranslation,
       clearChapterTranslations,

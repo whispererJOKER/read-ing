@@ -28,8 +28,8 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 ## 多语言基础词表与离线候选聚合（v1.5.0）
 
 - `src/lib/lexiconData.ts` 为本项目原创的多语言基础词表（中文 / 日语 / 韩语 / 法语 / 德语 / 西班牙语 / 俄语 / 少量英语常用词，约 64 条），随仓库以项目自身许可证提供，**不是第三方词典，也不声称完整或“最全”**。
-- 离线词汇候选聚合（`src/lib/lexicon.ts`）按需合并：上述原创基础词表、`src/lib/wordLensData.json`（WordMaster / CEFR-J / Octanove，许可与署名见上）以及用户本机生词本条目；英语候选保留 CEFR 等级并标注来源。
-- 本轮**未新增**第三方词典数据或词典组件；未内置受版权保护词典；Yomitan/RDICT/MDX 等自定义词典包导入仍为后续 backlog，引入前须逐项核验 LICENSE/NOTICE 并更新本文件。
+- 离线词汇候选聚合（`src/lib/lexicon.ts`）按需合并：用户本机生词本、上述原创基础词表、`src/lib/wordLensData.json`（WordMaster / CEFR-J / Octanove，许可与署名见上）以及用户在 v1.9.0 主动导入的本地词典包（`read-ing-dictionary-v1` JSON，候选标注包名与许可证）；英语候选保留 CEFR 等级并标注来源。
+- 本轮（v1.9.0）**未新增**第三方词典数据或词典组件；未内置受版权保护词典；导入的词典包由用户自行提供，必须声明许可证、来源 URL 与归属，仅保存在本机，不随仓库分发。`tests/fixtures/dictionary-fixture.json` 为本项目原创测试夹具（CC0-1.0）。Yomitan/RDICT/MDX 等自定义词典格式导入仍为后续 backlog，引入前须逐项核验 LICENSE/NOTICE 并更新本文件。
 
 ## JSZip（完整本地备份与 CBZ/EPUB 夹具）
 
@@ -55,7 +55,15 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - **未新增任何第三方依赖、词典数据、MOBI/KF8 解析器或 AI 能力**；未改变项目许可证，也未改动原有数据源许可声明。
 - `src/components/Layout.tsx` / `src/styles/layout.css`（底部 4 项同一行）、`src/components/LibrarySearchPanel.tsx` / `src/pages/LibraryPage.tsx`（IME 组合输入即时更新与旧查询取消）、各页面可见文案精简均为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方应用的源码、界面文本或素材；`tests/core-library-search-ui.test.tsx` 与 `scripts/qa-v180.mjs` 为原创测试。
 - **MOBI/KF8 仅做方案评估，未引入/捆绑代码**：评估过 `foliate-js` 1.0.1（npm 包元数据声明 MIT，含 `mobi.js`），但本轮未安装、未复制其代码，也未解析任何 MOBI/AZW3 文件；如后续采用，须先固化 LICENSE 原文、审计 PalmDB/MOBI/KF8 解压与 DRM 检测边界、补齐有效样例与恶意输入测试，并更新本文件。加密/DRM 电子书明确不支持。
-- **AI 就本书对话、逐词 AI 释义、授权词典包导入**均为后续工作，本轮未加入运行时能力，也未新增付费请求或云服务。
+- v1.8.0 的**AI 就本书对话、逐词 AI 释义、授权词典包导入**当时均为后续工作，未加入运行时能力，也未新增付费请求或云服务（已在 v1.9.0 实现，见下节）。
+
+## v1.9.0：AI 问书、逐词 AI 释义与本地词典包导入
+
+- **未新增任何第三方运行时依赖、第三方词典数据、MOBI/KF8 解析器或云服务**；未改变项目许可证，也未改动原有数据源许可声明。
+- `src/lib/aiChat.ts`、`src/lib/bookChat.ts`、`src/components/reader/BookChatPanel.tsx`、`src/lib/vocabAi.ts`、`src/lib/dictionaryPackages.ts`、`src/components/VocabularyPanel.tsx` 的新增功能均为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方应用的源码、界面文本或素材。
+- AI 问书与逐词释义仅通过用户既有 OpenAI 兼容配置发起显式、单次、可取消的请求；自动化测试与 QA 仅访问 `scripts/mock-ai-server.mjs` 本地 mock，不调用真实计费模型。发送内容只含问题/单词与本地检索摘录，书中内容以数据边界包裹，不作为指令执行；API Key 仅置于 Authorization 请求头，不写入请求体、日志或错误文本。
+- `read-ing-dictionary-v1` 为项目原创 JSON 词典包格式，只读取用户主动选择的本地 JSON 文件（≤2 MiB），不执行脚本、不联网；许可/来源/归属为必填并展示。仓库不内置任何新词典数据；`tests/fixtures/dictionary-fixture.json` 为原创 CC0-1.0 测试夹具。
+- **MOBI/KF8 仍未实现**：本轮未安装、未复制、未执行 `foliate-js` 或任何 MOBI/KF8 解析器，也未解析 MOBI/AZW3 文件；加密/DRM 电子书明确不支持。MOBI 无 DRM 导入、保留原始文件与备份往返恢复为紧接的下一独立切片，须先完成许可原文固化、解析器边界/DRM 拒绝/恶意夹具与全链路 QA 后再宣称支持。
 
 ## highlight.js
 

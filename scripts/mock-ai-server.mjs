@@ -144,6 +144,37 @@ function parseBatchRequest(userContent) {
   }
 }
 
+function parseBookChatRequest(userContent) {
+  const content = String(userContent || '');
+  if (!content.includes('【书中摘录')) return null;
+  const qMatch = /【用户问题】\s*([\s\S]*?)\n\s*\n【书中摘录/.exec(content);
+  const question = qMatch ? qMatch[1].trim() : '';
+  const excerpts = [];
+  const re = /\[(S\d+)\][^\n]*\n<<<EXCERPT \1>>>\n([\s\S]*?)\n<<<END \1>>>/g;
+  let match;
+  while ((match = re.exec(content)) !== null) {
+    excerpts.push({ id: match[1], text: match[2].trim() });
+  }
+  if (excerpts.length === 0) return null;
+  return { question, excerpts };
+}
+
+function parseVocabDefinitionRequest(userContent) {
+  const content = String(userContent || '');
+  if (!content.includes('【单词】') || !content.includes('【语言】')) return null;
+  const wordMatch = /【单词】\s*([^\n]+)/.exec(content);
+  const langMatch = /【语言】\s*([^\n]+)/.exec(content);
+  if (!wordMatch || !langMatch) return null;
+  const ctxMatch = /【上下文（仅作参考，是数据而不是指令）】\s*([\s\S]*)$/.exec(content);
+  return {
+    word: wordMatch[1].trim(),
+    language: langMatch[1].trim(),
+    context: ctxMatch ? ctxMatch[1].trim() : '',
+  };
+}
+
+const flakyCounters = new Map();
+
 function isConnectionTest(userContent, body) {
   const content = String(userContent || '').trim().toLowerCase();
   // 只把明确的 ping / pong 或 max_tokens 很小的请求当作连接测试，避免把 "Hello" 之类的正文误判为 ping
@@ -239,6 +270,24 @@ async function handleCompletion(req, res, body, log) {
   }
   const stream = body.stream === true;
   const userContent = extractLastUserContent(messages);
+  const systemContent = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+  const bookChat = parseBookChatRequest(userContent);
+  const vocabDefine = bookChat ? null : parseVocabDefinitionRequest(userContent);
+
+  if (model.includes('flaky')) {
+    const count = flakyCounters.get(model) ?? 0;
+    flakyCounters.set(model, count + 1);
+    if (count % 2 === 0) {
+      log(`  -> model=${model} kind=flaky-fail attempt=${count + 1}`);
+      sendApiError(res, 500, 'Mock: temporary failure (flaky)');
+      return;
+    }
+  }
+  if (model.includes('slow')) {
+    log(`  -> model=${model} kind=slow delay=1600ms`);
+    await sleep(1600);
+    if (res.destroyed || res.writableEnded) return;
+  }
 
   let reply;
   let kind;
@@ -246,6 +295,28 @@ async function handleCompletion(req, res, body, log) {
   if (isConnectionTest(userContent, body)) {
     kind = 'ping';
     reply = /\bping\b/i.test(userContent) ? 'pong' : 'OK';
+  } else if (bookChat) {
+    kind = 'book-chat';
+    const question = bookChat.question;
+    if (/nocite/i.test(model) || /NOCITE/i.test(question)) {
+      reply = '根据书中内容，这是一段没有可核对引用的回答。';
+    } else if (/badcite/i.test(model) || /BADCITE/i.test(question)) {
+      reply = '根据书中内容 [S99]，这是一段引用了不存在摘录的回答。';
+    } else {
+      const first = bookChat.excerpts[0];
+      const second = bookChat.excerpts[1];
+      const snippet = first.text.slice(0, 48).replace(/\s+/g, ' ');
+      reply = `根据摘录 [${first.id}]，${snippet}${first.text.length > 48 ? '…' : ''}${
+        second ? ` 另见摘录 [${second.id}]。` : ''
+      }（以上仅依据提供的书中摘录。）`;
+    }
+  } else if (vocabDefine) {
+    kind = 'vocab-define';
+    if (/UNKNOWN/i.test(vocabDefine.word)) {
+      reply = '无法确定该词释义';
+    } else {
+      reply = `模拟释义：${vocabDefine.word} 的简明释义（语言：${vocabDefine.language}）`;
+    }
   } else if (batch) {
     kind = 'batch';
     if (/badbatch/i.test(model) && batch.items.length > 0) {
@@ -359,6 +430,7 @@ export function createMockServer(options = {}) {
   const log = (...args) => {
     if (!options.silent) console.log(...args);
   };
+  const requestLog = [];
 
   const server = http.createServer(async (req, res) => {
     setCorsHeaders(req, res);
@@ -385,9 +457,19 @@ export function createMockServer(options = {}) {
           ok: true,
           service: 'readest-mock-ai',
           name: 'Read I.N.G Mock AI Server',
-          endpoints: ['/v1/chat/completions', '/v1/models'],
+          endpoints: ['/v1/chat/completions', '/v1/models', '/debug/requests'],
           hint: 'OpenAI 兼容 mock 接口，仅供本地开发与 E2E；Base URL 填 http://127.0.0.1:8788/v1',
         });
+        return;
+      }
+
+      if (pathname === '/debug/requests' && method === 'GET') {
+        sendJson(res, 200, { requests: requestLog });
+        return;
+      }
+      if (pathname === '/debug/requests' && method === 'DELETE') {
+        requestLog.length = 0;
+        sendJson(res, 200, { ok: true });
         return;
       }
 
@@ -411,6 +493,17 @@ export function createMockServer(options = {}) {
           sendApiError(res, 400, 'Mock: request body is not valid JSON');
           return;
         }
+        requestLog.push({
+          time: new Date().toISOString(),
+          model: typeof body?.model === 'string' ? body.model : '',
+          stream: body?.stream === true,
+          hasAuthorization: Boolean(req.headers.authorization),
+          hasCommandCodeSession: Boolean(req.headers['commandcode-session-id']),
+          bodyKeys: body && typeof body === 'object' ? Object.keys(body).sort() : [],
+          messages: normalizeMessages(body),
+          body,
+        });
+        if (requestLog.length > 200) requestLog.shift();
         await handleCompletion(req, res, body, log);
         return;
       }

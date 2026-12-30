@@ -296,3 +296,205 @@
     flex: 1 1 100px;
   }
 }
+
+/* Local dictionary packages & explicit single AI definition */
+.vocab-ai-cache {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--surface-tint);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.vocab-ai-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line, rgba(34, 31, 26, 0.14));
+  border-radius: 14px;
+  background: var(--surface-tint, #f0e8da);
+}
+
+.vocab-ai-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocab-ai-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.vocab-ai-confirm,
+.vocab-ai-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-raised, #fff);
+  border: 1px solid var(--line-soft, rgba(34, 31, 26, 0.1));
+}
+
+.vocab-ai-provider {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.vocab-ai-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.vocab-ai-check input {
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--accent, #c35a3a);
+}
+
+.vocab-ai-actions,
+.vocab-ai-progress,
+.vocab-ai-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocab-ai-progress,
+.vocab-ai-error {
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.vocab-ai-error {
+  color: var(--danger, #b23b2e);
+  overflow-wrap: anywhere;
+}
+
+.vocab-ai-inline-btn {
+  margin-left: 8px;
+}
+
+.vocab-ai-result-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vocab-ai-result-head strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.vocab-ai-result-head span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.vocab-ai-result-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.vocab-dict-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vocab-dict-import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-dict-file {
+  padding: 8px;
+  height: auto;
+  font-size: 12px;
+}
+
+.vocab-dict-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-dict-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft, rgba(34, 31, 26, 0.1));
+  background: var(--surface-raised, #fff);
+}
+
+.vocab-dict-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocab-dict-card header strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.vocab-dict-card header button {
+  margin-left: auto;
+}
+
+.vocab-dict-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.vocab-dict-meta a {
+  color: var(--accent-strong, #a64b30);
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .vocab-toolbar-actions {
+    margin-left: 0;
+  }
+  .vocab-ai-row,
+  .vocab-ai-actions,
+  .vocab-ai-progress,
+  .vocab-ai-error {
+    align-items: stretch;
+  }
+  .vocab-ai-row > button,
+  .vocab-ai-actions > button {
+    min-height: 40px;
+  }
+}

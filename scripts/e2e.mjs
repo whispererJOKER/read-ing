@@ -31,7 +31,7 @@ import JSZip from 'jszip';
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const APP_VERSION = 'v1.8.0';
+const APP_VERSION = 'v1.9.0';
 if (PKG_VERSION !== APP_VERSION.slice(1)) {
   console.error(`[e2e] package.json version ${PKG_VERSION} != 发布版本 ${APP_VERSION.slice(1)}`);
   process.exit(1);
@@ -4386,7 +4386,7 @@ async function runMobile(ctx, page, env) {
       return { l: Math.round(p.left), r: Math.round(p.right), t: Math.round(p.top), b: Math.round(p.bottom), vw: window.innerWidth, vh: window.innerHeight, sw: document.documentElement.scrollWidth };
     });
     recordCheck(entry, '移动端 AI 面板：底部弹层位于视口内且无横向溢出', aiM.l >= -1 && aiM.r <= aiM.vw + 1 && aiM.b <= aiM.vh + 1 && aiM.sw <= aiM.vw + 1, JSON.stringify(aiM));
-    await page.locator('[data-ai-popover] [aria-label="关闭 AI 翻译面板"]').tap();
+    await page.locator('[data-ai-popover] .reader-ai-head .reader-icon-btn').tap();
     await page.waitForSelector('[data-ai-popover]', { state: 'detached' });
 
     // 离开阅读器回书库（经工具栏返回），再进阅读报告

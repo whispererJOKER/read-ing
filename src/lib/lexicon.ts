@@ -1,4 +1,4 @@
-import type { VocabularyEntry } from '../types';
+import type { DictionaryPackage, VocabularyEntry } from '../types';
 import { lensGloss, lookupWordLens, type WordLensEntry } from './wordLens';
 import { STARTER_LEXICON } from './lexiconData';
 
@@ -120,12 +120,17 @@ function fromWordLens(entry: WordLensEntry, matched: string): LexiconCandidate {
 }
 
 /**
- * 离线多语言词汇候选聚合：Word Lens CEFR 英语词表 + 项目原创多语言基础词表 + 本机生词本。
+ * 离线多语言词汇候选聚合：本机生词本 > Word Lens CEFR 英语词表 / 项目原创多语言基础词表 > 本地导入词典包。
  * 不联网、不声称穷尽所有词典；无命中时返回空数组，条目仍可无释义收藏。
  */
 export function lookupLexiconCandidates(
   query: string,
-  options: { saved?: VocabularyEntry[]; fallbackLanguage?: string; maxCandidates?: number } = {},
+  options: {
+    saved?: VocabularyEntry[];
+    fallbackLanguage?: string;
+    maxCandidates?: number;
+    packages?: DictionaryPackage[];
+  } = {},
 ): LexiconCandidate[] {
   const maxCandidates = options.maxCandidates ?? 6;
   const terms = extractLookupTerms(query);
@@ -142,22 +147,7 @@ export function lookupLexiconCandidates(
       if (!existing.definitions.some((d) => d.text === def.text && d.source === def.source)) existing.definitions.push(def);
     }
   };
-  for (const term of terms) {
-    const lens = lookupWordLens(term);
-    if (lens) add(fromWordLens(lens, term));
-    const starterMatches = STARTER_LEXICON.filter((e) => normalizeLexiconToken(e.word) === term);
-    const ordered = options.fallbackLanguage
-      ? [...starterMatches.filter((e) => e.language === options.fallbackLanguage), ...starterMatches.filter((e) => e.language !== options.fallbackLanguage)]
-      : starterMatches;
-    for (const entry of ordered) {
-      add({
-        word: entry.word,
-        language: entry.language,
-        normalizedWord: term,
-        definitions: [{ text: entry.definition, source: '项目内置多语言基础词表（原创）', pos: entry.pos, example: entry.example }],
-      });
-    }
-  }
+  // 1) 用户生词本优先（含仅有 AI 缓存的条目，缓存不冒充已有释义）
   for (const saved of options.saved ?? []) {
     const norm = saved.normalizedWord || normalizeLexiconToken(saved.word);
     if (!terms.includes(norm)) continue;
@@ -174,6 +164,43 @@ export function lookupLexiconCandidates(
       ],
     });
   }
+  // 2) 内置可核源词表（Word Lens CEFR + 原创基础词表）
+  for (const term of terms) {
+    const lens = lookupWordLens(term);
+    if (lens) add(fromWordLens(lens, term));
+    const starterMatches = STARTER_LEXICON.filter((e) => normalizeLexiconToken(e.word) === term);
+    const ordered = options.fallbackLanguage
+      ? [...starterMatches.filter((e) => e.language === options.fallbackLanguage), ...starterMatches.filter((e) => e.language !== options.fallbackLanguage)]
+      : starterMatches;
+    for (const entry of ordered) {
+      add({
+        word: entry.word,
+        language: entry.language,
+        normalizedWord: term,
+        definitions: [{ text: entry.definition, source: '项目内置多语言基础词表（原创）', pos: entry.pos, example: entry.example }],
+      });
+    }
+  }
+  // 3) 本地导入词典包（用户导入；保留包名与许可证来源）
+  for (const pkg of options.packages ?? []) {
+    if (!pkg || !Array.isArray(pkg.entries)) continue;
+    const source = `${pkg.name} · ${pkg.license}`;
+    for (const term of terms) {
+      const entry = pkg.entries.find((item) => normalizeLexiconToken(item.word) === term);
+      if (!entry) continue;
+      add({
+        word: entry.word,
+        language: pkg.language,
+        normalizedWord: term,
+        definitions: entry.definitions.map((def) => ({
+          text: def,
+          source,
+          phonetic: entry.ipa,
+          example: entry.examples?.[0],
+        })),
+      });
+    }
+  }
   return [...candidates.values()];
 }
 
@@ -182,8 +209,10 @@ export function definitionFromCandidates(candidates: LexiconCandidate[], languag
   const preferred = language
     ? candidates.find((c) => c.language === language) ?? candidates[0]
     : candidates[0];
+  const usable = preferred.definitions.filter((d) => d.text && d.text !== '（生词本已收藏，暂无释义）');
+  const chosen = usable.length > 0 ? usable : preferred.definitions;
   const parts: string[] = [];
-  for (const def of preferred.definitions.slice(0, 3)) {
+  for (const def of chosen.slice(0, 3)) {
     if (!def.text || parts.includes(def.text)) continue;
     parts.push(def.text);
   }

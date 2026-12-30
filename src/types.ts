@@ -275,6 +275,32 @@ export interface VocabularyEntry {
   status: VocabularyStatus;
   createdAt: number;
   updatedAt: number;
+  /** 可选缓存：最近一次显式单次 AI 释义结果（不覆盖手写 definition，除非用户主动采用） */
+  aiDefinition?: string;
+  aiDefinitionModel?: string;
+  aiDefinitionAt?: number;
+}
+
+/** 本地导入词典包（read-ing-dictionary-v1）词条 */
+export interface DictionaryEntry {
+  word: string;
+  definitions: string[];
+  ipa?: string;
+  examples?: string[];
+}
+
+/** 本地导入词典包；必须带可核验许可、来源与归属信息，仅保存在本机 */
+export interface DictionaryPackage {
+  schema: 'read-ing-dictionary-v1';
+  id: string;
+  name: string;
+  language: string;
+  license: string;
+  sourceUrl: string;
+  attribution: string;
+  version: string;
+  importedAt?: number;
+  entries: DictionaryEntry[];
 }
 
 /** AI 服务商预设 */

@@ -4,6 +4,7 @@ import type {
   AppSettings,
   Book,
   BookFileRecord,
+  DictionaryPackage,
   PdfFileRecord,
   ReadingProgress,
   ReadingSession,
@@ -25,8 +26,11 @@ export { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 export const DB_NAME = 'readest-db';
 export const DB_VERSION = 5;
 export const SETTINGS_KEY = 'app';
+/** 本地词典包与设置共存在 settings store 的独立 key，保持 DB v5 不变，不新增 store */
+export const DICTIONARIES_KEY = 'dictionaries';
 
 type SettingsRecord = AppSettings & { key: string };
+type DictionariesRecord = { key: string; packages: DictionaryPackage[] };
 
 interface ReadestDBSchema extends DBSchema {
   books: { key: string; value: Book };
@@ -253,6 +257,21 @@ export async function putSettings(settings: AppSettings): Promise<void> {
   await db.put('settings', record);
 }
 
+/** 读取本地导入词典包（settings store 的独立 key；旧库无该 key 返回空数组） */
+export async function getDictionaryPackages(): Promise<DictionaryPackage[]> {
+  const db = await getDB();
+  const record = (await db.get('settings', DICTIONARIES_KEY)) as unknown as DictionariesRecord | undefined;
+  if (!record || !Array.isArray(record.packages)) return [];
+  return record.packages;
+}
+
+/** 覆盖写入本地词典包列表（不触碰 'app' 设置记录） */
+export async function putDictionaryPackages(packages: DictionaryPackage[]): Promise<void> {
+  const db = await getDB();
+  const record: DictionariesRecord = { key: DICTIONARIES_KEY, packages };
+  await db.put('settings', record as unknown as SettingsRecord);
+}
+
 // ---------------------------------------------------------------------------
 // annotations
 // ---------------------------------------------------------------------------
@@ -469,6 +488,8 @@ export interface BackupCommitData {
   selectionAnnotations: SelectionAnnotation[];
   translations: TranslationEntry[];
   vocabulary: VocabularyEntry[];
+  /** 本地导入词典包（可选；旧备份缺省为空） */
+  dictionaries?: DictionaryPackage[];
   settings?: AppSettings;
   replace: boolean;
   /** 旧版 JSON 合并时允许标注/进度挂到现有书籍 */
@@ -492,6 +513,8 @@ export interface BackupCommitSummary {
   translationsSkipped: number;
   vocabularyAdded: number;
   vocabularySkipped: number;
+  dictionaryPackagesAdded: number;
+  dictionaryPackagesSkipped: number;
   settingsRestored: boolean;
 }
 
@@ -536,6 +559,8 @@ export async function commitBackupPlan(plan: BackupCommitData): Promise<BackupCo
     translationsSkipped: 0,
     vocabularyAdded: 0,
     vocabularySkipped: 0,
+    dictionaryPackagesAdded: 0,
+    dictionaryPackagesSkipped: 0,
     settingsRestored: false,
   };
   try {
@@ -596,6 +621,11 @@ export async function commitBackupPlan(plan: BackupCommitData): Promise<BackupCo
       if (plan.settings) {
         await stores.settings.put({ ...plan.settings, key: SETTINGS_KEY });
         summary.settingsRestored = true;
+      }
+      const replaceDicts = plan.dictionaries ?? [];
+      if (replaceDicts.length > 0) {
+        await stores.settings.put({ key: DICTIONARIES_KEY, packages: replaceDicts } as unknown as SettingsRecord);
+        summary.dictionaryPackagesAdded = replaceDicts.length;
       }
       await tx.done;
       return summary;
@@ -707,6 +737,26 @@ export async function commitBackupPlan(plan: BackupCommitData): Promise<BackupCo
     if (plan.settings && existingBookIds.size === 0 && !existingSettings) {
       await stores.settings.put({ ...plan.settings, key: SETTINGS_KEY });
       summary.settingsRestored = true;
+    }
+
+    const incomingDicts = plan.dictionaries ?? [];
+    if (incomingDicts.length > 0) {
+      const existingDictRecord = (await stores.settings.get(DICTIONARIES_KEY)) as unknown as DictionariesRecord | undefined;
+      const existingPackages = existingDictRecord && Array.isArray(existingDictRecord.packages) ? existingDictRecord.packages : [];
+      const mergedPackages = [...existingPackages];
+      const existingIds = new Set(existingPackages.map((pkg) => pkg.id));
+      for (const pkg of incomingDicts) {
+        if (existingIds.has(pkg.id)) {
+          summary.dictionaryPackagesSkipped += 1;
+          continue;
+        }
+        mergedPackages.push(pkg);
+        existingIds.add(pkg.id);
+        summary.dictionaryPackagesAdded += 1;
+      }
+      if (summary.dictionaryPackagesAdded > 0) {
+        await stores.settings.put({ key: DICTIONARIES_KEY, packages: mergedPackages } as unknown as SettingsRecord);
+      }
     }
 
     await tx.done;

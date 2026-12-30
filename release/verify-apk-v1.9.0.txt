@@ -1,0 +1,119 @@
+Read I.N.G · Android APK 校验记录（v1.9.0，本地构建）
+Generated: 2026-12-31T02:58:00+08:00 · Build finished: 2026-12-30T18:57:00.471Z (release/build-info-v1.9.0.json)
+
+======================================================================
+1. 构建产物
+======================================================================
+APK path      : release/Read-ING-Android-v1.9.0.apk
+APK size      : 41,768,792 bytes (39.83 MB)
+APK SHA-256   : acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594
+sidecar match : PASS
+build-info    : version=1.9.0 signed=true sizeBytes=41768792 sha256=acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594 matches=PASS
+dist index sha: d645c678551bf6ec93ae218b029f64c3932b3cd36a05712b6dd01605e3511330
+
+备注：首次 `node scripts/build-android.mjs --release --skip-build` 已完成 `cap sync android`（2.1s），但 Gradle 8.11.1 守护进程在 `:app` 编译阶段发生 Microsoft OpenJDK 21 原生崩溃（EXCEPTION_ACCESS_VIOLATION in jvm.dll，hs_err_pid23224.log 已清理）；随后以 `--release --skip-build --skip-sync` 重试，Gradle `assembleRelease --no-daemon` BUILD SUCCESSFUL in 38s（229 tasks: 20 executed / 209 up-to-date），产物即本次校验 APK。日志：release/build-android-v1.9.0.log。
+
+======================================================================
+2. 版本 / Manifest（aapt2 dump badging）
+======================================================================
+package: name='com.readest.reader' versionCode='13' versionName='1.9.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'23'
+targetSdkVersion:'35'
+application-label:'Read I.N.G'
+launchable-activity: name='com.readest.reader.MainActivity'  label='Read I.N.G' icon=''
+uses-permission: android.permission.INTERNET
+uses-permission: com.readest.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+（aapt2 输出见 .tools/apk-badging-v190.txt；Manifest tree 见 .tools/apk-manifest-tree-v190.txt）
+
+======================================================================
+3. 签名校验（apksigner verify --verbose --print-certs）
+======================================================================
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Signer #1 certificate DN: CN=Readest, OU=Readest, O=Readest, L=Local, ST=Local, C=CN
+Signer #1 certificate SHA-256 digest: 6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a
+Signer #1 certificate SHA-1 digest: 0c8fbd250c90ee5c80b63938ef85806f70e78f9a
+Signer #1 certificate MD5 digest: e7bb4523b6c333d184b9ccc72bf87089
+（与 v1.0.2–v1.8.0 相同证书）
+
+======================================================================
+4. ZIP 对齐（zipalign -c -P 16 4）
+======================================================================
+zipalign exit=0 (no output)
+
+======================================================================
+5. APK 内容审计（.tools/apk-audit-v190.txt 摘要）
+======================================================================
+APK content audit (yauzl)
+APK path      : release/Read-ING-Android-v1.9.0.apk
+APK size      : 41768792 bytes (39.83 MB)
+APK SHA-256   : acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594
+build-info    : version=1.9.0 signed=true builtAt=2026-12-30T18:57:00.471Z sha256=acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594
+sha256 match  : PASS
+zip entries   : 995 total, 995 files, 0 dirs
+uncompressed  : 52303436 bytes (49.88 MB), compressed 39.68 MB
+unexpected files (node_modules/src/.map/keystore/.git/.env/local.properties): none PASS
+dist files                         : 528
+APK assets/public files            : 530
+dist files present & hash-identical: 528/528
+missing in APK                     : 0
+hash mismatched                    : 0
+extra in APK (not in dist)         : 2 cordova.js(0B), cordova_plugins.js(0B)
+index.html sha256 (APK)            : d645c678551bf6ec93ae218b029f64c3932b3cd36a05712b6dd01605e3511330
+index.html sha256 (build-info)     : d645c678551bf6ec93ae218b029f64c3932b3cd36a05712b6dd01605e3511330 -> PASS
+entry JS                           : assets/index-CP1Hmd6r.js (3764410 B)
+entry CSS                          : assets/index-DPtVDibH.css (652179 B)
+woff2 font shards                  : 324
+files in APK pdfjs/                : 189 (3.22 MB)
+DEX：MainActivity / NativeTtsPlugin / NativeTtsPlugin$1 / NativeTts / readest:volume-key / onActionModeStarted 均在；Capacitor 插件仍仅 App / Filesystem / Share。
+入口 JS 新增标记核验：data-ai-tab、data-book-chat-panel、book-chat-confirm、回答未通过引用校验、read-ing-dictionary-v1、vocab-ai-start、vocab-dict-manage、vocab-only-missing 均为 true；注入 "1.9.0" true；不含 "v1.1.1"。
+OVERALL: PASS
+
+完整审计：.tools/apk-audit-v190.txt（原始输出 .tools/apk-audit-v190-stdout.txt）
+
+======================================================================
+6. 自动化验证摘要
+======================================================================
+Unit tests: 30 files / 430 tests passed (npm test；新增 core-book-chat / core-vocab-ai / core-ai-chat-server / core-dictionary 共 26 项)
+Typecheck : passed (tsc --noEmit)
+qa-v190   : 7/7 steps; checks 28/28 passed (定向：问书/引用跳转/取消重试/词典包/逐词 AI 释义/390px；0 pageErrors；0 未预期 console error；2 条故意触发的 mock 500 资源错误已单独记录；0 外部请求)
+qa-v180   : 6/6 steps; checks 21/21 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v170   : 8/8 steps; checks 39/39 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v160   : 7/7 steps; checks 30/30 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v140   : 14/14 steps; checks 97/97 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v130   : 78/78 checks passed, 0 failed step(s)
+qa-v120   : 71/71 checks passed, 0 failed step(s)
+offline   : [qa-sw-pdf] 5/5 checks passed
+PWA       : 39/39 checks passed (cache read-ing-shell-v1.9.0)
+E2E       : steps=28/28 checks=283/283 duration=441.7s unexpectedIssues=0 intentionalAllowed=6 rechartsWarnings=0 mockAiRequests=30
+            （E2E 移动端关闭 AI 面板选择器已同步为新的 aria-label；其余断言未放宽）
+
+======================================================================
+7. 历史产物保留（未覆盖）
+======================================================================
+v1.0.0: b7149f1493697721e4f41ff0a837461b8be73ff4d83c06a89f13e67aee3b415c  32634454 bytes
+v1.0.1: 07ada232993a2b115ef3bac5f540726caec0d8c396f22acce20b2057c2e8d9e2  38400346 bytes
+v1.0.2: d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2  39102636 bytes
+v1.1.0: caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425  39169464 bytes
+v1.2.0: c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5  41696986 bytes
+v1.3.0: b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61  41708124 bytes
+v1.5.0: 19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7  41748673 bytes
+v1.6.0: c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6  41755969 bytes
+v1.7.0: 99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1  41760243 bytes
+v1.8.0: d2d7c4b1b4162cc9157cae52589f6592d5b68b279baa650faf5eb9cf21e5fb1c  41756615 bytes
+v1.1.1 local untracked: 7e29449071fd6d8af50411f67c9f7ebd97165c8d3830d95816ab6f4516ef716f  39169489 bytes — preserved, not staged/committed.
+
+======================================================================
+8. 未验证 / 限制
+======================================================================
+- Android 真机/模拟器未安装验证：APK 仅完成签名、zipalign、Manifest/badging 与包内 Web 资源逐文件哈希静态审计。
+- AI 问书、逐词 AI 释义的自动化请求全部仅访问本地 mock（127.0.0.1:8799），未调用真实付费模型；未做真实模型回答质量评估。
+- AI 问书检索为本地字面匹配（非语义/向量检索）；对话仅在组件内存，刷新即清；引用校验仅校验 [S#] 编号有效，不等于事实正确。
+- 词典包仅支持原创 read-ing-dictionary-v1 JSON（≤2 MiB），不支持 Yomitan/RDICT/MDX ZIP；许可证由用户声明并校验必填，应用不联网核验真伪；未内置新的第三方词典数据。
+- 390px 移动布局、触摸目标与弹窗在 Edge 视口验证；真实 Android 系统输入法/软键盘、触摸手感未真机验证。
+- MOBI/KF8 未实现：本轮未安装/复制/执行 foliate-js 或任何 MOBI 解析器；DRM/加密电子书明确不支持。下一独立切片处理无 DRM MOBI 导入、原始文件保留与备份往返。
+- 既有全部限制保持：搜索为字面子串、无文本层 PDF 不参与全文检索、完整备份为明文 ZIP、TTS 自动化使用 mock 未真实发声。

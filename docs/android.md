@@ -1,6 +1,6 @@
 # Read I.N.G · Android App 与 PWA 构建说明
 
-> 当前版本：**v1.8.0**（本地签名构建，`versionCode 12`；交互修复切片：移动底部导航 4 项同一行、书库全文搜索 CJK/IME 组合输入即时更新与旧查询取消、可见功能说明文案精简；D/E/F 仅评估未实现，无新增依赖/数据源/DB 迁移仍 v5；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**，IME 仅用 Chromium CDP 合成 composition 事件验证，非真实系统输入法）· 历史版本 v1.7.0（`versionCode 11`，书库离线全文搜索）· v1.6.0（`versionCode 10`，粘贴文本 + DOCX/RTF 导入）· v1.5.0（`versionCode 9`，标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译）· v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
+> 当前版本：**v1.9.0**（本地签名构建，`versionCode 13`；AI 问书书内局部 RAG、逐词显式单次 AI 释义、`read-ing-dictionary-v1` 本地词典包导入与无释义词补充；DB 仍 v5 / 备份 schema 1 无迁移；**MOBI/KF8 仍未实现**为紧接下一独立切片，无新增依赖/第三方词典数据；Web QA 与签名 APK 静态校验已完成，**Android 设备验收未验证**，真实系统输入法/软键盘与真实计费 AI 未验证）· 历史版本 v1.8.0（`versionCode 12`，移动底部导航/IME 搜索修复/文案精简）· v1.7.0（`versionCode 11`，书库离线全文搜索）· v1.6.0（`versionCode 10`，粘贴文本 + DOCX/RTF 导入）· v1.5.0（`versionCode 9`，标注中心 + 完整本地 ZIP 备份/导入 + 生词本/离线词典候选 + 阅读器整理 + 选区多语翻译/有界前向预翻译）· v1.3.0（`versionCode 7`，分页与选区标注）· v1.2.0（`versionCode 6`，已发布）· v1.1.1（本地 TXT 修复构建，未公开发布）· v1.1.0（`versionCode 4`，已发布）· v1.0.2（`versionCode 3`）· 应用名 **Read I.N.G** · 包名 `com.readest.reader`
 > 适用代码：`D:\AI\app\reading`（Capacitor 7 + Vite 7 + React 19）
 
 > **命名约定**：对外显示的品牌名称为 **Read I.N.G**（精确字面：`Read` + 空格 + `I.N.G`；全大写眉题写作 `READ I.N.G`）。以下技术标识**不随品牌改名**，保持原样：Android 包名 `com.readest.reader`、IndexedDB 库名 `readest-db`、音量键事件名 `readest:volume-key`、弹层标记 `data-readest-overlay`、release keystore 文件名 `android/readest-release.keystore`、脚本/文件路径名等。
@@ -9,12 +9,23 @@ Read I.N.G 同时提供两种可安装形态：
 
 | 形态 | 产物 | 说明 |
 | --- | --- | --- |
-| Android App | 本地签名包 `release/Read-ING-Android-v1.8.0.apk`；历史包 `release/Read-ING-Android-v1.7.0.apk`、`v1.6.0.apk`、`v1.5.0.apk`、`v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
+| Android App | 本地签名包 `release/Read-ING-Android-v1.9.0.apk`；历史包 `release/Read-ING-Android-v1.8.0.apk`、`v1.7.0.apk`、`v1.6.0.apk`、`v1.5.0.apk`、`v1.3.0.apk`、`v1.2.0.apk`（已发布）、`v1.1.1.apk`（仅本地保留）、`v1.1.0.apk`、`v1.0.2.apk` 等均保留 | Capacitor 7 打包，前端产物（含 PDF.js worker/CMaps/字体）整体内置于 `assets/public/`，离线可用，数据保存在 WebView 的 IndexedDB 中 |
 | 可安装 PWA | `dist/`（`manifest.webmanifest` + `sw.js` + 图标） | 任意静态托管 / `npm run preview` 后可“安装应用”；Service Worker 只在生产 Web 环境注册 |
 
 ---
 
 ## 1. 构建产物
+
+### v1.9.0 本地签名构建（AI 问书 / 逐词 AI 释义 / 本地词典包；MOBI/KF8 仍未实现）
+
+- **新功能 / 变更**：
+  1. **AI 问书（书内局部 RAG）**：AI 面板新增「双语翻译 / 问书」标签；`src/lib/bookChat.ts` 本地检索当前章（默认）或整本书（中英文词/二元组字面打分，≤6 段、≤4,000 字符、单段 ≤800），无命中 0 请求并提示「书中未找到依据」；`src/lib/aiChat.ts` 单次非流式请求 body 仅 `model/messages/stream`，Key 仅 Authorization 头，不发送 `customPrompt/targetLanguage/temperature`；`BookChatPanel` 展示摘录/服务商/模型/字符数/可能产生费用，勾选确认并点击发送后 1 次请求；system 声明摘录是数据非指令；回答必须含有效 `[S#]`（否则「回答未通过引用校验，请重试」且不展示为答案），引用可点击跳转章节/段落；关闭/换书/换范围/改配置取消，失败/取消可手动重试不自动重试；对话仅组件内存。
+  2. **逐词显式单次 AI 释义**：`src/lib/vocabAi.ts` 只发送单词/语言/可选上下文；生词编辑弹窗费用确认后手动发送、可取消/重试；候选标注模型/可能出错/未自动覆盖，可「采用为释义/替换现有释义」并手工编辑保存；未采用时既有 `definition` 保留，结果写入可选 `aiDefinition/aiDefinitionModel/aiDefinitionAt`。
+  3. **本地词典包 `read-ing-dictionary-v1`**：`src/lib/dictionaryPackages.ts` 校验必填许可/来源 URL/归属/词条/重复/大小（≤2 MiB）；生词本「词典包」导入、展示来源与移除，存 `settings` store 独立 key `dictionaries`（DB 仍 v5、无新 store）；「仅看无释义」筛选；离线候选顺序 生词本 > 内置可核源 > 导入包；完整 ZIP 备份可选 `data/dictionaries.json`（schema 仍 1，旧备份兼容）。
+  4. **MOBI/KF8 仍未实现**：本轮未安装/复制/执行 foliate-js 或任何 MOBI 解析器、未解析 MOBI/AZW3；无 DRM 导入/保留原始文件/往返恢复为紧接下一独立切片，本轮不并行写入；设置关于页仍写「MOBI/AZW3 后续支持」。
+- **版本与构建**：`package.json` 1.9.0 为唯一来源（`versionCode 13`，`versionName` 读取根 `package.json`；`public/sw.js` `SW_VERSION='v1.9.0'`；`scripts/e2e.mjs` 固定断言 `v1.9.0`）。`npm test` **30 文件 / 430 项**；`qa-v190` **7/7 步 / 28/28 断言**；回归 `qa-v180` 6/6 步 21/21、`qa-v170` 8/8 步 39/39、`qa-v160` 7/7 步 30/30、`qa-v140` 14/14 步 97/97、`qa-v130` 78/78、`qa-v120` 71/71、`qa-v120-offline` 5/5、`verify-pwa` 39/39（`read-ing-shell-v1.9.0`）；完整 E2E **28/28 步 / 283/283 断言**（441.7 秒；0 未预期异常；6 条故意异常放行；Recharts 警告 0；30 次本地 mock AI 请求；截图刷新）。`dist/` 528 文件，`index.html` SHA-256 `d645c678551bf6ec93ae218b029f64c3932b3cd36a05712b6dd01605e3511330`；入口 JS `assets/index-CP1Hmd6r.js` 3,764,410 B、CSS `assets/index-DPtVDibH.css` 652,179 B、PDF 分片 `assets/pdf-z6sF223D.js` 379,017 B。构建命令：首次 `node scripts/build-android.mjs --release --skip-build` 完成 `cap sync android`（2.1s）后 Gradle 守护进程遭遇一次 Microsoft OpenJDK 21 原生崩溃（`EXCEPTION_ACCESS_VIOLATION in jvm.dll`）；清理 hs_err 日志后以 `node scripts/build-android.mjs --release --skip-build --skip-sync` 重试成功（Gradle `assembleRelease --no-daemon` `BUILD SUCCESSFUL in 38s`，229 actionable tasks: 20 executed / 209 up-to-date；日志 `release/build-android-v1.9.0.log`，构建完成 `2026-12-30T18:57:00.471Z`；`release/build-info-v1.9.0.json` 与 `build-info.json` 同内容）。
+- **APK**：`release/Read-ING-Android-v1.9.0.apk`，**41,768,792 字节（39.83 MB）**，SHA-256 `acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594`（与 `Read-ING-Android-v1.9.0.apk.sha256` 一致）。`aapt2`：`com.readest.reader`、`versionCode 13`、`versionName 1.9.0`、`minSdk 23` / `targetSdk 35`、label `Read I.N.G`、launchable `com.readest.reader.MainActivity`；`apksigner` v1/v2 有效（v3/v3.1/v4 未启用，与历史一致），证书 `6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a`（与 v1.0.2–v1.8.0 同证书）；`zipalign -c -P 16 4` 通过；ZIP 995 文件、解压总计 52,303,436 字节；`assets/public/**` 与定版 `dist/` **528/528** 逐文件 SHA-256 一致（仅多 2 个 0 字节 capacitor cordova 文件）；`pdfjs/` 189 文件（3.22 MB）；`classes.dex` 含 `NativeTtsPlugin`/`MainActivity`/`readest:volume-key`/`onActionModeStarted`；入口 JS 含 `data-ai-tab`/`data-book-chat-panel`/`book-chat-confirm`/「回答未通过引用校验」/`read-ing-dictionary-v1`/`vocab-ai-start`/`vocab-dict-manage`/`vocab-only-missing` 与注入的 `1.9.0`，不含 `v1.1.1`。审计详见 `release/verify-apk-v1.9.0.txt` 与 `.tools/apk-audit-v190.txt`。历史 v1.0.0–v1.8.0 APK 哈希与 v1.1.1 未跟踪本地文件均保持不变。
+- **设备未验证（v1.9.0 特别说明）**：未在真机/模拟器安装。问书面板/生词 AI 确认区/词典包弹窗在 390×844 Edge 移动视口验证无横向溢出与按钮高度 40px（触摸目标静态布局），真实 Android WebView 系统输入法/软键盘、触摸手感、文件选择与旧库 v5 覆盖升级均未真机验证；既有原生 ActionMode/选区/PDF/TTS/音量键/返回键/分享面板亦待设备复核。自动化 AI 请求仅本地 mock（无真实计费），TTS 使用 mock 未真实发声；**MOBI/KF8 未实现**（未引入任何 MOBI 解析器），DRM/加密电子书明确不支持。
 
 ### v1.8.0 本地签名构建（移动导航 / IME 搜索 / 文案整理；D/E/F 仅评估）
 

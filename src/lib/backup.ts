@@ -9,6 +9,7 @@ import type {
   BookFormat,
   BookLanguage,
   Chapter,
+  DictionaryPackage,
   ExportData,
   PdfFileRecord,
   ReadingProgress,
@@ -20,6 +21,7 @@ import type {
 import { mergeSettings } from './defaults';
 import { normalizeSelectionAnnotation } from './selection';
 import { normalizeVocabularyEntry } from './vocabulary';
+import { DICTIONARY_LIMITS, normalizeDictionaryPackage } from './dictionaryPackages';
 import { sanitizeHtml } from './parsers/sanitize';
 
 export const BACKUP_FORMAT = 'read-ing-backup';
@@ -88,6 +90,7 @@ export interface BackupManifest {
     selectionAnnotations: number;
     translations: number;
     vocabulary: number;
+    dictionaries?: number;
     totalUncompressedBytes: number;
   };
   books: BackupManifestBook[];
@@ -113,6 +116,8 @@ export interface BackupPayload {
   selectionAnnotations: SelectionAnnotation[];
   translations: TranslationEntry[];
   vocabulary: VocabularyEntry[];
+  /** 本地导入词典包（可选：旧备份可能缺省） */
+  dictionaries?: DictionaryPackage[];
   sources: Map<string, BackupSource>;
 }
 
@@ -130,6 +135,7 @@ export interface LegacyJsonPayload {
   selectionAnnotations: SelectionAnnotation[];
   translations: TranslationEntry[];
   vocabulary: VocabularyEntry[];
+  dictionaries?: DictionaryPackage[];
   sources: Map<string, BackupSource>;
 }
 
@@ -152,6 +158,7 @@ export interface BackupBuildInput {
   selectionAnnotations: SelectionAnnotation[];
   translations: TranslationEntry[];
   vocabulary: VocabularyEntry[];
+  dictionaries?: DictionaryPackage[];
   bookFiles: BookFileRecord[];
   pdfFiles: PdfFileRecord[];
 }
@@ -234,6 +241,7 @@ const DATA_ROLES: Array<{ role: string; path: string; optional: boolean }> = [
   { role: 'selectionAnnotations', path: 'data/selectionAnnotations.json', optional: true },
   { role: 'translations', path: 'data/translations.json', optional: true },
   { role: 'vocabulary', path: 'data/vocabulary.json', optional: true },
+  { role: 'dictionaries', path: 'data/dictionaries.json', optional: true },
 ];
 
 function isRecord(value: unknown): value is UnknownRecord {
@@ -611,6 +619,7 @@ function validateZipData(
   assertUnique(data.selectionAnnotations, (a) => a.id, '选区标注');
   assertUnique(data.translations, (t) => t.key, '译文');
   assertUnique(data.vocabulary, (v) => v.id, '生词');
+  if (data.dictionaries) assertUnique(data.dictionaries, (d) => d.id, '词典包');
 
   const manifestIds = new Set<string>();
   assertUnique(manifest.books, (b) => b.id, '清单书籍');
@@ -729,6 +738,8 @@ export async function buildBackupArchive(input: BackupBuildInput): Promise<{ dat
   await addJson('data/selectionAnnotations.json', 'selectionAnnotations', input.selectionAnnotations);
   await addJson('data/translations.json', 'translations', input.translations);
   await addJson('data/vocabulary.json', 'vocabulary', input.vocabulary);
+  const dictionaries = input.dictionaries ?? [];
+  if (dictionaries.length > 0) await addJson('data/dictionaries.json', 'dictionaries', dictionaries);
 
   let originalFiles = 0;
   for (const book of books) {
@@ -786,6 +797,7 @@ export async function buildBackupArchive(input: BackupBuildInput): Promise<{ dat
       selectionAnnotations: input.selectionAnnotations.length,
       translations: input.translations.length,
       vocabulary: input.vocabulary.length,
+      dictionaries: dictionaries.length,
       totalUncompressedBytes,
     },
     books: manifestBooks,
@@ -1000,6 +1012,7 @@ function validateManifest(raw: unknown): BackupManifest {
           selectionAnnotations: Number(raw.summary.selectionAnnotations) || 0,
           translations: Number(raw.summary.translations) || 0,
           vocabulary: Number(raw.summary.vocabulary) || 0,
+          dictionaries: Number(raw.summary.dictionaries) || 0,
           totalUncompressedBytes: Number(raw.summary.totalUncompressedBytes) || 0,
         }
       : {
@@ -1012,6 +1025,7 @@ function validateManifest(raw: unknown): BackupManifest {
           selectionAnnotations: 0,
           translations: 0,
           vocabulary: 0,
+          dictionaries: 0,
           totalUncompressedBytes: files.reduce((n, f) => n + f.size, 0),
         },
     books,
@@ -1136,6 +1150,20 @@ export async function parseBackupZip(bytes: Uint8Array): Promise<BackupPayload> 
     vocabulary.push(normalized);
   });
 
+  let dictionaries: DictionaryPackage[] = [];
+  if (dataFiles.has('dictionaries')) {
+    const dictionariesRaw = parseJsonBytes(dataFiles.get('dictionaries')!, '词典包');
+    if (!Array.isArray(dictionariesRaw)) fail('词典包格式无效');
+    if (dictionariesRaw.length > DICTIONARY_LIMITS.maxPackages) fail('词典包数量超过上限');
+    dictionaries = dictionariesRaw.map((raw, i) => {
+      try {
+        return normalizeDictionaryPackage(raw);
+      } catch (err) {
+        return fail(`第 ${i + 1} 个词典包格式无效：${err instanceof Error ? err.message : '未知错误'}`);
+      }
+    });
+  }
+
   const sourceBooks = new Map<string, BackupManifestBook>();
   for (const entry of manifest.books) {
     if (entry.source) {
@@ -1155,6 +1183,7 @@ export async function parseBackupZip(bytes: Uint8Array): Promise<BackupPayload> 
     selectionAnnotations,
     translations,
     vocabulary,
+    dictionaries,
   };
   const sources = validateZipData(data, manifest, sourceFiles, sourceBooks);
   return { kind: 'zip', manifest, ...data, sources };
@@ -1222,6 +1251,7 @@ export async function parseLegacyJson(bytes: Uint8Array): Promise<LegacyJsonPayl
     selectionAnnotations,
     translations: [],
     vocabulary,
+    dictionaries: [],
     sources: new Map(),
   };
 }

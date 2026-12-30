@@ -49,6 +49,11 @@ export function normalizeVocabularyEntry(raw: unknown, now: number = Date.now())
     updatedAt,
   };
   if (typeof src.definition === 'string' && src.definition.trim()) entry.definition = src.definition.trim().slice(0, 4000);
+  if (typeof src.aiDefinition === 'string' && src.aiDefinition.trim()) entry.aiDefinition = src.aiDefinition.trim().slice(0, 2000);
+  if (typeof src.aiDefinitionModel === 'string' && src.aiDefinitionModel.trim()) entry.aiDefinitionModel = src.aiDefinitionModel.trim().slice(0, 120);
+  if (typeof src.aiDefinitionAt === 'number' && Number.isFinite(src.aiDefinitionAt) && src.aiDefinitionAt > 0) {
+    entry.aiDefinitionAt = Math.floor(src.aiDefinitionAt);
+  }
   if (typeof src.context === 'string' && src.context.trim()) entry.context = src.context.trim().slice(0, 2000);
   if (typeof src.contextBefore === 'string' && src.contextBefore.trim()) entry.contextBefore = src.contextBefore.trim().slice(0, 300);
   if (typeof src.contextAfter === 'string' && src.contextAfter.trim()) entry.contextAfter = src.contextAfter.trim().slice(0, 300);
@@ -81,14 +86,17 @@ export interface VocabularyFilterOptions {
   language?: string;
   query?: string;
   sort?: 'recent' | 'created' | 'word';
+  /** 仅看无释义词条（definition 为空的条目） */
+  missingDefinition?: boolean;
 }
 
 export function filterVocabularyEntries(entries: VocabularyEntry[], options: VocabularyFilterOptions = {}): VocabularyEntry[] {
-  const { status = 'all', language = '', query = '', sort = 'recent' } = options;
+  const { status = 'all', language = '', query = '', sort = 'recent', missingDefinition = false } = options;
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const out = entries.filter((entry) => {
     if (status !== 'all' && entry.status !== status) return false;
     if (language && entry.language !== language) return false;
+    if (missingDefinition && (entry.definition ?? '').trim() !== '') return false;
     if (tokens.length > 0) {
       const haystack = [entry.word, entry.definition ?? '', entry.context ?? '', entry.contextBefore ?? '', entry.contextAfter ?? '', entry.bookTitle ?? '', entry.chapterTitle ?? '']
         .join('\n')

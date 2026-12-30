@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   BookOpen,
@@ -14,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
-import type { VocabularyEntry, VocabularyStatus } from '../types';
+import type { DictionaryPackage, VocabularyEntry, VocabularyStatus } from '../types';
 import {
   VOCABULARY_STATUS_LABELS,
   VOCABULARY_STATUS_OPTIONS,
@@ -33,6 +34,10 @@ import {
   detectWordLanguage,
   lookupLexiconCandidates,
 } from '../lib/lexicon';
+import { isAIConfigured, AI_PROVIDERS } from '../lib/ai';
+import { isAbortError } from '../lib/ai';
+import { askVocabularyDefinition } from '../lib/vocabAi';
+import { DICTIONARY_LIMITS, parseDictionaryPackageText } from '../lib/dictionaryPackages';
 import ConfirmDialog from './ConfirmDialog';
 import Modal from './Modal';
 import { useToast } from './ToastProvider';
@@ -49,11 +54,21 @@ const LANGUAGE_OPTIONS = Object.entries(LEXICON_LANGUAGE_LABELS).filter(([id]) =
 
 export default function VocabularyPanel() {
   const toast = useToast();
-  const { vocabulary, saveVocabulary, removeVocabulary } = useApp();
+  const navigate = useNavigate();
+  const {
+    vocabulary,
+    saveVocabulary,
+    removeVocabulary,
+    dictionaryPackages,
+    saveDictionaryPackage,
+    removeDictionaryPackage,
+    settings,
+  } = useApp();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<VocabularyStatus | 'all'>('all');
   const [language, setLanguage] = useState('');
   const [sort, setSort] = useState<'recent' | 'created' | 'word'>('recent');
+  const [onlyMissing, setOnlyMissing] = useState(false);
   const [exporting, setExporting] = useState<'md' | 'csv' | null>(null);
 
   const [editing, setEditing] = useState<VocabularyEntry | null>(null);
@@ -69,22 +84,59 @@ export default function VocabularyPanel() {
   const [deleting, setDeleting] = useState<VocabularyEntry | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
 
+  // 词典包管理
+  const [dictOpen, setDictOpen] = useState(false);
+  const [dictBusy, setDictBusy] = useState(false);
+  const [dictError, setDictError] = useState('');
+  const dictFileRef = useRef<HTMLInputElement | null>(null);
+
+  // 显式单次逐词 AI 释义
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiConfirmed, setAiConfirmed] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiNotice, setAiNotice] = useState('');
+  const [aiResult, setAiResult] = useState<{ text: string; model: string; at: number } | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const aiConfigured = isAIConfigured(settings.ai);
+  const aiProviderName = AI_PROVIDERS.find((p) => p.id === settings.ai.provider)?.name ?? settings.ai.provider;
+
+  const resetAiState = useCallback(() => {
+    if (aiAbortRef.current) {
+      aiAbortRef.current.abort();
+      aiAbortRef.current = null;
+    }
+    setAiBusy(false);
+    setAiPanelOpen(false);
+    setAiConfirmed(false);
+    setAiError('');
+    setAiNotice('');
+    setAiResult(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (aiAbortRef.current) aiAbortRef.current.abort();
+    };
+  }, []);
+
   const counts = useMemo(() => vocabularyStatusCounts(vocabulary), [vocabulary]);
   const languageChoices = useMemo(() => {
     const ids = new Set(vocabulary.map((entry) => entry.language));
     return [...ids].sort();
   }, [vocabulary]);
   const filtered = useMemo(
-    () => filterVocabularyEntries(vocabulary, { status, language, query, sort }),
-    [vocabulary, status, language, query, sort],
+    () => filterVocabularyEntries(vocabulary, { status, language, query, sort, missingDefinition: onlyMissing }),
+    [vocabulary, status, language, query, sort, onlyMissing],
   );
-  const hasFilter = query.trim() !== '' || status !== 'all' || language !== '' || sort !== 'recent';
+  const hasFilter = query.trim() !== '' || status !== 'all' || language !== '' || sort !== 'recent' || onlyMissing;
 
   const clearFilters = useCallback(() => {
     setQuery('');
     setStatus('all');
     setLanguage('');
     setSort('recent');
+    setOnlyMissing(false);
   }, []);
 
   const updateStatus = useCallback(
@@ -101,6 +153,7 @@ export default function VocabularyPanel() {
   );
 
   const openNew = useCallback(() => {
+    resetAiState();
     setIsNew(true);
     setEditing(null);
     setFormWord('');
@@ -109,24 +162,29 @@ export default function VocabularyPanel() {
     setFormContext('');
     setFormStatus('new');
     setLookupNote('');
-  }, []);
+  }, [resetAiState]);
 
-  const openEdit = useCallback((entry: VocabularyEntry) => {
-    setIsNew(false);
-    setEditing(entry);
-    setFormWord(entry.word);
-    setFormLanguage(entry.language);
-    setFormDefinition(entry.definition ?? '');
-    setFormContext(entry.context ?? [entry.contextBefore, entry.contextAfter].filter(Boolean).join(' … '));
-    setFormStatus(entry.status);
-    setLookupNote('');
-  }, []);
+  const openEdit = useCallback(
+    (entry: VocabularyEntry) => {
+      resetAiState();
+      setIsNew(false);
+      setEditing(entry);
+      setFormWord(entry.word);
+      setFormLanguage(entry.language);
+      setFormDefinition(entry.definition ?? '');
+      setFormContext(entry.context ?? [entry.contextBefore, entry.contextAfter].filter(Boolean).join(' … '));
+      setFormStatus(entry.status);
+      setLookupNote('');
+    },
+    [resetAiState],
+  );
 
   const closeEditor = useCallback(() => {
     if (saving) return;
+    resetAiState();
     setEditing(null);
     setIsNew(false);
-  }, [saving]);
+  }, [resetAiState, saving]);
 
   const runOfflineLookup = useCallback(() => {
     const word = formWord.trim();
@@ -135,7 +193,11 @@ export default function VocabularyPanel() {
       return;
     }
     const detected = detectWordLanguage(word, formLanguage);
-    const candidates = lookupLexiconCandidates(word, { saved: vocabulary, fallbackLanguage: formLanguage || detected });
+    const candidates = lookupLexiconCandidates(word, {
+      saved: vocabulary,
+      fallbackLanguage: formLanguage || detected,
+      packages: dictionaryPackages,
+    });
     if (candidates.length === 0) {
       setLookupNote('暂无离线释义，可直接保存，稍后补充。');
       toast.info('暂无离线释义，仍可保存。');
@@ -148,7 +210,115 @@ export default function VocabularyPanel() {
     const sources = [...new Set(chosen.definitions.map((d) => d.source))].join('、');
     const cefr = chosen.cefr ? ` · CEFR ${chosen.cefr}` : '';
     setLookupNote(`来源：${sources}${cefr}（离线）`);
-  }, [formLanguage, formWord, toast, vocabulary]);
+  }, [dictionaryPackages, formLanguage, formWord, toast, vocabulary]);
+
+  const importDictionaryFile = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file || dictBusy) return;
+      setDictError('');
+      if (file.size > DICTIONARY_LIMITS.maxBytes) {
+        const message = '词典包文件超过 2 MiB 上限。';
+        setDictError(message);
+        toast.error(message, { title: '词典包未导入' });
+        return;
+      }
+      setDictBusy(true);
+      try {
+        const text = await file.text();
+        const pkg: DictionaryPackage = parseDictionaryPackageText(text);
+        if (dictionaryPackages.length >= DICTIONARY_LIMITS.maxPackages && !dictionaryPackages.some((item) => item.id === pkg.id)) {
+          throw new Error('本地词典包数量已达上限（50 个）。');
+        }
+        await saveDictionaryPackage(pkg);
+        toast.success(`已导入词典包「${pkg.name}」（${pkg.entries.length} 词，许可：${pkg.license}）`, { title: '词典包已导入' });
+      } catch (err) {
+        const message = errorMessage(err);
+        setDictError(message);
+        toast.error(message, { title: '词典包未导入' });
+      } finally {
+        setDictBusy(false);
+        if (dictFileRef.current) dictFileRef.current.value = '';
+      }
+    },
+    [dictBusy, dictionaryPackages, saveDictionaryPackage, toast],
+  );
+
+  const removeDictionary = useCallback(
+    async (pkg: DictionaryPackage) => {
+      try {
+        await removeDictionaryPackage(pkg.id);
+        toast.info(`已移除词典包「${pkg.name}」`);
+      } catch (err) {
+        toast.error(errorMessage(err), { title: '移除词典包失败' });
+      }
+    },
+    [removeDictionaryPackage, toast],
+  );
+
+  const runAiDefinition = useCallback(async () => {
+    if (aiBusy) return;
+    const word = formWord.replace(/\s+/g, ' ').trim();
+    if (!word) {
+      toast.info('请先输入单词或短语。');
+      return;
+    }
+    if (!isAIConfigured(settings.ai)) {
+      setAiError('尚未配置 AI，请前往设置填写 Base URL、模型与密钥。');
+      return;
+    }
+    if (aiAbortRef.current) aiAbortRef.current.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    setAiBusy(true);
+    setAiError('');
+    setAiNotice('');
+    setAiResult(null);
+    try {
+      const text = await askVocabularyDefinition(
+        settings.ai,
+        { word, language: formLanguage, context: formContext },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      setAiResult({ text, model: settings.ai.model, at: Date.now() });
+      setAiPanelOpen(false);
+      setAiConfirmed(false);
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) {
+        if (aiAbortRef.current === controller) setAiNotice('已取消本次 AI 释义请求，可手动重试。');
+      } else if (aiAbortRef.current === controller) {
+        setAiError(errorMessage(err));
+      }
+    } finally {
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+        setAiBusy(false);
+      }
+    }
+  }, [aiBusy, formContext, formLanguage, formWord, settings.ai, toast]);
+
+  const cancelAiDefinition = useCallback(() => {
+    if (aiAbortRef.current) {
+      aiAbortRef.current.abort();
+      aiAbortRef.current = null;
+    }
+    setAiBusy(false);
+    setAiNotice('已取消本次 AI 释义请求，可手动重试。');
+  }, []);
+
+  const adoptAiResult = useCallback(() => {
+    if (!aiResult) return;
+    setFormDefinition(aiResult.text);
+    setAiNotice('已将 AI 释义填入上方释义框，可继续手工编辑后保存。');
+  }, [aiResult]);
+
+  const discardAiResult = useCallback(() => {
+    setAiResult(null);
+    setAiPanelOpen(false);
+    setAiConfirmed(false);
+    setAiError('');
+    setAiNotice('');
+  }, []);
 
   const saveEditor = useCallback(async () => {
     if (saving) return;
@@ -174,7 +344,9 @@ export default function VocabularyPanel() {
       createdAt: base?.createdAt ?? now,
       updatedAt: now,
     };
-    if (formDefinition.trim()) entry.definition = formDefinition.trim();
+    // 保留已有释义：编辑其他字段或 AI 候选未采用时不丢失原有 definition
+    const definitionText = formDefinition.trim() || base?.definition?.trim() || '';
+    if (definitionText) entry.definition = definitionText;
     if (formContext.trim()) entry.context = formContext.trim();
     if (base?.contextBefore) entry.contextBefore = base.contextBefore;
     if (base?.contextAfter) entry.contextAfter = base.contextAfter;
@@ -183,6 +355,15 @@ export default function VocabularyPanel() {
     if (base?.blockId !== undefined) entry.blockId = base.blockId;
     if (base?.bookTitle) entry.bookTitle = base.bookTitle;
     if (base?.chapterTitle) entry.chapterTitle = base.chapterTitle;
+    if (aiResult) {
+      entry.aiDefinition = aiResult.text;
+      entry.aiDefinitionModel = aiResult.model;
+      entry.aiDefinitionAt = aiResult.at;
+    } else if (base?.aiDefinition) {
+      entry.aiDefinition = base.aiDefinition;
+      if (base.aiDefinitionModel) entry.aiDefinitionModel = base.aiDefinitionModel;
+      if (base.aiDefinitionAt !== undefined) entry.aiDefinitionAt = base.aiDefinitionAt;
+    }
     setSaving(true);
     try {
       await saveVocabulary(entry);
@@ -194,7 +375,7 @@ export default function VocabularyPanel() {
     } finally {
       setSaving(false);
     }
-  }, [editing, formContext, formDefinition, formLanguage, formStatus, formWord, isNew, saveVocabulary, saving, toast, vocabulary]);
+  }, [aiResult, editing, formContext, formDefinition, formLanguage, formStatus, formWord, isNew, saveVocabulary, saving, toast, vocabulary]);
 
   const confirmDelete = useCallback(async () => {
     if (!deleting || deletingBusy) return;
@@ -283,6 +464,18 @@ export default function VocabularyPanel() {
             <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
           </div>
           <div className="vocab-toolbar-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setDictError('');
+                setDictOpen(true);
+              }}
+              data-testid="vocab-dict-manage"
+            >
+              <BookOpen size={14} aria-hidden="true" />
+              词典包{dictionaryPackages.length > 0 ? ` (${dictionaryPackages.length})` : ''}
+            </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={openNew} data-testid="vocab-add">
               <Plus size={14} aria-hidden="true" />
               手动添加
@@ -334,6 +527,17 @@ export default function VocabularyPanel() {
                 {option.label} <span>{counts[option.id]}</span>
               </button>
             ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={onlyMissing}
+              className={clsx('notebook-type-tab', onlyMissing && 'is-active')}
+              onClick={() => setOnlyMissing((prev) => !prev)}
+              data-testid="vocab-only-missing"
+              title="仅看还没有释义的词条"
+            >
+              仅看无释义
+            </button>
           </div>
           {hasFilter ? (
             <button type="button" className="btn btn-ghost btn-sm notebook-clear" onClick={clearFilters}>
@@ -418,8 +622,13 @@ export default function VocabularyPanel() {
                 </div>
               </header>
               <p className={clsx('vocab-definition', !entry.definition && 'is-empty')}>
-                {entry.definition || '暂无释义（可稍后补充）'}
+                {entry.definition || '暂无释义（可稍后编辑补释义）'}
               </p>
+              {!entry.definition && entry.aiDefinition ? (
+                <p className="vocab-ai-cache" data-vocab-ai-cache>
+                  AI 候选（未采用）：{entry.aiDefinition}
+                </p>
+              ) : null}
               {entry.context ? (
                 <p className="vocab-context">
                   <span>原句/上下文</span>
@@ -519,8 +728,171 @@ export default function VocabularyPanel() {
               离线查词（聚合词表 + 生词本）
             </button>
             <span className="vocab-lookup-note" data-testid="vocab-lookup-note">
-              {lookupNote || '不联网；英语保留 CEFR，其他语言来自项目原创基础词表'}
+              {lookupNote || '不联网；含内置词表、生词本与已导入词典包'}
             </span>
+          </div>
+          <div className="vocab-ai-box" data-testid="vocab-ai-box">
+            {!aiConfigured ? (
+              <div className="vocab-ai-row">
+                <span className="vocab-ai-note">尚未配置 AI；可先手工补释义，或前往设置连接已有接口。</span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    closeEditor();
+                    navigate('/settings');
+                  }}
+                  data-testid="vocab-ai-go-settings"
+                >
+                  前往设置
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="vocab-ai-row">
+                  <span className="vocab-ai-note">
+                    AI 释义仅在点击后发送 1 次请求（只含单词、语言与上下文），可能产生费用（按服务商计费）。
+                  </span>
+                  {!aiPanelOpen && !aiBusy ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setAiPanelOpen(true);
+                        setAiError('');
+                        setAiNotice('');
+                        setAiResult(null);
+                        setAiConfirmed(false);
+                      }}
+                      data-testid="vocab-ai-start"
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      AI 补释义（单次）
+                    </button>
+                  ) : null}
+                </div>
+                {aiPanelOpen && !aiBusy ? (
+                  <div className="vocab-ai-confirm" data-testid="vocab-ai-confirm-panel">
+                    <p className="vocab-ai-provider">
+                      服务商：{aiProviderName} · 模型：{settings.ai.model || '未填写'} · 本次仅 1 次请求
+                    </p>
+                    <label className="vocab-ai-check">
+                      <input
+                        type="checkbox"
+                        checked={aiConfirmed}
+                        onChange={(event) => setAiConfirmed(event.target.checked)}
+                        data-testid="vocab-ai-confirm"
+                      />
+                      <span>我了解这会调用我配置的接口并可能消耗 API 额度（可能产生费用）</span>
+                    </label>
+                    <div className="vocab-ai-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void runAiDefinition()}
+                        disabled={!aiConfirmed || aiBusy}
+                        data-testid="vocab-ai-send"
+                      >
+                        发送给 AI
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setAiPanelOpen(false);
+                          setAiConfirmed(false);
+                        }}
+                        data-testid="vocab-ai-close-confirm"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+                {aiBusy ? (
+                  <div className="vocab-ai-progress" role="status" aria-live="polite" data-testid="vocab-ai-busy">
+                    <span>
+                      <Loader2 className="spin" size={14} aria-hidden="true" /> 正在请求单次 AI 释义…
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={cancelAiDefinition}
+                      data-testid="vocab-ai-cancel"
+                    >
+                      取消请求
+                    </button>
+                  </div>
+                ) : null}
+                {aiError ? (
+                  <div className="vocab-ai-error" role="alert" data-testid="vocab-ai-error">
+                    <span>{aiError}</span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setAiPanelOpen(true);
+                        setAiConfirmed(false);
+                        setAiError('');
+                      }}
+                      data-testid="vocab-ai-retry"
+                    >
+                      重试
+                    </button>
+                  </div>
+                ) : null}
+                {aiNotice ? (
+                  <p className="vocab-ai-note" data-testid="vocab-ai-notice">
+                    {aiNotice}
+                    {(aiNotice.includes('已取消') || aiNotice.includes('失败')) && !aiBusy ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm vocab-ai-inline-btn"
+                        onClick={() => {
+                          setAiPanelOpen(true);
+                          setAiConfirmed(false);
+                          setAiNotice('');
+                        }}
+                        data-testid="vocab-ai-retry"
+                      >
+                        重试
+                      </button>
+                    ) : null}
+                  </p>
+                ) : null}
+                {aiResult ? (
+                  <div className="vocab-ai-result" data-testid="vocab-ai-result">
+                    <div className="vocab-ai-result-head">
+                      <strong>AI 候选释义</strong>
+                      <span>
+                        {aiResult.model} · AI 生成，可能出错 · 未自动覆盖现有释义
+                      </span>
+                    </div>
+                    <p className="vocab-ai-result-text" data-testid="vocab-ai-result-text">
+                      {aiResult.text}
+                    </p>
+                    <div className="vocab-ai-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={adoptAiResult}
+                        data-testid="vocab-ai-adopt"
+                      >
+                        {formDefinition.trim() && formDefinition.trim() !== aiResult.text ? '替换现有释义' : '采用为释义'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={discardAiResult}
+                        data-testid="vocab-ai-discard"
+                      >
+                        放弃候选
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
           <label className="notebook-editor-field">
             <span className="notebook-editor-label">原句 / 上下文（可选）</span>
@@ -552,6 +924,83 @@ export default function VocabularyPanel() {
               ))}
             </div>
           </label>
+        </div>
+      </Modal>
+
+      <Modal
+        open={dictOpen}
+        title="本地词典包"
+        description="仅保存在本机；导入前校验许可、来源与字段，不联网、不执行脚本。"
+        size="md"
+        onClose={() => {
+          if (!dictBusy) setDictOpen(false);
+        }}
+        footer={
+          <button type="button" className="btn btn-secondary" onClick={() => setDictOpen(false)} disabled={dictBusy}>
+            关闭
+          </button>
+        }
+      >
+        <div className="vocab-dict-panel" data-testid="vocab-dict-panel">
+          <div className="vocab-dict-import">
+            <label className="notebook-editor-field">
+              <span className="notebook-editor-label">导入 read-ing-dictionary-v1 JSON 词典包（≤2 MiB）</span>
+              <input
+                ref={dictFileRef}
+                type="file"
+                accept=".json,application/json"
+                className="input vocab-dict-file"
+                disabled={dictBusy}
+                onChange={(event) => void importDictionaryFile(event.target.files?.[0])}
+                data-testid="vocab-dict-file"
+              />
+            </label>
+            <p className="vocab-ai-note">
+              必填字段：schema=read-ing-dictionary-v1、id、name、language、license、sourceUrl、attribution、version、entries（word + definitions）。重复词、占位许可、超限或无效地址会被拒绝。
+            </p>
+            {dictBusy ? (
+              <span className="vocab-ai-note" role="status">
+                <Loader2 className="spin" size={14} aria-hidden="true" /> 正在校验并导入…
+              </span>
+            ) : null}
+            {dictError ? (
+              <p className="vocab-ai-error" role="alert" data-testid="vocab-dict-error">
+                {dictError}
+              </p>
+            ) : null}
+          </div>
+          <div className="vocab-dict-list" data-testid="vocab-dict-list">
+            {dictionaryPackages.length === 0 ? (
+              <p className="vocab-ai-note">还没有导入词典包；离线查词仍可使用内置词表与生词本。</p>
+            ) : (
+              dictionaryPackages.map((pkg) => (
+                <article key={pkg.id} className="vocab-dict-card" data-vocab-dict-card={pkg.id}>
+                  <header>
+                    <strong>{pkg.name}</strong>
+                    <span className="vocab-lang">{vocabularyLanguageLabel(pkg.language)} · v{pkg.version}</span>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      onClick={() => void removeDictionary(pkg)}
+                      data-testid={`vocab-dict-remove-${pkg.id}`}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      移除
+                    </button>
+                  </header>
+                  <p className="vocab-dict-meta">
+                    {pkg.entries.length} 词 · 许可：{pkg.license} · 归属：{pkg.attribution}
+                  </p>
+                  <p className="vocab-dict-meta">
+                    来源：
+                    <a href={pkg.sourceUrl} target="_blank" rel="noopener noreferrer">
+                      {pkg.sourceUrl}
+                    </a>
+                  </p>
+                </article>
+              ))
+            )}
+          </div>
         </div>
       </Modal>
 

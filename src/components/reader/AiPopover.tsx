@@ -10,8 +10,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AIConfig } from '../../types';
+import type { AIConfig, Book } from '../../types';
 import type { ChapterJobState } from './useTranslationEngine';
+import BookChatPanel from './BookChatPanel';
 import {
   FORWARD_PRETRANSLATION_DEFAULT_CHARS,
   FORWARD_PRETRANSLATION_MAX_CHARS,
@@ -20,11 +21,15 @@ import {
 import type { ForwardJobState } from '../../hooks/useForwardTranslation';
 import { useDialog } from './useDialog';
 import '../../styles/forward.css';
+import '../../styles/bookChat.css';
 
 export interface AiPopoverProps {
   open: boolean;
   ai: AIConfig;
   configured: boolean;
+  book: Book;
+  chapterIndex: number;
+  onJumpToCitation: (chapterIndex: number, blockId: number) => void;
   showTranslations: boolean;
   translationCount: number;
   hasErrors: boolean;
@@ -55,6 +60,9 @@ export default function AiPopover({
   open,
   ai,
   configured,
+  book,
+  chapterIndex,
+  onJumpToCitation,
   showTranslations,
   translationCount,
   hasErrors,
@@ -78,6 +86,7 @@ export default function AiPopover({
 }: AiPopoverProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useDialog(open, panelRef, onClose, { trapFocus: false, initialFocusPanel: true });
+  const [tab, setTab] = useState<'translate' | 'chat'>('translate');
   const [forwardChars, setForwardChars] = useState(String(FORWARD_PRETRANSLATION_DEFAULT_CHARS));
   const [forwardConfirmed, setForwardConfirmed] = useState(false);
   const parsedForwardChars = Math.min(
@@ -108,7 +117,7 @@ export default function AiPopover({
         className="reader-ai-popover"
         role="dialog"
         aria-modal="false"
-        aria-label="AI 双语翻译"
+        aria-label="AI 阅读助手"
         tabIndex={-1}
         data-ai-popover
       >
@@ -120,22 +129,56 @@ export default function AiPopover({
               <Sparkles size={17} strokeWidth={1.9} />
             </span>
             <div>
-              <h2 className="reader-ai-title">AI 双语翻译</h2>
-              <p className="reader-ai-subtitle">译文内联显示在原文下方 · 自带 OpenAI 兼容接口</p>
+              <h2 className="reader-ai-title">AI 阅读助手</h2>
+              <p className="reader-ai-subtitle">双语翻译与书内问答 · 自带 OpenAI 兼容接口</p>
             </div>
           </div>
           <button
             type="button"
             className="reader-icon-btn"
             onClick={onClose}
-            aria-label="关闭 AI 翻译面板"
+            aria-label="关闭 AI 面板"
             title="关闭 (Esc)"
           >
             <X size={18} strokeWidth={1.9} aria-hidden="true" />
           </button>
         </header>
 
+        <div className="reader-ai-tabs" role="tablist" aria-label="AI 功能">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'translate'}
+            className={clsx('reader-ai-tab', tab === 'translate' && 'is-active')}
+            onClick={() => setTab('translate')}
+            data-ai-tab="translate"
+          >
+            双语翻译
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'chat'}
+            className={clsx('reader-ai-tab', tab === 'chat' && 'is-active')}
+            onClick={() => setTab('chat')}
+            data-ai-tab="chat"
+          >
+            问书
+          </button>
+        </div>
+
         <div className="reader-ai-body">
+          {tab === 'chat' ? (
+            <BookChatPanel
+              book={book}
+              chapterIndex={chapterIndex}
+              ai={ai}
+              configured={configured}
+              onOpenSettings={onOpenSettings}
+              onJumpToCitation={onJumpToCitation}
+            />
+          ) : (
+          <>
           {/* 状态 */}
           <div className="reader-ai-status" data-ai-status={busy ? 'busy' : configured ? 'configured' : 'unconfigured'}>
             <span
@@ -424,6 +467,8 @@ export default function AiPopover({
               </div>
             </div>
           ) : null}
+          </>
+          )}
         </div>
 
         <footer className="reader-ai-foot">
@@ -434,9 +479,11 @@ export default function AiPopover({
             data-ai-open-settings
           >
             <Settings2 size={15} strokeWidth={1.9} aria-hidden="true" />
-            AI 翻译设置
+            AI 设置
           </button>
-          <span className="reader-ai-foot-hint">原文仅发送至你配置的接口</span>
+          <span className="reader-ai-foot-hint">
+            {tab === 'chat' ? '仅问题与所选摘录发送至你配置的接口' : '原文仅发送至你配置的接口'}
+          </span>
         </footer>
       </div>
     </div>

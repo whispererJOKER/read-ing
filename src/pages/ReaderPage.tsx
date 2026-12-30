@@ -868,6 +868,17 @@ function ReaderView({ book }: { book: Book }) {
     [chapterCount, jumpToBlock],
   );
 
+  const handleJumpCitation = useCallback(
+    (targetChapter: number, blockId: number) => {
+      setAiPanelOpen(false);
+      if (!Number.isInteger(targetChapter) || targetChapter < 0 || targetChapter >= chapterCount) return;
+      if (!Number.isInteger(blockId) || blockId < 0) return;
+      const jumped = jumpToBlock(blockId, targetChapter);
+      if (!jumped) setChapterIndex(targetChapter);
+    },
+    [chapterCount, jumpToBlock],
+  );
+
   // -------------------------------------------------------------------------
   // 标注操作
   // -------------------------------------------------------------------------
@@ -1811,6 +1822,9 @@ function ReaderView({ book }: { book: Book }) {
         open={aiPanelOpen}
         ai={settings.ai}
         configured={aiConfigured}
+        book={book}
+        chapterIndex={chapterIndex}
+        onJumpToCitation={handleJumpCitation}
         showTranslations={prefs.showTranslations}
         translationCount={translationCount}
         hasErrors={hasErrors}
