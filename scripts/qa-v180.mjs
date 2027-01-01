@@ -378,7 +378,7 @@ try {
       '设置保留密钥本地保存、费用/转发说明、备份与格式限制，重复卡片已移除',
       settingsText.includes('API Key 仅存本机；翻译时仅向所配置的接口发送原文。') &&
         settingsText.includes('离线 CEFR 词表（约 8,800 词') &&
-        settingsText.includes('MOBI/AZW3 后续支持') &&
+        settingsText.includes('MOBI 6（PalmDOC，无 DRM；KF8/AZW3 暂不支持）') &&
         settingsText.includes('导出完整备份') &&
         settingsText.includes('阅读器快捷键') &&
         !settingsText.includes('AI 隐私承诺'),

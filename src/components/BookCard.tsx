@@ -23,6 +23,7 @@ const FORMAT_LABEL: Record<string, string> = {
   pdf: 'PDF',
   docx: 'DOCX',
   rtf: 'RTF',
+  mobi: 'MOBI',
   sample: '示例',
 };
 

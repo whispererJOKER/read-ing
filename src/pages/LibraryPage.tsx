@@ -674,7 +674,7 @@ export default function LibraryPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".epub,.txt,.md,.markdown,.html,.htm,.fb2,.cbz,.pdf,.docx,.rtf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/rtf,text/rtf"
+            accept=".epub,.txt,.md,.markdown,.html,.htm,.fb2,.cbz,.pdf,.docx,.rtf,.mobi,.prc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/rtf,text/rtf,application/x-mobipocket-ebook"
             multiple
             className="sr-only"
             tabIndex={-1}
@@ -1101,7 +1101,7 @@ export default function LibraryPage() {
               className={clsx('import-tile', importing && 'is-busy')}
               onClick={openPicker}
               disabled={importing}
-              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF 文件"
+              aria-label="导入书籍：点击选择或拖放 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF、MOBI 文件"
               aria-busy={importing || undefined}
             >
               <span className="import-tile-icon" aria-hidden="true">

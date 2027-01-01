@@ -7,7 +7,7 @@
 // 书籍与内容
 // ---------------------------------------------------------------------------
 
-export type BookFormat = 'epub' | 'txt' | 'md' | 'sample' | 'html' | 'fb2' | 'cbz' | 'pdf' | 'docx' | 'rtf';
+export type BookFormat = 'epub' | 'txt' | 'md' | 'sample' | 'html' | 'fb2' | 'cbz' | 'pdf' | 'docx' | 'rtf' | 'mobi';
 export type BookLanguage = 'zh' | 'en' | 'mixed';
 export type BlockType =
   | 'paragraph'

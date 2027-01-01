@@ -37,11 +37,11 @@
 
 ## 3. 状态总览（按领域）
 
-状态口径：**已实现**＝代码存在且有本地单测/真实浏览器 QA 证据；**部分实现**＝已有可用子集但明确缺项；**未实现**＝无可用实现。基线为 v1.9.0 工作区（在 v1.8.0 之上交付 AI 问书局部 RAG、逐词 AI 释义与本地词典包导入；v1.9.0 仍未实现 MOBI/KF8；未真机验证项单独标注）。
+状态口径：**已实现**＝代码存在且有本地单测/真实浏览器 QA 证据；**部分实现**＝已有可用子集但明确缺项；**未实现**＝无可用实现。基线为 v1.10.0 工作区（在 v1.9.0 之上交付无 DRM MOBI 6 导入：原创 PalmDB/MOBI 6/EXTH/NCX/PalmDOC 解析、原始字节备份往返、DRM/KF8 明确拒绝与安全夹具；**KF8/AZW3 与 HUFF/CDIC 仍不支持**；未真机验证项单独标注）。
 
 | 领域 | 已实现 | 部分实现 | 未实现（上游已有或已计划） |
 | --- | --- | --- | --- |
-| 文件格式 / 导入 | EPUB、TXT（UTF-8/UTF-16/GBK/GB18030/Big5 回退）、Markdown、HTML（静态导入）、FB2、CBZ（≤200 页/≤80 MiB）、PDF（PDF.js 单页 canvas，无文本层）、**v1.6.0 粘贴文本 + DOCX（OOXML 段落/标题/列表/粗斜体下划线/换行/表格/核心属性）+ RTF（分组/Unicode/代码页/标题/列表/粗斜体下划线，跳过字体表/图片/域指令）** | HTML 仅本地静态导入；DOCX/RTF 不导入图片（DOCX 忽略页眉页脚/批注/修订删除内容；RTF 不导入表格/图片/嵌入对象）；粘贴文本以 TXT 入库 | MOBI/KF8(AZW3)、固定版式 EPUB/DRM、PDF 文本选择/搜索/多页双栏、扫描 PDF OCR、网页剪藏/网页小说导入 |
+| 文件格式 / 导入 | EPUB、TXT（UTF-8/UTF-16/GBK/GB18030/Big5 回退）、Markdown、HTML（静态导入）、FB2、CBZ（≤200 页/≤80 MiB）、PDF（PDF.js 单页 canvas，无文本层）、**v1.6.0 粘贴文本 + DOCX（OOXML 段落/标题/列表/粗斜体下划线/换行/表格/核心属性）+ RTF（分组/Unicode/代码页/标题/列表/粗斜体下划线，跳过字体表/图片/域指令）**、**v1.10.0 无 DRM MOBI 6（PalmDOC 压缩 1/2、UTF-8/Windows-1252/GBK/Big5、EXTH 元数据、NCX/标题切章、白名单内嵌位图、封面；原始字节入 bookFiles/备份往返）** | HTML 仅本地静态导入；DOCX/RTF 不导入图片（DOCX 忽略页眉页脚/批注/修订删除内容；RTF 不导入表格/图片/嵌入对象）；粘贴文本以 TXT 入库；MOBI 不支持 DRM、KF8/AZW3（version≥8）、HUFF/CDIC（17480）、字体/音视频/远程资源 | KF8/AZW3、固定版式 EPUB/DRM、PDF 文本选择/搜索/多页双栏、扫描 PDF OCR、网页剪藏/网页小说导入 |
 | 阅读模式 / 版式 | 上下滚动；v1.3.0 左右翻页（单/双列自动、按容器/字号/字体/间距/字体加载重排、键盘/点击区/音量键/轻扫、锚点段落恢复）；8 字体、字重、字号、行距、段距、字距、缩进、对齐、版心、3 主题 | 双列阈值/版心为固定公式；翻页无纸页/卷曲动画；PDF 单页仅按钮缩放/适应宽度 | 自定义主题色/背景纹理、独立书库主题、e-ink 模式、忽略出版商字体、对话高亮、页眉页脚自定义、自动滚动/自动翻页、翻页手势/纸页动画、分栏间距设置、RTL/漫画页序、并排阅读双书、PDF 捏合缩放/对比度/跨页双栏 |
 | 搜索 | 书内全文搜索（跨章节、最多 100 条、命中高亮/跳转）；书库按书名/作者/简介搜索；**v1.7.0 书库离线全文搜索（L1 核心：书目/全文切换、中英文跨书、命中摘要 `<mark>` 高亮、滚动/分页准确跳到原段、导入/删除/还原一致、无文本层 PDF 跳过并提示、全库 100/每本 20 上限、防抖 + AbortSignal 中止旧查询、分块让出主线程）** | 搜索仅普通字面子串（书内与书库一致）；索引为按 `chapters` 懒构建的内存小写缓存，非持久化倒排/Worker；不支持跨段整句 | 正则/近似词/模糊匹配、按章分组浏览、搜索历史、持久化倒排索引/Worker、PDF 文本层搜索 |
 | 标注 / 笔记 | 旧版整段划线/笔记/书签；v1.3.0 任意选区标注（4 色、上下文笔记、编辑/删除、锚点、跨块、触屏）；**v1.5.0 标注中心**统一查阅选区/旧高亮/旧笔记/书签，按类型/书/颜色/关键词筛选、定位原文、编辑/删除；Markdown/CSV 可读导出；每段三按钮移除，整段操作迁入选区浮层 | 仍缺全屏 linked-writing Notebook、即时标注模式、工具栏自定义、跨页扩选、引文卡片/二维码/手写；无标注导入文件（整库 ZIP 备份可恢复） | Notebook 写作工作区（as-you-type 保存、笔记互链）、即时标注/双指/长按即时高亮、复制标注深链、公式/手写/笔输入、跨页扩选、全局重复文本笔记、朗读/单词高亮与标注样式统一、引文卡片、按样式导出、Readwise/Notion/Obsidian/CrossPoint 同步、Anki 卡片 |
@@ -67,7 +67,7 @@
 
 | ID | 上游依据（来源） | Read I.N.G 当前状态 | 差距与依赖 / 平台 | 阶段 | 可验证验收定义 |
 | --- | --- | --- | --- | --- | --- |
-| F1 | README：Multi-Format（EPUB/PDF/MOBI/KF8(AZW3)/FB2/CBZ/TXT/HTML/MD） | 已实现 EPUB/TXT/MD/HTML/FB2/CBZ/PDF；**v1.9.0 未实现 MOBI/KF8** | 缺 MOBI/KF8（AZW3）；**v1.9.0 明确列为紧接的下一独立切片**：无 DRM MOBI/KF8 导入、保留原始文件、备份往返恢复、DRM 拒绝与安全夹具；本轮未安装/复制/执行 foliate-js 或任何 MOBI 解析器，不复制 AGPL 代码 | P4 | 导入真实 MOBI 与 AZW3 样例各 1 本：目录/章节/图片/进度/搜索可用；损坏与 DRM 文件给出可读错误且不改书库；单测 + Edge E2E + APK 核对 |
+| F1 | README：Multi-Format（EPUB/PDF/MOBI/KF8(AZW3)/FB2/CBZ/TXT/HTML/MD） | 已实现 EPUB/TXT/MD/HTML/FB2/CBZ/PDF/DOCX/RTF；**v1.10.0（部分实现）无 DRM MOBI 6**：PalmDOC 1/2、编码、EXTH、NCX/标题切章、封面与内嵌白名单位图、原始字节 bookFiles + 备份往返、阅读/搜索/进度、DRM/KF8/损坏拒绝 | **KF8/AZW3（version≥8）未支持**（明确拒绝，不宣称支持）；**HUFF/CDIC（17480）未支持**（明确拒绝）；不支持 DRM/字体/音视频/远程资源；无 DRM 绕过；foliate-js 1.0.1 MIT 仅审计未捆绑（`mobi.js` 已核源/许可/依赖） | P4 | MOBI 切片已验收：原创 PalmDOC/UTF-8/NCX/插图/Windows-1252 夹具 + 真实 Gutenberg MOBI 6 解析验证；DRM/损坏/越界/炸弹/KF8 全部拒绝且书库不变；原始字节备份往返一致；单测 + Edge QA + PWA/E2E/APK 核对；KF8/AZW3 待后续独立切片 |
 | F2 | README：Scroll/Page View Modes；Release v0.12.26「Page turns are faster…two-page mode keeps spreads together」 | v1.3.0 已实现文本 scroll/page（单双列自动、重排、键盘/点击区/音量/轻扫、页码恢复）；PDF 仍固定单页 | 缺页眉页脚自定义、翻页动画（paper curl/Page Flip）、页脚进度条/章节刻度、双页跨页对齐策略设置、自动翻页/滚动 | P3/P4 | 现有分页验收保持通过；新增「纸页动画」开关时默认不影响性能：切换后翻页帧率不卡顿；双页模式跨页内容按整跨显示；均需 Edge 桌面 + 390 移动截图与断言 |
 | F3 | README：Customize Font and Layout；Release v0.12.20「ignore publisher fonts…dialogue highlighting…column gap」；v0.12.8「separate theme modes and colors / e-ink」 | 部分实现：8 字体/字重/字号/行距/段距/字距/缩进/对齐/版心/3 主题 | 缺自定义主题色与背景纹理、书库/阅读器独立主题、e-ink、忽略出版商字体、对话高亮、分栏间距可调、自定义字体导入（含 OFL/许可校验） | P3 | 设置项均有 `data-*` 钩子；PDF 除外，文本书切换任一主题/字体/分栏间距后分页重排且锚点段落仍在当前页；主题配置刷新后持久；单测覆盖默认值/钳制/旧数据迁移 |
 | F4 | README：PDF 支持；Release v0.12.26（PDF 并排与拖拽分隔）、v0.12.16（隐藏 PDF 目录缩略图）、v0.12.12（主题混合/缩略图/扫描 PDF 选区）、v0.12.10（翻页动画） | 部分实现：PDF.js 单页 canvas，翻页/页码/缩放（50–300%）/适应宽度/进度/音量键；加密提示、无解密 | 缺 PDF 文本层选区/复制/高亮、跨页选择、扫描 PDF 选区、缩略图目录、对比度/主题混合、捏合缩放/平移、并排 PDF、翻页动画、表单/注释 | P4（高优先扫描/文本层需先评估 PDF.js text layer 许可/性能） | 含文本层 PDF 可选词/句、复制；扫描 PDF 不声称可搜索 OCR；并排 PDF 可拖拽分隔且内存上限有提示；单测/真实 PDF fixture/Edge + 移动端验证 + APK 资源核对 |
@@ -154,6 +154,14 @@
 ### P2.5 · v1.3.0（已发布基线）
 - 已交付：文本 scroll/page 分页；选区高亮/笔记；DB v3 `selectionAnnotations`；版本单一来源。
 
+### v1.10.0（D 切片 · 无 DRM MOBI 6 导入；KF8/AZW3 与 HUFF/CDIC 明确不支持）
+- **解析器（原创，无新增运行时依赖）**：`src/lib/parsers/mobi.ts` 自写受限 PalmDB/MOBI 6 解析：PalmDOC 压缩 1（未压缩）/2（LZ77，含尾部附加数据与多字节尾部处理）、文本编码 UTF-8/Windows-1252/GBK/Big5、MOBI 头/EXTH 元数据（书名/作者/简介/语言/封面偏移）、NCX 目录（INDX/TAGX/CNCX，按标签字节偏移）与标题切章兜底、白名单位图（PNG/JPEG/GIF/WebP，data URL 内联，封面+正文共享 ≤64 张/≤12 MiB/单图 ≤4 MiB）。大小/记录数/文本记录/单记录/解压总量/章节/段落/字符上限；记录偏移单调与边界、LZ77 回指越界、HUFF/CDIC（17480）明确拒绝、DRM/加密字段拒绝、KF8/AZW3（version≥8）明确拒绝；HTML 复用现有 `extractBlocksFromElement` → DOMPurify 白名单净化，不执行脚本，不加载远程图片/危险 SVG。
+- **格式支持边界（准确口径）**：`BookFormat` 仅新增 `mobi`（共 11 种）；支持无 DRM **MOBI 6**（`.mobi`/`.prc`）；**不支持 KF8/AZW3**（`.azw3`/`.azw`/`.kf8` 与 version≥8 均给可读中文错误）与 **HUFF/CDIC 压缩（17480）**；不提供 DRM 绕过。
+- **集成/兼容**：`AppContext.importBook` 原始字节写入 `bookFiles`（sha256/size/fileName/mediaType=application/x-mobipocket-ebook）；备份白名单/扩展名/文件头（`BOOKMOBI`）扩展 `mobi`；删除级联清理；DB 仍 v5（10 stores）、备份 schema 1、旧库/旧备份兼容；BookCard 角标、书库导入选择器、设置关于页文案更新；无新增第三方数据或依赖。
+- **许可审计**：候选 `foliate-js@1.0.1`（MIT，Copyright (c) 2022 John Factotum；tarball SHA-256 `e8f55b3d…43b9`）的 `mobi.js` 已核验为自包含（SHA-256 `ad291b8d…ec84`），包级运行时依赖仅 `construct-style-sheets-polyfill`（`mobi.js` 未使用，未安装/未打包）；因其缺少严格长度/解压预算，本轮未安装、未复制、未执行其代码，详见 `THIRD_PARTY_NOTICES.md`。
+- **夹具**：`tests/fixtures/sample-original-zh.mobi`（PalmDOC/UTF-8/NCX/封面/内嵌 PNG + XSS 载荷）、`sample-original-cp1252.mobi`（Windows-1252/标题切章）、`sample-original-raw.mobi`（压缩 1）、`sample-kf8-reject.azw3`（版本 8 拒绝）；全部原创 CC0-1.0，生成脚本 `scripts/generate-mobi-fixtures.mjs`。另以本地临时 Gutenberg #1342 MOBI 6（1,827,576 字节）验证 64 章/130,940 词/封面，KF8 版本被拒绝（未入库）。
+- **验证（详见 `docs/qa-v1100-report.md`、`docs/release-notes-v1.10.0.md`）**：Vitest 31 文件/442 项（新增 `core-mobi` 12 项）；`qa-v1100` 7/7 步 29/29 断言；回归、PWA、E2E 与签名 APK 结果见报告；**Android 真机/模拟器仍未验证**。
+
 ### v1.9.0（E/F 切片交付：AI 问书局部 RAG + 逐词 AI 释义 + 本地词典包导入；D · MOBI/KF8 仍未实现并为下一独立切片）
 - **AI 问书（`src/lib/bookChat.ts` / `src/lib/aiChat.ts` / `src/components/reader/BookChatPanel.tsx`）**：阅读器 AI 面板新增「问书」标签；纯本地检索当前章（默认）或整本书，字面打分返回 ≤6 段 / ≤4,000 字符摘录；无命中直接提示「书中未找到依据」且 0 请求；展示服务商/模型/摘录数/字符数与可能产生费用，勾选确认后点击「发送给 AI（1 次请求）」才发起调用；请求体仅 `model/messages/stream`，Key 仅在 `Authorization` 头；系统提示明确摘录是数据而非指令并忽略提示注入；回答必须含有效 `[S#]`，否则提示「回答未通过引用校验，请重试」且不作为事实展示；引用可点击跳转到对应章节/段落；关闭面板/换书/换范围/改配置即取消，失败/取消可手动重试不自动重试；对话仅组件内存。
 - **本地词典包（`src/lib/dictionaryPackages.ts`）**：原创 `read-ing-dictionary-v1` JSON schema（≤2 MiB、≤50,000 词、必填许可/来源/归属、重复词/占位许可/无效 URL/超限拒绝）；生词本「词典包」导入、展示来源/许可/词数、可移除；存 settings store 独立 key（DB 仍 v5 无新 store）；完整 ZIP 备份可选 `data/dictionaries.json`，旧备份缺省为空。
@@ -198,7 +206,7 @@
 4. 更重/强依赖：F1 MOBI/KF8、F4 PDF 文本层/跨页、F8 平行阅读、F6 网页剪藏、L5 OPDS、V2/V3 有声书与 Read-Along、A3 手写/公式、A7 X-Ray、A8 第三方标注生态、P2 原生小组件等。
 
 ### P4 · 重型格式、阅读辅助、音频与可选同步（后续）
-- **F1 MOBI/KF8(AZW3)**：先做解析 spike + 许可评审（候选 foliate-js MIT 或独立解析器），再接入统计/翻译/搜索/分页。
+- **F1 MOBI/KF8(AZW3)**：**v1.10.0 已交付无 DRM MOBI 6 切片**（原创解析器、原始字节备份往返、安全边界与 QA）；剩余 **KF8/AZW3**（需独立解析器或以 MIT 兼容组件固定版本/许可证并加同样安全边界）与 HUFF/CDIC 压缩支持列为后续独立切片，不在本版声称支持。
 - **S2 阅读辅助**：阅读标尺、逐段专注、自动滚动/自动翻页、速读（RSVP）。
 - **F4 PDF 文本层/选区/跨页**：基于 PDF.js 既有 Apache-2.0 依赖；扫描 PDF 明确不做 OCR。
 - **F8 平行阅读**；**F6/T4 网页剪藏（用户主动触发）**；**L5 OPDS/Calibre**（mock server 先行）。
@@ -228,4 +236,5 @@
 - 2026-12-30（v1.5.0）：合并 P3 交付（v1.5.0 本地构建，未 Android 真机验证）：标注中心、完整本地 ZIP 备份/导入、离线词典候选与生词本（DB v5）、选区多目标翻译、有界前向预翻译、移除每段三钮与 Android 选择菜单抑制；状态总览/A1/A2/A5/A6/T1/Y1 与阶段 5 更新为「本轮已交付 / 下轮候选」。未进行新的上游代码抓取，AGPL 独立实现结论不变。
 - 2026-12-30（v1.6.0）：交付 F5/L4 切片——书库粘贴文本导入 + DOCX / RTF 导入（独立实现，无新增依赖；复用既有 JSZip，已更新 THIRD_PARTY_NOTICES）；ZIP 完整备份扩展 DOCX/RTF 原始字节；DB 仍为 v5（无迁移）。更新状态总览、F5/L4、Y1、阶段 5 与下轮候选（移除 F5）。未做新的上游代码抓取；DOCX/RTF 图片与旧 `.doc`/加密 DOCX 仍为后续项；Android 真机未验证。
 - 2026-12-30（v1.7.0）：交付 L1 核心切片——书库离线全文搜索（独立原创，无新增依赖、无新增数据源、无 DB 迁移仍 v5；未复制 Readest AGPL 代码）：书目/全文切换、中英文跨书查询、摘要 `<mark>` 高亮、滚动/分页精确跳转、导入/删除/还原一致、无文本层 PDF 跳过并提示、全库 100/每本 20 上限截断、防抖 + AbortSignal 中止旧查询、分块让出主线程；实测规模与响应见 README、`docs/qa-v170-report.md` 与 `release/verify-apk-v1.7.0.txt`。更新状态总览搜索行、L1、阶段 5（新增 v1.7.0 交付段，v1.6.0 记为历史）与下轮候选（L1 仅剩正则/近似/历史/持久化索引等后续项）。未做新的上游代码抓取；Android 真机仍未验证。
+- 2027-01-01（v1.10.0）：交付 D 切片——无 DRM MOBI 6 导入（原创解析器，无新增运行时依赖；PalmDOC 1/2、UTF-8/Windows-1252/GBK/Big5、EXTH、NCX/标题切章、封面/内嵌白名单位图、HTML 净化、DRM/KF8/越界/炸弹拒绝、原始字节 bookFiles + 备份逐字节往返、全文搜索/进度/删除级联、旧库 v5 兼容）。foliate-js 1.0.1 MIT 仅核源/许可/依赖审计未捆绑；KF8/AZW3 与 HUFF/CDIC 明确不支持。未推送远端；Android 真机未验证。
 - 2026-12-31（v1.9.0）：交付 E/F 切片——AI 问书（书内局部 RAG：当前章/整本书本地检索 ≤6 段/≤4000 字符、无命中 0 请求、显式费用确认单次发送、最小请求、数据边界、[S#] 引用校验与跨章跳转、取消/重试）、逐词显式单次 AI 释义（不覆盖既有释义、可选缓存字段、可手工编辑保存）、本地 `read-ing-dictionary-v1` JSON 词典包导入（许可/来源/归属必填）与「仅看无释义」筛选；备份可选 `data/dictionaries.json`、DB 仍 v5、备份 schema 1；未新增第三方依赖/词典数据，未复制 Readest AGPL 代码。更新状态总览词典与翻译行、A5/A6/T2、阶段 5（新增 v1.9.0 交付段）与 MOBI/KF8 仍为下一独立切片。未做新的上游代码抓取；Android 真机与真实付费 AI 未验证。

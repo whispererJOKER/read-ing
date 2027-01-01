@@ -31,7 +31,7 @@ import JSZip from 'jszip';
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-const APP_VERSION = 'v1.9.0';
+const APP_VERSION = 'v1.10.0';
 if (PKG_VERSION !== APP_VERSION.slice(1)) {
   console.error(`[e2e] package.json version ${PKG_VERSION} != 发布版本 ${APP_VERSION.slice(1)}`);
   process.exit(1);

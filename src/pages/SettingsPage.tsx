@@ -973,7 +973,7 @@ export default function SettingsPage() {
           </header>
 
           <p className="set-about-facts">
-            EPUB · TXT · Markdown · HTML · FB2 · CBZ · PDF · DOCX · RTF（不支持 DRM；MOBI/AZW3 后续支持）· 本地存储，无账号与中转服务器。
+            EPUB · TXT · Markdown · HTML · FB2 · CBZ · PDF · DOCX · RTF · MOBI 6（PalmDOC，无 DRM；KF8/AZW3 暂不支持）· 本地存储，无账号与中转服务器。
           </p>
 
           <div className="set-about-grid">

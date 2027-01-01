@@ -842,7 +842,7 @@ describe('EPUB 解析', () => {
     expect(detectBookFormat('noext', 'text/rtf; charset=utf-8')).toBe('rtf');
     expect(detectBookFormat('a.doc', 'application/msword')).toBeNull();
     await expect(parseBookFile(makeFile(['x'], 'a.doc', 'application/msword'))).rejects.toThrow(
-      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF',
+      '不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF、MOBI',
     );
   });
 });

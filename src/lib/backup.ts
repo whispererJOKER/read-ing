@@ -214,7 +214,7 @@ export interface BackupExistingState {
 type UnknownRecord = Record<string, unknown>;
 
 const BLOCK_TYPES = new Set(['paragraph', 'heading', 'quote', 'list-item', 'image', 'divider', 'code']);
-const BOOK_FORMATS = new Set(['epub', 'txt', 'md', 'sample', 'html', 'fb2', 'cbz', 'pdf', 'docx', 'rtf']);
+const BOOK_FORMATS = new Set(['epub', 'txt', 'md', 'sample', 'html', 'fb2', 'cbz', 'pdf', 'docx', 'rtf', 'mobi']);
 const LANGUAGES = new Set(['zh', 'en', 'mixed']);
 const ANNOTATION_TYPES = new Set(['highlight', 'note', 'bookmark']);
 const SENSITIVE_KEY = /(api[_-]?key|token|secret|password|passwd|credential|authorization|cookie)/i;
@@ -229,6 +229,7 @@ const SOURCE_EXT: Record<BookFormat, string> = {
   pdf: 'pdf',
   docx: 'docx',
   rtf: 'rtf',
+  mobi: 'mobi',
   sample: 'txt',
 };
 
@@ -690,6 +691,10 @@ function validateZipData(
     } else if (entry.format === 'rtf') {
       const head = new TextDecoder('latin1').decode(rawBytes.subarray(0, Math.min(rawBytes.length, 512)));
       if (!/^\s*\{\\rtf(?![a-zA-Z])/i.test(head.replace(/^\uFEFF/, ''))) fail(`《${entry.title}》的 RTF 原始文件头无效`);
+    } else if (entry.format === 'mobi') {
+      if (rawBytes.length < 68) fail(`《${entry.title}》的 MOBI 原始文件头无效`);
+      const head = new TextDecoder('latin1').decode(rawBytes.subarray(60, 68));
+      if (head !== 'BOOKMOBI') fail(`《${entry.title}》的 MOBI 原始文件头无效`);
     } else if (rawBytes.length === 0) {
       fail(`《${entry.title}》的原始文件为空`);
     }

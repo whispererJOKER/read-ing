@@ -1,0 +1,106 @@
+Read I.N.G · Android APK 校验记录（v1.10.0，本地构建）
+Generated: 2027-01-01T07:29:01.567Z · Build finished: 2027-01-01T07:27:43.295Z (release/build-info-v1.10.0.json)
+
+======================================================================
+1. 产物摘要
+======================================================================
+APK path      : release/Read-ING-Android-v1.10.0.apk
+APK size      : 41,775,187 bytes (39.84 MB)
+APK SHA-256   : a81110ff2281aa3e0c35720a08137e685a4f2ba0f96eecdb84a09dd108e5fb6a
+sidecar match : PASS
+build-info    : version=1.10.0 signed=true sizeBytes=41775187 sha256=a81110ff2281aa3e0c35720a08137e685a4f2ba0f96eecdb84a09dd108e5fb6a matches=PASS
+dist index sha: 935174a95b59afdddae10a6af79f14b04e2570ecb59d5a9a695850239dcb0073
+
+======================================================================
+2. 版本 / Manifest（aapt2 dump badging）
+======================================================================
+package: name='com.readest.reader' versionCode='14' versionName='1.10.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'23'
+targetSdkVersion:'35'
+application-label:'Read I.N.G'
+launchable-activity: name='com.readest.reader.MainActivity'  label='Read I.N.G' icon=''
+
+======================================================================
+3. 签名校验（apksigner verify --verbose --print-certs）
+======================================================================
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Signer #1 certificate DN: CN=Readest, OU=Readest, O=Readest, L=Local, ST=Local, C=CN
+Signer #1 certificate SHA-256 digest: 6f13d7f15437e2934d7628cc7c497ef5d1f0974021c54b182ee115488968266a
+Signer #1 certificate SHA-1 digest: 0c8fbd250c90ee5c80b63938ef85806f70e78f9a
+Signer #1 certificate MD5 digest: e7bb4523b6c333d184b9ccc72bf87089
+
+======================================================================
+4. ZIP 对齐（zipalign -c -P 16 4）
+======================================================================
+zipalign exit=0 (no output = aligned)
+
+======================================================================
+5. APK 内容审计（.tools/apk-audit-v1100.txt 摘要）
+======================================================================
+APK content audit (yauzl)
+APK path      : release/Read-ING-Android-v1.10.0.apk
+APK size      : 41775187 bytes (39.84 MB)
+APK SHA-256   : a81110ff2281aa3e0c35720a08137e685a4f2ba0f96eecdb84a09dd108e5fb6a
+build-info    : version=1.10.0 signed=true builtAt=2027-01-01T07:27:43.295Z sha256=a81110ff2281aa3e0c35720a08137e685a4f2ba0f96eecdb84a09dd108e5fb6a
+sha256 match  : PASS
+zip entries   : 995 total, 995 files, 0 dirs
+uncompressed  : 52319465 bytes (49.90 MB), compressed 39.68 MB
+unexpected files (node_modules/src/.map/keystore/.git/.env/local.properties): none PASS
+dist files                         : 528
+APK assets/public files            : 530
+dist files present & hash-identical: 528/528
+missing in APK                     : 0 
+hash mismatched                    : 0 
+extra in APK (not in dist)         : 2 cordova.js(0B), cordova_plugins.js(0B)
+index.html sha256 (APK)            : 935174a95b59afdddae10a6af79f14b04e2570ecb59d5a9a695850239dcb0073
+index.html sha256 (build-info)     : 935174a95b59afdddae10a6af79f14b04e2570ecb59d5a9a695850239dcb0073 -> PASS
+entry JS                           : assets/index-DR2BoeW0.js (3780438 B)
+entry CSS                          : assets/index-DPtVDibH.css (652179 B)
+woff2 font shards                  : 324
+files in APK pdfjs/            : 189 (3.22 MB)
+OVERALL: PASS
+
+完整审计：.tools/apk-audit-v1100.txt
+
+======================================================================
+6. 自动化验证摘要
+======================================================================
+Unit tests: 31 files / 442 tests passed (npm test)
+Typecheck : passed (tsc --noEmit)
+qa-v1100  : 7/7 steps / 29/29 checks passed; pageErrors/consoleErrors/externalRequests 0 (.tools/qa-v1100.log)
+qa-v180   : QA v1.10.0 steps: 6/6 passed; checks: 21/21 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v170   : QA v1.10.0 steps: 8/8 passed; checks: 39/39 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v160   : QA v1.10.0 steps: 7/7 passed; checks: 30/30 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v140   : QA v1.10.0 steps: 14/14 passed; checks: 97/97 passed | runtime errors=0 pageErrors=0 external=0 badResponses=0 failedRequests=0
+qa-v130   : [qa-v130] 78/78 checks passed, 0 failed step(s)
+qa-v120   : [qa-v120] 71/71 checks passed, 0 failed step(s)
+offline   : [qa-sw-pdf] 5/5 checks passed
+PWA       : 39/39 checks passed
+E2E       : steps: 28/28 passed, 0 failed; checks: 283/283 passed | unexpected console/page/network issues: 0; intentional (allowed): 6; recharts warnings: 0; AI requests: 30 | results: C:\Users\guan0\AppData\Local\Temp\opencode\qa-v110\regression\results.json
+
+======================================================================
+7. 历史产物保留（未覆盖）
+======================================================================
+v1.0.2: d8e36f0062ce307dc2d70cfb1069cd8b1939de1537899b66b0e6acf769d352a2  39102636 bytes
+v1.1.0: caa00752c9cb08486f31e1fe83b9c2ce81dfce731844ef24bccd879e3c18b425  39169464 bytes
+v1.2.0: c4967dae8ce58db58bf812c85bdbf52660673cf061ad92a413c22bc98f0814e5  41696986 bytes
+v1.3.0: b147497b65606b99cac2b7bc800ad8d677ab97130b6e10973d9f9e0186088f61  41708124 bytes
+v1.5.0: 19dad4c27962f77786b2f22324bcc5610bc44e395a4961d21c0296404c21a1e7  41748673 bytes
+v1.6.0: c2f5fd941be9462c4c94c22db9f88b0f859d23e4c5103a58a9a0288da3f9d0a6  41755969 bytes
+v1.7.0: 99959f184015b4cc3c6a2b42d38884f3f5b9591123f7987df6241c853b8becb1  41760243 bytes
+v1.8.0: d2d7c4b1b4162cc9157cae52589f6592d5b68b279baa650faf5eb9cf21e5fb1c  41756615 bytes
+v1.9.0: acdd28699460d036ce72412987a61a88852fa9f9e1c8fb48ce901ea368cad594  41768792 bytes
+v1.1.1 local untracked: preserved, not staged/committed.
+
+======================================================================
+8. 未验证 / 限制
+======================================================================
+- Android 真机/模拟器未安装验证：APK 仅完成签名、zipalign、Manifest/badging 与包内 Web 资源逐文件哈希静态审计。
+- MOBI 导入仅支持无 DRM MOBI 6（PalmDOC 1/2、UTF-8/Windows-1252/GBK/Big5、NCX/标题切章、白名单位图/封面）；KF8/AZW3 与 HUFF/CDIC 明确不支持；DRM/加密明确拒绝，不提供绕过。
+- 自动化 AI 仅调用本地 mock；未调用真实付费模型，TTS 未真实发声。
+

@@ -6,6 +6,7 @@ import { parseEpubData } from './epub';
 import { parseFb2 } from './fb2';
 import { parseHtml } from './html';
 import { parseMarkdown } from './markdown';
+import { isKf8FileName, isMobiFileName, parseMobiData } from './mobi';
 import { parseRtfData } from './rtf';
 import { parseTxt } from './txt';
 import { coverStyleFromTitle } from './util';
@@ -17,6 +18,24 @@ export { parseCbzData, CBZ_MAX_PAGES, CBZ_MAX_TOTAL_BYTES } from './cbz';
 export { parseFb2 } from './fb2';
 export { parseDocxData, DOCX_MAX_BYTES, DOCX_MAX_TOTAL_UNCOMPRESSED, DOCX_MAX_XML_BYTES, DOCX_MAX_BLOCKS } from './docx';
 export { parseRtfData, parseRtfText, bytesToLatin1, RTF_MAX_BYTES, RTF_MAX_BLOCKS } from './rtf';
+export {
+  parseMobiData,
+  isMobiFileName,
+  isKf8FileName,
+  MOBI_MAX_BYTES,
+  MOBI_MAX_RECORDS,
+  MOBI_MAX_TEXT_RECORDS,
+  MOBI_MAX_TEXT_BYTES,
+  MOBI_MAX_TEXT_RECORD_BYTES,
+  MOBI_MAX_RECORD_BYTES,
+  MOBI_MAX_RECORD_OUTPUT,
+  MOBI_MAX_IMAGE_BYTES,
+  MOBI_MAX_IMAGE_TOTAL_BYTES,
+  MOBI_MAX_IMAGES,
+  MOBI_MAX_CHAPTERS,
+  MOBI_MAX_BLOCKS,
+  MOBI_MAX_CHARS,
+} from './mobi';
 export {
   buildChapter,
   escapeHtml,
@@ -31,7 +50,7 @@ export { sanitizeHtml } from './sanitize';
 export { coverStyleFromTitle, titleFromFileName, totalWordsOf } from './util';
 export { parsePdfFile, openPdfDocument, describePdfError, pdfAssetUrl } from '../pdf';
 
-export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz' | 'pdf' | 'docx' | 'rtf'>;
+export type SupportedBookFormat = Extract<BookFormat, 'epub' | 'txt' | 'md' | 'html' | 'fb2' | 'cbz' | 'pdf' | 'docx' | 'rtf' | 'mobi'>;
 
 /** 读取 Blob / File 的二进制内容（兼容旧环境） */
 export async function readFileBytes(file: Blob): Promise<ArrayBuffer> {
@@ -87,6 +106,7 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (lower.endsWith('.pdf')) return 'pdf';
   if (lower.endsWith('.docx')) return 'docx';
   if (lower.endsWith('.rtf')) return 'rtf';
+  if (isMobiFileName(lower)) return 'mobi';
   const mime = (mimeType || '').toLowerCase().split(';')[0].trim();
   if (mime === 'application/epub+zip') return 'epub';
   if (mime === 'text/markdown' || mime === 'text/x-markdown') return 'md';
@@ -97,6 +117,7 @@ export function detectBookFormat(fileName: string, mimeType = ''): SupportedBook
   if (mime === 'application/pdf') return 'pdf';
   if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
   if (mime === 'application/rtf' || mime === 'text/rtf') return 'rtf';
+  if (mime === 'application/x-mobipocket-ebook') return 'mobi';
   return null;
 }
 
@@ -131,15 +152,21 @@ export function finalizeBook(parsed: ParsedBook): Book {
 
 /**
  * 解析导入文件为 Book：
- * 按扩展名 / MIME 分派到 EPUB、TXT、Markdown、HTML、FB2 或 CBZ 解析器；
+ * 按扩展名 / MIME 分派到 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF 或 MOBI 解析器；
  * id 使用 crypto.randomUUID()，addedAt = Date.now()，coverStyle 由标题哈希取 0–7。
  * 失败时抛出可读的中文错误（供 UI 以 toast 展示）。
  */
 export async function parseBookFile(file: File): Promise<Book> {
   if (!file) throw new Error('未选择文件');
+  if (isKf8FileName(file.name || '')) {
+    throw new Error('未能解析该 MOBI：暂不支持 KF8/AZW3 格式（当前仅支持无 DRM 的 MOBI 6）');
+  }
   const format = detectBookFormat(file.name || '', file.type || '');
   if (!format) {
-    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF');
+    if (isKf8FileName(file.name || '') || /application\/(?:vnd\.amazon\.ebook|x-mobi8-ebook)/i.test(file.type || '')) {
+      throw new Error('未能解析该 MOBI：暂不支持 KF8/AZW3 格式（当前仅支持无 DRM 的 MOBI 6）');
+    }
+    throw new Error('不支持的文件格式：仅支持 EPUB、TXT、Markdown、HTML、FB2、CBZ、PDF、DOCX、RTF、MOBI');
   }
 
   if (format === 'pdf') {
@@ -156,6 +183,8 @@ export async function parseBookFile(file: File): Promise<Book> {
     parsed = await parseDocxData(buffer, file.name || '');
   } else if (format === 'rtf') {
     parsed = parseRtfData(buffer, file.name || '');
+  } else if (format === 'mobi') {
+    parsed = parseMobiData(buffer, file.name || '');
   } else {
     const text = decodeTextBuffer(buffer);
     if (format === 'txt') parsed = parseTxt(text, file.name || '');

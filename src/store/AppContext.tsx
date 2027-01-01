@@ -277,7 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           size: bytes.length,
           sha256: await sha256Hex(bytes),
           fileName: file.name || book.sourceFileName || `${book.id}.${book.format}`,
-          mediaType: file.type || 'application/octet-stream',
+          mediaType: file.type || (book.format === 'mobi' ? 'application/x-mobipocket-ebook' : 'application/octet-stream'),
           addedAt: Date.now(),
         },
       });

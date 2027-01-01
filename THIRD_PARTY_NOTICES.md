@@ -65,6 +65,18 @@ Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordL
 - `read-ing-dictionary-v1` 为项目原创 JSON 词典包格式，只读取用户主动选择的本地 JSON 文件（≤2 MiB），不执行脚本、不联网；许可/来源/归属为必填并展示。仓库不内置任何新词典数据；`tests/fixtures/dictionary-fixture.json` 为原创 CC0-1.0 测试夹具。
 - **MOBI/KF8 仍未实现**：本轮未安装、未复制、未执行 `foliate-js` 或任何 MOBI/KF8 解析器，也未解析 MOBI/AZW3 文件；加密/DRM 电子书明确不支持。MOBI 无 DRM 导入、保留原始文件与备份往返恢复为紧接的下一独立切片，须先完成许可原文固化、解析器边界/DRM 拒绝/恶意夹具与全链路 QA 后再宣称支持。
 
+## v1.10.0：无 DRM MOBI 6 导入（原创解析器；foliate-js 仅审计、未捆绑）
+
+- **未新增任何第三方运行时依赖、第三方书籍数据、字体或云服务；未改变项目许可证。** `src/lib/parsers/mobi.ts`（PalmDB/MOBI 6/EXTH/NCX/PalmDOC 解析、安全边界与 HTML 预处理）、`tests/core-mobi.test.ts`、`scripts/generate-mobi-fixtures.mjs`、`scripts/qa-v1100.mjs` 均为本项目**原创独立实现**，未复制 Readest（AGPL-3.0）或任何第三方解析器源码。实现依据公开的 PalmDB、PalmDOC、MOBI 6/EXTH、INDX/TAGX/CNCX 格式说明与自行构造的夹具验证。
+- **候选组件 foliate-js 许可与依赖审计（仅审计，未安装、未捆绑、未执行其代码）**：
+  - 包：`foliate-js@1.0.1`（npm registry tarball `https://registry.npmjs.org/foliate-js/-/foliate-js-1.0.1.tgz`，`dist.integrity` 为 `sha512-Cj4h2ub5aVA+yUgbhvVhCyxwi0GPF4pyNBa6Lw9+6WKY1ReBxipItn2kEBO6u7Vu/xYXjK711R74+t+yW/0u5w==`，tarball SHA-256 `e8f55b3d6d9467e875274d6147be5db42034e91ba0e5bd6a446a6704ea6b43b9`）；仓库 <https://github.com/johnfactotum/foliate-js>。
+  - 许可：npm `license` 字段与包内 `LICENSE` 原文一致为 **MIT License**（Copyright (c) 2022 John Factotum）。若未来复用，必须固定版本、随分发保留 LICENSE 原文并在本文件记录改动。
+  - 对应源码：包内 `mobi.js`（46,799 字节，SHA-256 `ad291b8d798014724c27fae554470d654796b994f3245ec0a4d4059c78d1ec84`）。审计确认该文件为自包含实现（文件内无 `import`，不依赖包内其他模块），其使用的浏览器 API 为 `DOMParser`/`XMLSerializer`/`TextDecoder`/`Blob`/`URL`；包级运行时依赖仅 `construct-style-sheets-polyfill ^3.1.0`（`mobi.js` 未引用，本项目**未安装/未打包**该依赖），其余 `@zip.js/zip.js`、`fflate`、`rollup` 等均为构建/开发依赖，不进入本项目。
+  - 未采用原因：审计发现 `mobi.js` 的 PalmDOC/INDX/CDIC 读取未对所有长度、记录偏移、回指与解压输出设置严格预算，且会直接处理 KF8 与字体/媒体资源；与本切片要求的恶意输入拒绝边界不一致。因此本轮仅复用公开格式知识并自写受限解析器，**未复制、改写或分发 foliate-js 的任何源码**。
+- **测试夹具**：`tests/fixtures/sample-original-zh.mobi`（PalmDOC/UTF-8/NCX 目录/封面与正文 PNG 插图）、`sample-original-cp1252.mobi`（PalmDOC/Windows-1252/标题切章）、`sample-original-raw.mobi`（压缩类型 1）、`sample-kf8-reject.azw3`（版本 8 拒绝夹具）及 `mobi-fixtures.json` 均为本项目原创，使用 `scripts/generate-mobi-fixtures.mjs` 生成，以 **CC0-1.0** 随仓库提供；文本、插图与二进制结构不含任何第三方作品。
+- **真实样本交叉验证（未入库）**：本地临时目录下载 Project Gutenberg #1342 *Pride and Prejudice* 的 `.mobi`（MOBI 6/PalmDOC/UTF-8/NCX，1,827,576 字节）与 `-kf8.mobi`（KF8/version 8，1,940,532 字节）做只读验证：前者解析为 64 章/130,940 词/封面，后者被明确拒绝为 KF8/AZW3；两者均未纳入仓库或 APK。
+- **明确边界**：仅支持无 DRM 的 MOBI 6（PalmDOC 压缩类型 1/2，文本编码 UTF-8 / Windows-1252 / GBK / Big5）；不支持 DRM/加密、KF8/AZW3（version >= 8）、HUFF/CDIC（17480）、字体/音频/视频/远程资源；不提供任何 DRM 绕过。导入的 MOBI 文件仅保存在本机 IndexedDB，不联网。
+
 ## highlight.js
 
 - 来源：<https://github.com/highlightjs/highlight.js>
