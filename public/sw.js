@@ -10,7 +10,7 @@
  * Bump SW_VERSION whenever the shell strategy/cache layout changes.
  * Native Capacitor builds never register this worker (see index.html).
  */
-const SW_VERSION = 'v1.10.0';
+const SW_VERSION = 'v1.11.0';
 const CACHE_PREFIX = 'read-ing-';
 const CACHE_NAME = `${CACHE_PREFIX}shell-${SW_VERSION}`;
 // Prefixes from previous shell caches (including the legacy pre-rename prefix) cleaned up on activate.
@@ -92,6 +92,23 @@ self.addEventListener('install', (event) => {
         /* non-fatal: PDF.js assets are also runtime-cached when fetched */
       }
 
+      // Precache bundled offline dictionary shards (FreeDict+WikDict eng-zho, ~1.09 MB JSON)
+      // so on-demand lookup also works offline right after install.
+      try {
+        const dictManifestUrl = new URL('./dict/precache.json', self.registration.scope).href;
+        const dictManifestRes = await fetch(new Request(dictManifestUrl, { cache: 'reload' }));
+        if (dictManifestRes.ok) {
+          const dictManifest = await dictManifestRes.json();
+          const dictBase = new URL('./dict/', self.registration.scope);
+          const dictUrls = (dictManifest.files || [])
+            .filter((file) => typeof file === 'string' && !file.includes('..') && !/^[a-z]+:/i.test(file))
+            .map((file) => new URL(file, dictBase).href);
+          if (dictUrls.length) await precacheUrls(cache, dictUrls);
+        }
+      } catch {
+        /* non-fatal: dictionary shards are also runtime-cached once fetched */
+      }
+
       await self.skipWaiting();
     })(),
   );
@@ -129,6 +146,7 @@ function isCacheableAsset(request, url) {
   if (isAIPath(url)) return false;
   return (
     url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/dict/') ||
     /\.(?:js|mjs|css|woff2?|ttf|otf|pfb|bcmap|png|jpe?g|webp|gif|svg|ico|webmanifest)$/i.test(url.pathname)
   );
 }

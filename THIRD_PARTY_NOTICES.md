@@ -2,6 +2,18 @@
 
 Read I.N.G（Readest）的单词透镜（Word Lens）内置词表 `src/lib/wordLensData.json` 是对下列公开数据源的筛选、去重、字段裁剪与重排整理（衍生作品）。再分发本仓库或本文件时，请保留本声明并遵守相应许可。
 
+## FreeDict+WikDict eng-zho 内置英汉词典（v1.11.0）
+
+- **作品**：English-中文 (Zhōngwén) FreeDict+WikDict dictionary（`eng-zho`），由 WikDict 基于 Wiktionary.org 数据（经 DBnary）自动生成；FreeDict 项目维护。
+- **来源**：<https://download.freedict.org/generated/eng-zho/eng-zho.tei>（项目主页：<https://freedict.org/downloads/>）。
+- **固定版本与校验**：edition `2026.12.07`（日期 2026-12-07，归档发布 2026-12-08）；源文件 **9,261,275 字节**，SHA-256 `bdc5ccd3096a80b4182463e6a310a5a531b1af58839c349d7ad8870b75411797`；源文件范围 19,345 个词头。
+- **许可**：**Creative Commons Attribution-ShareAlike 4.0 International（CC BY-SA 4.0）**，<https://creativecommons.org/licenses/by-sa/4.0/>。许可原文随数据保存在 `public/dict/freedict-en-zh/LICENSE-CC-BY-SA-4.0.txt`；完整归属、修改说明与来源校验记录见 `public/dict/freedict-en-zh/NOTICE.md`。
+- **归属/版权**：Copyright (C) 2002-2026 Wiktionary contributors；Copyright (C) 2014-2026 Karl Bartel (WikDict)；FreeDict project。Wiktionary 作者列于各词条页面历史（`https://LANGUAGE.wiktionary.org/wiki/WORD`）。数据来自 Wiktionary.org（DBnary，Gilles Sérasset 2015）。
+- **本项目修改（衍生作品，同样按 CC BY-SA 4.0 提供）**：由 `scripts/build-freedict-en-zh.mjs` 从上述固定 TEI 确定性生成（脚本提取前校验字节数、SHA-256、edition、词头数与许可头，不下载数据、不修改源文件）。仅提取 `<orth>`、`<pos>` 与中文 `<quote>` 译文；清理 XML/TEI 标记与实体；词头 NFKC/小写归一化并按首字母分片；合并重复词头/词性、去重译文、过滤无中文译文的词条，每个词性最多保留 6 条译文；输出 `public/dict/freedict-en-zh/{a..z,other}.json`、`manifest.json` 与 `public/dict/precache.json`。**未由本项目机器翻译、改写或编造释义**，不包含源数据中的英文释义。
+- **实际产物**：**18,102 个归一化词头 / 19,271 个词性义项 / 25,823 条中文译文**；27 个分片 JSON 共 **1,087,858 字节**，另 `manifest.json` 3,726 字节、`public/dict/precache.json` 884 字节；随分发包保留 `NOTICE.md` 与 CC BY-SA 4.0 原文。与 Word Lens 归一化词集合（8,219 个唯一词形）交集 4,665，新增覆盖 13,437 个词头。
+- **运行时**：`src/lib/bundledDictionary.ts` 仅按查询词首字母从同源静态路径 `dict/freedict-en-zh/<shard>.json` 按需加载分片（PWA 由 Service Worker 安装时预缓存全部 28 个 JSON；Android APK 随 `assets/public/dict/` 打包），不访问外站、不调用 AI、不收费；查询优先级低于本机生词本、Word Lens CEFR / 原创基础词表与用户导入词典包，候选标注 `FreeDict+WikDict 英汉词典 · CC BY-SA 4.0`。
+- **测试/审计**：`tests/core-bundled-dict.test.ts` 校验 manifest/分片/字节数/义项、许可与归属文件、按需分片请求与数据源固定哈希；`scripts/qa-v1110.mjs` 与 `scripts/verify-pwa.mjs` 在 Edge 中断言按需加载、来源标注、断网可用与 APK 静态审计。再分发本数据或其衍生 JSON 时必须保留本声明、`NOTICE.md`、许可原文与相同方式共享要求。
+
 ## WordMaster Word Lists
 
 - 来源：<https://github.com/lratusa/wordmaster-wordlists>（English CEFR 列表：`english/cefr_a1.json` … `english/cefr_c2.json`）

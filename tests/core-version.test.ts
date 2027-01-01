@@ -8,9 +8,9 @@ const root = process.cwd();
 
 describe('version · 应用版本号单一来源', () => {
   it('注入版本与 package.json 一致，当前发布版本为 1.10.0', () => {
-    expect(pkg.version).toBe('1.10.0');
+    expect(pkg.version).toBe('1.11.0');
     expect(APP_VERSION).toBe(pkg.version);
-    expect(APP_VERSION_LABEL).toBe('Read I.N.G v1.10.0');
+    expect(APP_VERSION_LABEL).toBe('Read I.N.G v1.11.0');
   });
 
   it('侧栏与设置页使用统一版本模块，不再硬编码版本号', () => {
@@ -35,7 +35,7 @@ describe('version · 应用版本号单一来源', () => {
     expect(gradle).toContain("rootProject.file('../package.json')");
     expect(gradle).toContain('versionName appVersionName');
     expect(gradle).not.toMatch(/versionName\s+["']\d+\.\d+\.\d+["']/);
-    expect(gradle).toContain('versionCode 14');
+    expect(gradle).toContain('versionCode 15');
     expect(gradle).toContain('versionName appVersionName');
   });
 

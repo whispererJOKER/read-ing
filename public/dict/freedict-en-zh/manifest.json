@@ -1,0 +1,158 @@
+{
+  "schema": "read-ing-bundled-dictionary-v1",
+  "id": "freedict-wikdict-eng-zho",
+  "name": "FreeDict+WikDict 英汉词典",
+  "language": "en",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "sourceUrl": "https://download.freedict.org/generated/eng-zho/eng-zho.tei",
+  "sourceHome": "https://freedict.org/downloads/",
+  "sourceVersion": "2026.12.07",
+  "sourceDate": "2026-12-07",
+  "sourceBytes": 9261275,
+  "sourceSha256": "bdc5ccd3096a80b4182463e6a310a5a531b1af58839c349d7ad8870b75411797",
+  "sourceHeadwords": 19345,
+  "attribution": "Copyright (C) 2002-2026 Wiktionary contributors; Copyright (C) 2014-2026 Karl Bartel (WikDict); FreeDict project (https://freedict.org/). Base data from Wiktionary.org via DBnary; Wiktionary authors are listed in each word page history.",
+  "modifications": "Extracted <orth>, <pos> and Chinese <quote> translations from TEI XML; stripped markup/XML entities, normalized headwords (NFKC, lowercase), merged duplicate headwords/POS, deduplicated translations, dropped entries without a Chinese translation, kept at most 6 translations per POS, split into by-first-letter shards. No definitions were machine-translated or invented by Read I.N.G.",
+  "generatedBy": "scripts/build-freedict-en-zh.mjs",
+  "entryCount": 18102,
+  "senseCount": 19271,
+  "shardScheme": "first normalized character a-z, otherwise other",
+  "shards": {
+    "a": {
+      "file": "a.json",
+      "entries": 1374,
+      "bytes": 83902
+    },
+    "b": {
+      "file": "b.json",
+      "entries": 1105,
+      "bytes": 65802
+    },
+    "c": {
+      "file": "c.json",
+      "entries": 1750,
+      "bytes": 105448
+    },
+    "d": {
+      "file": "d.json",
+      "entries": 879,
+      "bytes": 51506
+    },
+    "e": {
+      "file": "e.json",
+      "entries": 709,
+      "bytes": 42909
+    },
+    "f": {
+      "file": "f.json",
+      "entries": 741,
+      "bytes": 44556
+    },
+    "g": {
+      "file": "g.json",
+      "entries": 655,
+      "bytes": 39490
+    },
+    "h": {
+      "file": "h.json",
+      "entries": 763,
+      "bytes": 44984
+    },
+    "i": {
+      "file": "i.json",
+      "entries": 578,
+      "bytes": 36634
+    },
+    "j": {
+      "file": "j.json",
+      "entries": 171,
+      "bytes": 9998
+    },
+    "k": {
+      "file": "k.json",
+      "entries": 308,
+      "bytes": 17827
+    },
+    "l": {
+      "file": "l.json",
+      "entries": 640,
+      "bytes": 37889
+    },
+    "m": {
+      "file": "m.json",
+      "entries": 1056,
+      "bytes": 63339
+    },
+    "n": {
+      "file": "n.json",
+      "entries": 487,
+      "bytes": 29796
+    },
+    "o": {
+      "file": "o.json",
+      "entries": 442,
+      "bytes": 27021
+    },
+    "p": {
+      "file": "p.json",
+      "entries": 1424,
+      "bytes": 85966
+    },
+    "q": {
+      "file": "q.json",
+      "entries": 93,
+      "bytes": 5705
+    },
+    "r": {
+      "file": "r.json",
+      "entries": 683,
+      "bytes": 41389
+    },
+    "s": {
+      "file": "s.json",
+      "entries": 1972,
+      "bytes": 116998
+    },
+    "t": {
+      "file": "t.json",
+      "entries": 1028,
+      "bytes": 61282
+    },
+    "u": {
+      "file": "u.json",
+      "entries": 241,
+      "bytes": 15040
+    },
+    "v": {
+      "file": "v.json",
+      "entries": 311,
+      "bytes": 18130
+    },
+    "w": {
+      "file": "w.json",
+      "entries": 489,
+      "bytes": 29803
+    },
+    "x": {
+      "file": "x.json",
+      "entries": 20,
+      "bytes": 1135
+    },
+    "y": {
+      "file": "y.json",
+      "entries": 100,
+      "bytes": 6058
+    },
+    "z": {
+      "file": "z.json",
+      "entries": 70,
+      "bytes": 4396
+    },
+    "other": {
+      "file": "other.json",
+      "entries": 13,
+      "bytes": 855
+    }
+  }
+}

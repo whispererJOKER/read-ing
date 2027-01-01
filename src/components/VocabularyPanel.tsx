@@ -33,7 +33,11 @@ import {
   definitionFromCandidates,
   detectWordLanguage,
   lookupLexiconCandidates,
+  lookupLexiconCandidatesAsync,
+  type LexiconCandidate,
 } from '../lib/lexicon';
+import { hasVocabularyDefinition, fillMissingVocabularyDefinitions } from '../lib/vocabularyFill';
+import { BUNDLED_DICTIONARY_INFO } from '../lib/bundledDictionary';
 import { isAIConfigured, AI_PROVIDERS } from '../lib/ai';
 import { isAbortError } from '../lib/ai';
 import { askVocabularyDefinition } from '../lib/vocabAi';
@@ -79,10 +83,15 @@ export default function VocabularyPanel() {
   const [formContext, setFormContext] = useState('');
   const [formStatus, setFormStatus] = useState<VocabularyStatus>('new');
   const [lookupNote, setLookupNote] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [deleting, setDeleting] = useState<VocabularyEntry | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+
+  // 本地批量补空释义（不覆盖已有释义、不调用 AI）
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillNote, setFillNote] = useState('');
 
   // 词典包管理
   const [dictOpen, setDictOpen] = useState(false);
@@ -121,6 +130,7 @@ export default function VocabularyPanel() {
   }, []);
 
   const counts = useMemo(() => vocabularyStatusCounts(vocabulary), [vocabulary]);
+  const missingDefinitionCount = useMemo(() => vocabulary.filter((entry) => !hasVocabularyDefinition(entry)).length, [vocabulary]);
   const languageChoices = useMemo(() => {
     const ids = new Set(vocabulary.map((entry) => entry.language));
     return [...ids].sort();
@@ -186,31 +196,66 @@ export default function VocabularyPanel() {
     setIsNew(false);
   }, [resetAiState, saving]);
 
-  const runOfflineLookup = useCallback(() => {
+  const applyOfflineCandidates = useCallback(
+    (candidates: LexiconCandidate[], detected: string): boolean => {
+      if (candidates.length === 0) return false;
+      const chosen = candidates.find((c) => c.language === formLanguage) ?? candidates.find((c) => c.language === detected) ?? candidates[0];
+      const definition = definitionFromCandidates([chosen]);
+      if (!definition) {
+        setLookupNote('暂无离线释义，可直接保存，稍后补充。');
+        return false;
+      }
+      setFormDefinition(definition);
+      setFormLanguage(chosen.language);
+      const sources = [
+        ...new Set(
+          chosen.definitions
+            .filter((d) => d.text && d.text !== '（生词本已收藏，暂无释义）')
+            .map((d) => d.source),
+        ),
+      ].join('、');
+      const cefr = chosen.cefr ? ` · CEFR ${chosen.cefr}` : '';
+      setLookupNote(`来源：${sources}${cefr}（离线）`);
+      return true;
+    },
+    [formLanguage],
+  );
+
+  const runOfflineLookup = useCallback(async () => {
+    if (lookupBusy) return;
     const word = formWord.trim();
     if (!word) {
       toast.info('请先输入单词或短语。');
       return;
     }
     const detected = detectWordLanguage(word, formLanguage);
-    const candidates = lookupLexiconCandidates(word, {
+    const options = {
       saved: vocabulary,
       fallbackLanguage: formLanguage || detected,
       packages: dictionaryPackages,
-    });
-    if (candidates.length === 0) {
-      setLookupNote('暂无离线释义，可直接保存，稍后补充。');
-      toast.info('暂无离线释义，仍可保存。');
-      return;
+    };
+    // 1) 同步基础层（生词本 / CEFR / 原创基础词表 / 用户词典包）立即出结果，不等待分片加载。
+    const baseCandidates = lookupLexiconCandidates(word, options);
+    const baseApplied = baseCandidates.length > 0 && applyOfflineCandidates(baseCandidates, detected);
+    // 2) 内置 FreeDict 英汉词典分片按需加载后再合并；失败时保留基础结果。
+    setLookupBusy(true);
+    try {
+      const candidates = await lookupLexiconCandidatesAsync(word, options);
+      if (candidates.length === 0) {
+        setLookupNote('暂无离线释义，可直接保存，稍后补充。');
+        if (!baseApplied) toast.info('暂无离线释义，仍可保存。');
+        return;
+      }
+      const applied = applyOfflineCandidates(candidates, detected);
+      if (!applied) {
+        setLookupNote('暂无离线释义，可直接保存，稍后补充。');
+        if (!baseApplied) toast.info('暂无离线释义，仍可保存。');
+      }
+    } finally {
+      setLookupBusy(false);
     }
-    const chosen = candidates.find((c) => c.language === formLanguage) ?? candidates.find((c) => c.language === detected) ?? candidates[0];
-    const definition = definitionFromCandidates([chosen]);
-    if (definition) setFormDefinition(definition);
-    setFormLanguage(chosen.language);
-    const sources = [...new Set(chosen.definitions.map((d) => d.source))].join('、');
-    const cefr = chosen.cefr ? ` · CEFR ${chosen.cefr}` : '';
-    setLookupNote(`来源：${sources}${cefr}（离线）`);
-  }, [dictionaryPackages, formLanguage, formWord, toast, vocabulary]);
+  }, [applyOfflineCandidates, dictionaryPackages, formLanguage, formWord, lookupBusy, toast, vocabulary]);
+
 
   const importDictionaryFile = useCallback(
     async (file: File | null | undefined) => {
@@ -254,6 +299,41 @@ export default function VocabularyPanel() {
     },
     [removeDictionaryPackage, toast],
   );
+
+  const fillMissingDefinitions = useCallback(async () => {
+    if (fillBusy) return;
+    const missing = vocabulary.filter((entry) => !hasVocabularyDefinition(entry));
+    if (missing.length === 0) {
+      setFillNote('所有生词都已有释义，无需补全。');
+      toast.info('所有生词都已有释义。');
+      return;
+    }
+    setFillBusy(true);
+    setFillNote('');
+    try {
+      // 仅本地：内置词表/内置 FreeDict 分片/已导入词典包；不调用 AI、不联网、不覆盖已有释义。
+      const result = await fillMissingVocabularyDefinitions(vocabulary, { packages: dictionaryPackages });
+      let saved = 0;
+      let failed = 0;
+      for (const entry of result.updated) {
+        try {
+          await saveVocabulary(entry);
+          saved += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      const notFound = result.notFound.length + failed;
+      const note = `已补全 ${saved} 条，未找到 ${notFound} 条，保留已有释义 ${result.keptExisting.length} 条（仅本地词表/词典包，未调用 AI）`;
+      setFillNote(note);
+      if (saved > 0) toast.success(note, { title: '本地批量补释义完成' });
+      else toast.info(note, { title: '本地批量补释义完成' });
+    } catch (err) {
+      toast.error(errorMessage(err), { title: '批量补释义失败' });
+    } finally {
+      setFillBusy(false);
+    }
+  }, [dictionaryPackages, fillBusy, saveVocabulary, toast, vocabulary]);
 
   const runAiDefinition = useCallback(async () => {
     if (aiBusy) return;
@@ -552,6 +632,24 @@ export default function VocabularyPanel() {
         <span>
           显示 <strong>{filtered.length}</strong> / {vocabulary.length} 条生词
         </span>
+        <div className="vocab-fill-tools">
+          {fillNote ? (
+            <span className="vocab-fill-note" data-testid="vocab-fill-note">
+              {fillNote}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void fillMissingDefinitions()}
+            disabled={fillBusy}
+            title="仅用本机词表、内置离线词典与已导入词典包补全空释义；不覆盖已有释义，不调用 AI，不联网、不收费"
+            data-testid="vocab-fill-missing"
+          >
+            {fillBusy ? <Loader2 className="spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            {fillBusy ? '本地补全中…' : `一键补空释义${missingDefinitionCount > 0 ? `（${missingDefinitionCount}）` : ''}`}
+          </button>
+        </div>
       </div>
 
       {vocabulary.length === 0 ? (
@@ -723,12 +821,18 @@ export default function VocabularyPanel() {
             />
           </label>
           <div className="vocab-lookup-row">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={runOfflineLookup} data-testid="vocab-lookup-offline">
-              <Sparkles size={14} aria-hidden="true" />
-              离线查词（聚合词表 + 生词本）
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void runOfflineLookup()}
+              disabled={lookupBusy}
+              data-testid="vocab-lookup-offline"
+            >
+              {lookupBusy ? <Loader2 className="spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+              {lookupBusy ? '正在按需加载内置词典…' : '离线查词（内置英汉 + 词表 + 词典包）'}
             </button>
             <span className="vocab-lookup-note" data-testid="vocab-lookup-note">
-              {lookupNote || '不联网；含内置词表、生词本与已导入词典包'}
+              {lookupNote || '不联网；含内置 FreeDict 英汉词典（按需加载分片）、CEFR 词表、生词本与已导入词典包'}
             </span>
           </div>
           <div className="vocab-ai-box" data-testid="vocab-ai-box">
@@ -942,6 +1046,18 @@ export default function VocabularyPanel() {
         }
       >
         <div className="vocab-dict-panel" data-testid="vocab-dict-panel">
+          <article className="vocab-dict-card vocab-dict-card--builtin" data-testid="vocab-dict-builtin">
+            <header>
+              <strong>{BUNDLED_DICTIONARY_INFO.name}（内置）</strong>
+              <span className="vocab-lang">English · {BUNDLED_DICTIONARY_INFO.entryCount.toLocaleString('en-US')} 词</span>
+            </header>
+            <p className="vocab-dict-meta">
+              许可：{BUNDLED_DICTIONARY_INFO.license} · 版本：{BUNDLED_DICTIONARY_INFO.sourceVersion} · 按首字母分片按需加载，已预缓存供断网使用
+            </p>
+            <p className="vocab-dict-meta">
+              来源：{BUNDLED_DICTIONARY_INFO.sourceHome} · 数据经裁剪与词形归一化，未机器翻译；许可见 public/dict/freedict-en-zh/NOTICE.md 与 LICENSE-CC-BY-SA-4.0.txt
+            </p>
+          </article>
           <div className="vocab-dict-import">
             <label className="notebook-editor-field">
               <span className="notebook-editor-label">导入 read-ing-dictionary-v1 JSON 词典包（≤2 MiB）</span>

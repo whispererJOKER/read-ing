@@ -31,7 +31,7 @@ import { clampNumber, displayPercent } from '../hooks/trackerHelpers';
 import { parseVolumeKeyDirection, planPageTurn } from '../hooks/pagingHelpers';
 import { resolvePageTurn } from '../lib/paged';
 import { patchSelectionAnnotation, type SelectionDraft } from '../lib/selection';
-import { definitionFromCandidates, detectWordLanguage, lookupLexiconCandidates } from '../lib/lexicon';
+import { definitionFromCandidates, detectWordLanguage, lookupLexiconCandidatesAsync } from '../lib/lexicon';
 import { isDuplicateVocabulary, normalizeVocabularyWord } from '../lib/vocabulary';
 import ReaderToolbar from '../components/reader/ReaderToolbar';
 import ChapterView from '../components/reader/ChapterView';
@@ -1126,7 +1126,7 @@ function ReaderView({ book }: { book: Book }) {
         toastRef.current.info(`生词本已有「${duplicate.word}」（${duplicate.language}），未重复添加`);
         return;
       }
-      const candidates = lookupLexiconCandidates(word, {
+      const candidates = await lookupLexiconCandidatesAsync(word, {
         saved: vocabularyRef.current,
         fallbackLanguage: language,
       });

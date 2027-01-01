@@ -1,6 +1,15 @@
 import type { DictionaryPackage, VocabularyEntry } from '../types';
 import { lensGloss, lookupWordLens, type WordLensEntry } from './wordLens';
 import { STARTER_LEXICON } from './lexiconData';
+import { normalizeLexiconToken } from './lexiconNormalize';
+import {
+  BUNDLED_DICTIONARY_SOURCE,
+  lookupBundledDictionaryTerms,
+  type BundledDictionaryHit,
+  type BundledDictionaryLoaderOptions,
+} from './bundledDictionary';
+
+export { normalizeLexiconToken } from './lexiconNormalize';
 
 export interface LexiconDefinition {
   text: string;
@@ -37,16 +46,6 @@ for (const entry of STARTER_LEXICON) {
   const list = STARTER_INDEX.get(key);
   if (list) list.push(entry);
   else STARTER_INDEX.set(key, [entry]);
-}
-
-export function normalizeLexiconToken(raw: string): string {
-  return String(raw ?? '')
-    .normalize('NFKC')
-    .toLocaleLowerCase()
-    .replace(/[’‘`]/g, "'")
-    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 80);
 }
 
 export function detectWordLanguage(word: string, fallback?: string): string {
@@ -119,18 +118,42 @@ function fromWordLens(entry: WordLensEntry, matched: string): LexiconCandidate {
   };
 }
 
+export interface LexiconLookupOptions {
+  saved?: VocabularyEntry[];
+  fallbackLanguage?: string;
+  maxCandidates?: number;
+  packages?: DictionaryPackage[];
+  /** Bundled dictionary loader overrides (tests) or false to disable the bundled FreeDict shard lookup. */
+  bundled?: BundledDictionaryLoaderOptions | false;
+}
+
+export function fromBundledDictionary(hit: BundledDictionaryHit, matched: string): LexiconCandidate {
+  const definitions: LexiconDefinition[] = [];
+  for (const sense of hit.senses.slice(0, 4)) {
+    const text = sense.translations.slice(0, 4).join('；');
+    if (!text) continue;
+    definitions.push({
+      text: sense.pos ? `${sense.pos}. ${text}` : text,
+      source: BUNDLED_DICTIONARY_SOURCE,
+      pos: sense.pos || undefined,
+    });
+  }
+  return {
+    word: hit.word,
+    language: 'en',
+    normalizedWord: normalizeLexiconToken(matched) || hit.normalizedWord,
+    definitions,
+  };
+}
+
 /**
- * 离线多语言词汇候选聚合：本机生词本 > Word Lens CEFR 英语词表 / 项目原创多语言基础词表 > 本地导入词典包。
+ * 离线多语言词汇候选聚合（同步基础层）：本机生词本 > Word Lens CEFR 英语词表 / 项目原创多语言基础词表 > 本地导入词典包。
  * 不联网、不声称穷尽所有词典；无命中时返回空数组，条目仍可无释义收藏。
+ * 内置 FreeDict 英汉词典分片按需异步加载，见 `lookupLexiconCandidatesAsync`。
  */
 export function lookupLexiconCandidates(
   query: string,
-  options: {
-    saved?: VocabularyEntry[];
-    fallbackLanguage?: string;
-    maxCandidates?: number;
-    packages?: DictionaryPackage[];
-  } = {},
+  options: LexiconLookupOptions = {},
 ): LexiconCandidate[] {
   const maxCandidates = options.maxCandidates ?? 6;
   const terms = extractLookupTerms(query);
@@ -143,6 +166,7 @@ export function lookupLexiconCandidates(
       candidates.set(key, { ...candidate, definitions: [...candidate.definitions] });
       return;
     }
+    if (!existing.cefr && candidate.cefr) existing.cefr = candidate.cefr;
     for (const def of candidate.definitions) {
       if (!existing.definitions.some((d) => d.text === def.text && d.source === def.source)) existing.definitions.push(def);
     }
@@ -204,15 +228,61 @@ export function lookupLexiconCandidates(
   return [...candidates.values()];
 }
 
+/**
+ * 异步离线查词：在同步基础层之上按需加载内置 FreeDict 英汉词典分片（同源静态资源，只加载命中的首字母分片）。
+ * 内置词典优先级低于本机生词本、Word Lens CEFR / 原创基础词表与用户导入词典包；同词候选会合并释义并保留来源。
+ */
+export async function lookupLexiconCandidatesAsync(
+  query: string,
+  options: LexiconLookupOptions = {},
+): Promise<LexiconCandidate[]> {
+  const base = lookupLexiconCandidates(query, options);
+  if (options.bundled === false) return base;
+  // 内置词典是英汉词典：非英语词条/查询不追加英语候选，避免把英语同形词误当释义。
+  const fallbackLanguage = (options.fallbackLanguage || '').toLowerCase();
+  if (fallbackLanguage && fallbackLanguage !== 'en' && fallbackLanguage !== 'und') return base;
+  const terms = extractLookupTerms(query);
+  if (terms.length === 0) return base;
+  const hits = await lookupBundledDictionaryTerms(terms, options.bundled || undefined);
+  if (hits.size === 0) return base;
+  const maxCandidates = options.maxCandidates ?? 6;
+  const candidates = new Map<string, LexiconCandidate>();
+  for (const candidate of base) {
+    candidates.set(`${candidate.normalizedWord}:${candidate.language}`, {
+      ...candidate,
+      definitions: [...candidate.definitions],
+    });
+  }
+  for (const term of terms) {
+    const hit = hits.get(term);
+    if (!hit) continue;
+    const candidate = fromBundledDictionary(hit, term);
+    if (candidate.definitions.length === 0) continue;
+    const key = `${candidate.normalizedWord}:${candidate.language}`;
+    const existing = candidates.get(key);
+    if (!existing) {
+      if (candidates.size >= maxCandidates) continue;
+      candidates.set(key, candidate);
+      continue;
+    }
+    if (!existing.cefr && candidate.cefr) existing.cefr = candidate.cefr;
+    for (const def of candidate.definitions) {
+      if (!existing.definitions.some((d) => d.text === def.text && d.source === def.source)) existing.definitions.push(def);
+    }
+  }
+  return [...candidates.values()];
+}
+
 export function definitionFromCandidates(candidates: LexiconCandidate[], language?: string): string | undefined {
   if (candidates.length === 0) return undefined;
   const preferred = language
     ? candidates.find((c) => c.language === language) ?? candidates[0]
     : candidates[0];
   const usable = preferred.definitions.filter((d) => d.text && d.text !== '（生词本已收藏，暂无释义）');
-  const chosen = usable.length > 0 ? usable : preferred.definitions;
+  // 只有占位释义（生词本已收藏但暂无释义）时不返回占位文本，避免把占位写入 definition。
+  if (usable.length === 0) return undefined;
   const parts: string[] = [];
-  for (const def of chosen.slice(0, 3)) {
+  for (const def of usable.slice(0, 3)) {
     if (!def.text || parts.includes(def.text)) continue;
     parts.push(def.text);
   }

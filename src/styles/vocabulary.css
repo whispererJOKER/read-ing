@@ -270,9 +270,35 @@
   color: var(--muted);
 }
 
+.vocab-fill-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vocab-fill-note {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.vocab-dict-card--builtin {
+  border-color: var(--gold, #c9a45c);
+  background: var(--surface-tint, #f0e8da);
+}
+
 @media (max-width: 640px) {
   .vocab-toolbar {
     padding: 13px;
+  }
+
+  .vocab-fill-tools {
+    justify-content: flex-start;
+    width: 100%;
   }
 
   .vocab-toolbar-actions {

@@ -47,8 +47,22 @@ check('apple-touch-icon 180x180', apple && apple.width === 180 && apple.height =
 for (const f of ['favicon.svg', 'sw.js', 'manifest.webmanifest', 'index.html']) {
   check(`dist/${f} exists`, fs.existsSync(path.join(distDir, f)));
 }
+const dictPrecache = JSON.parse(fs.readFileSync(path.join(distDir, 'dict', 'precache.json'), 'utf8'));
+const dictManifest = JSON.parse(fs.readFileSync(path.join(distDir, 'dict', 'freedict-en-zh', 'manifest.json'), 'utf8'));
+check(
+  'dist/dict bundled dictionary complete (28 JSON + license/notice)',
+  dictPrecache.files.length === 28 &&
+    dictPrecache.files.every((f) => fs.existsSync(path.join(distDir, 'dict', f))) &&
+    Object.keys(dictManifest.shards || {}).length === 27 &&
+    dictManifest.entryCount === 18102 &&
+    dictManifest.license === 'CC BY-SA 4.0' &&
+    fs.existsSync(path.join(distDir, 'dict', 'freedict-en-zh', 'LICENSE-CC-BY-SA-4.0.txt')) &&
+    fs.existsSync(path.join(distDir, 'dict', 'freedict-en-zh', 'NOTICE.md')),
+  `${dictPrecache.files.length} precache files, ${dictManifest.entryCount} entries`,
+);
 const swSource = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
 check('sw.js excludes cross-origin/AI requests', swSource.includes('url.origin !== self.location.origin') && /completions/.test(swSource));
+check('sw.js precaches bundled dictionary shards', swSource.includes('./dict/precache.json') && swSource.includes("url.pathname.startsWith('/dict/')"));
 check('sw.js navigation is network-first', /handleNavigation[\s\S]*fetchWithTimeout/.test(swSource) && swSource.includes("cache: 'no-store'"));
 
 // --- Runtime checks in Edge ---
@@ -115,6 +129,12 @@ try {
     cachedPaths.some((p) => p.startsWith('/assets/index-') && p.endsWith('.js')) && cachedPaths.some((p) => p.startsWith('/assets/index-') && p.endsWith('.css')),
     cachedPaths.filter((p) => p.startsWith('/assets/index-')).join(', ') || 'none',
   );
+  const dictCached = cachedPaths.filter((p) => p.startsWith('/dict/freedict-en-zh/'));
+  check(
+    'bundled dictionary 28 JSON files precached at install',
+    dictCached.length === 28 && dictCached.includes('/dict/freedict-en-zh/manifest.json') && dictCached.includes('/dict/freedict-en-zh/z.json') && dictCached.includes('/dict/freedict-en-zh/other.json'),
+    `${dictCached.length} dict file(s)`,
+  );
 
   // Reload: must be controlled by the SW and still be served fresh
   await page.reload({ waitUntil: 'load' });
@@ -142,8 +162,20 @@ try {
   } catch (error) {
     console.log('offline navigation error:', String(error));
   }
+  let offlineDictOk = false;
+  try {
+    offlineDictOk = await page.evaluate(async () => {
+      const res = await fetch('./dict/freedict-en-zh/u.json');
+      if (!res.ok) return false;
+      const data = await res.json();
+      return data?.shard === 'u' && data?.entries?.ubiquitous?.s?.[0]?.[1]?.length > 0;
+    });
+  } catch (error) {
+    console.log('offline dictionary fetch error:', String(error));
+  }
   await context.setOffline(false);
   check('offline navigation falls back to cached shell', offlineOk);
+  check('offline fetch of bundled dictionary shard served by SW cache', offlineDictOk);
   check('no uncaught page errors', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '));
   await context.close();
 

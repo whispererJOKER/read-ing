@@ -1,0 +1,33 @@
+{
+  "schema": "read-ing-dict-precache-v1",
+  "files": [
+    "freedict-en-zh/manifest.json",
+    "freedict-en-zh/a.json",
+    "freedict-en-zh/b.json",
+    "freedict-en-zh/c.json",
+    "freedict-en-zh/d.json",
+    "freedict-en-zh/e.json",
+    "freedict-en-zh/f.json",
+    "freedict-en-zh/g.json",
+    "freedict-en-zh/h.json",
+    "freedict-en-zh/i.json",
+    "freedict-en-zh/j.json",
+    "freedict-en-zh/k.json",
+    "freedict-en-zh/l.json",
+    "freedict-en-zh/m.json",
+    "freedict-en-zh/n.json",
+    "freedict-en-zh/o.json",
+    "freedict-en-zh/p.json",
+    "freedict-en-zh/q.json",
+    "freedict-en-zh/r.json",
+    "freedict-en-zh/s.json",
+    "freedict-en-zh/t.json",
+    "freedict-en-zh/u.json",
+    "freedict-en-zh/v.json",
+    "freedict-en-zh/w.json",
+    "freedict-en-zh/x.json",
+    "freedict-en-zh/y.json",
+    "freedict-en-zh/z.json",
+    "freedict-en-zh/other.json"
+  ]
+}
