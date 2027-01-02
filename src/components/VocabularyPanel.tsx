@@ -629,9 +629,12 @@ export default function VocabularyPanel() {
       </div>
 
       <div className="notebook-result-bar" aria-live="polite">
-        <span>
-          显示 <strong>{filtered.length}</strong> / {vocabulary.length} 条生词
-        </span>
+        <div className="vocab-result-summary">
+          <span>
+            显示 <strong>{filtered.length}</strong> / {vocabulary.length} 条生词
+          </span>
+          {missingDefinitionCount > 0 ? <span className="vocab-missing-hint">{missingDefinitionCount} 条还没有释义</span> : <span className="vocab-complete-hint">释义已补齐</span>}
+        </div>
         <div className="vocab-fill-tools">
           {fillNote ? (
             <span className="vocab-fill-note" data-testid="vocab-fill-note">

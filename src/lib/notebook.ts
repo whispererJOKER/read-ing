@@ -5,7 +5,7 @@ import type {
   SelectionAnnotation,
   SelectionHighlightColor,
 } from '../types';
-import { SELECTION_COLOR_OPTIONS } from './selection';
+import { SELECTION_COLOR_OPTIONS, selectionFieldKey } from './selection';
 
 export type NotebookFilterType = 'all' | 'selection' | 'legacy-highlight' | 'legacy-note' | 'bookmark';
 export type NotebookSort = 'recent' | 'created' | 'book';
@@ -108,7 +108,17 @@ export function buildNotebookItems(
     };
   };
   const items: NotebookItem[] = [];
+  // 旧备份可能含重复记录。按字段键稳定选择最早创建、同时间按 id 排序的主记录，
+  // 这样中心只显示一次且定位链接始终指向同一条记录。
+  const uniqueSelections = new Map<string, SelectionAnnotation>();
   for (const annotation of selectionAnnotations) {
+    const key = selectionFieldKey(annotation.bookId, annotation.chapterIndex, annotation.ranges, annotation.quote);
+    const previous = uniqueSelections.get(key);
+    if (!previous || annotation.createdAt < previous.createdAt || (annotation.createdAt === previous.createdAt && annotation.id < previous.id)) {
+      uniqueSelections.set(key, annotation);
+    }
+  }
+  for (const annotation of uniqueSelections.values()) {
     const { title, book } = chapterTitleOf(annotation.bookId, annotation.chapterIndex);
     const firstBlock = annotation.ranges[0]?.blockId ?? 0;
     items.push({

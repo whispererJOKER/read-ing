@@ -13,7 +13,7 @@ import type {
   VocabularyEntry,
 } from '../types';
 import { DEFAULT_SETTINGS, mergeSettings } from './defaults';
-import { normalizeSelectionAnnotation } from './selection';
+import { chooseSelectionPrimary, normalizeSelectionAnnotation, selectionFieldKey, selectionNoteKey } from './selection';
 
 export { DEFAULT_SETTINGS, mergeSettings } from './defaults';
 
@@ -332,6 +332,103 @@ export async function putSelectionAnnotation(annotation: SelectionAnnotation): P
 export async function deleteSelectionAnnotation(id: string): Promise<void> {
   const db = await getDB();
   await db.delete('selectionAnnotations', id);
+}
+
+function isMeaningfulNote(annotation: SelectionAnnotation): boolean {
+  return typeof annotation.note === 'string' && annotation.note.trim().length > 0;
+}
+
+/**
+ * 原子地切换新选区：同一字段的纯高亮再次操作删除整组；带笔记则更新稳定主记录，
+ * 不会因为重复点击抹掉已有笔记。所有查找和写入在同一 IndexedDB 事务内完成。
+ */
+export interface ToggleSelectionAnnotationResult {
+  /** 实际写入（或保留）的主记录；整组纯高亮删除时为空。 */
+  annotation: SelectionAnnotation | null;
+  /** 事务中实际删除的记录 ID。 */
+  deletedIds: string[];
+}
+
+export async function toggleSelectionAnnotation(annotation: SelectionAnnotation): Promise<ToggleSelectionAnnotationResult> {
+  const normalized = normalizeSelectionAnnotation(annotation);
+  if (!normalized) throw new Error('无效的选区标注');
+  const db = await getDB();
+  const tx = db.transaction('selectionAnnotations', 'readwrite');
+  const store = tx.objectStore('selectionAnnotations');
+  const rows = await store.index('byBook').getAll(normalized.bookId);
+  const key = selectionFieldKey(normalized.bookId, normalized.chapterIndex, normalized.ranges, normalized.quote);
+  const matches = rows
+    .map((row) => normalizeSelectionAnnotation(row))
+    .filter((row): row is SelectionAnnotation => !!row && selectionFieldKey(row.bookId, row.chapterIndex, row.ranges, row.quote) === key)
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  if (matches.length === 0) {
+    await store.put(normalized);
+    await tx.done;
+    return { annotation: normalized, deletedIds: [] };
+  }
+  const primary = chooseSelectionPrimary(matches) ?? matches[0];
+  if (isMeaningfulNote(normalized)) {
+    const sameNote = matches.find((item) => selectionNoteKey(item) === selectionNoteKey(normalized));
+    const next = sameNote
+      ? { ...sameNote, color: normalized.color, updatedAt: normalized.updatedAt }
+      : normalized;
+    await store.put(next);
+    for (const duplicate of matches) {
+      if (duplicate.id === next.id) continue;
+      if (!isMeaningfulNote(duplicate) || selectionNoteKey(duplicate) === selectionNoteKey(next)) await store.delete(duplicate.id);
+    }
+    await tx.done;
+    return {
+      annotation: next,
+      deletedIds: matches.filter((item) => item.id !== next.id && (!isMeaningfulNote(item) || selectionNoteKey(item) === selectionNoteKey(next))).map((item) => item.id),
+    };
+  }
+  if (matches.some(isMeaningfulNote)) {
+    const next = { ...primary, color: normalized.color, updatedAt: normalized.updatedAt };
+    await store.put(next);
+    for (const match of matches) {
+      if (match.id !== next.id && !isMeaningfulNote(match)) await store.delete(match.id);
+    }
+    await tx.done;
+    return {
+      annotation: next,
+      deletedIds: matches.filter((item) => item.id !== next.id && !isMeaningfulNote(item)).map((item) => item.id),
+    };
+  }
+  for (const match of matches) await store.delete(match.id);
+  await tx.done;
+  // 纯高亮再次操作表示删除；带笔记记录不会在这里被删除，调用方可继续保留。
+  return { annotation: matches.some(isMeaningfulNote) ? primary : null, deletedIds: matches.map((match) => match.id) };
+}
+
+/** 删除选区字段的全部重复记录，供阅读器和标注中心共用。 */
+export async function deleteSelectionAnnotationGroup(id: string): Promise<SelectionAnnotation[]> {
+  const db = await getDB();
+  const tx = db.transaction('selectionAnnotations', 'readwrite');
+  const store = tx.objectStore('selectionAnnotations');
+  const target = await store.get(id);
+  if (!target) {
+    await tx.done;
+    return [];
+  }
+  const normalized = normalizeSelectionAnnotation(target);
+  if (!normalized) {
+    await store.delete(id);
+    await tx.done;
+    return [target];
+  }
+  const key = selectionFieldKey(normalized.bookId, normalized.chapterIndex, normalized.ranges, normalized.quote);
+  const rows = await store.index('byBook').getAll(normalized.bookId);
+  const removed: SelectionAnnotation[] = [];
+  for (const row of rows) {
+    const item = normalizeSelectionAnnotation(row);
+    if (item && selectionFieldKey(item.bookId, item.chapterIndex, item.ranges, item.quote) === key) {
+      await store.delete(item.id);
+      removed.push(item);
+    }
+  }
+  await tx.done;
+  return removed;
 }
 
 // ---------------------------------------------------------------------------

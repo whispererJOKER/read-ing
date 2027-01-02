@@ -862,3 +862,42 @@ kbd {
     transform: none;
   }
 }
+
+/* 小屏触控目标与横向内容保护：抽屉、筛选条和工具栏不会把页面撑出视口。 */
+@media (max-width: 480px) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 40px;
+  }
+
+  .input,
+  .select {
+    min-height: 44px;
+  }
+
+  .page-head-actions,
+  .section-head,
+  .shelf-controls,
+  .notebook-toolbar-sub {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .segmented,
+  .shelf-tabs,
+  .notebook-type-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .segmented::-webkit-scrollbar,
+  .shelf-tabs::-webkit-scrollbar,
+  .notebook-type-tabs::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -639,26 +639,16 @@ try {
     check('多块选区 quote 与选区内容一致', multiQuote.length > 0 && sel2.quote.replace(/\s+/g, '').endsWith(multiQuote.slice(-6)), { quote: sel2.quote.slice(0, 40) });
     await dismissToasts(page);
 
-    // 点击已有的黄色高亮 → 编辑浮层：改色为蓝色
+    // 新语义：纯高光点击即删除；带笔记标注才进入编辑浮层
     const yellowMark = page.locator('mark.selection-mark[data-color="yellow"]').first();
+    const pureHighlightId = await yellowMark.getAttribute('data-selection-id');
     await yellowMark.scrollIntoViewIfNeeded().catch(() => {});
     await delay(200);
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
     await yellowMark.click();
-    await waitSelectionPopover(page, 'edit');
-    const editInfo = await page.evaluate(() => ({
-      mode: document.querySelector('[data-selection-popover]')?.getAttribute('data-selection-mode'),
-      activeColor: document.querySelector('[data-selection-popover] [data-selection-color][aria-pressed="true"]')?.getAttribute('data-selection-color'),
-      hasDelete: !!document.querySelector('[data-selection-delete]'),
-    }));
-    check('点击已有高亮打开编辑浮层（当前颜色选中、有删除按钮）', editInfo.mode === 'edit' && editInfo.activeColor === 'yellow' && editInfo.hasDelete, editInfo);
-    await page.locator('[data-selection-popover] [data-selection-color="blue"]').click();
     await delay(450);
     const db3 = await readDB(page);
-    const blueRec = db3.selections.find((s) => s.id === db3.selections.find((x) => x.quote === globalThis.__firstQuote)?.id);
-    check('编辑浮层改色 → 持久化为蓝色且标记 data-color 同步', Boolean(blueRec) && blueRec.color === 'blue' && (await page.locator('mark.selection-mark[data-color="blue"]').count()) >= 1, { color: blueRec?.color });
-    await page.keyboard.press('Escape');
-    await delay(250);
+    check('点击纯高光直接删除：DB 移除该记录并保留带笔记记录', db3.selections.length === 1 && db3.selections[0].note && !db3.selections.some((item) => item.id === pureHighlightId), { remaining: db3.selections.length, deleted: pureHighlightId });
 
     // 带笔记的标注：点击 → 文本域预填 → 追加文字保存 → 刷新后仍在 → 删除
     const noteMark = page.locator('mark.selection-mark[data-has-note="1"]').first();
@@ -672,7 +662,17 @@ try {
     await page.locator('mark.selection-mark[data-has-note="1"]').first().click();
     await waitSelectionPopover(page, 'edit');
     const prefilled = await page.locator('[data-selection-note-input]').inputValue();
+    const editInfo = await page.evaluate(() => ({
+      mode: document.querySelector('[data-selection-popover]')?.getAttribute('data-selection-mode'),
+      activeColor: document.querySelector('[data-selection-popover] [data-selection-color][aria-pressed="true"]')?.getAttribute('data-selection-color'),
+      hasDelete: !!document.querySelector('[data-selection-delete]'),
+    }));
+    check('点击带笔记标注打开编辑浮层（当前颜色选中、有删除按钮）', editInfo.mode === 'edit' && editInfo.activeColor === 'yellow' && editInfo.hasDelete, editInfo);
     check('再次打开带笔记标注时笔记内容预填', prefilled === noteText, prefilled);
+    await page.locator('[data-selection-popover] [data-selection-color="blue"]').click();
+    await delay(300);
+    await page.locator('mark.selection-mark[data-has-note="1"]').first().click();
+    await waitSelectionPopover(page, 'edit');
     await page.locator('[data-selection-note-input]').fill(`${noteText}（已补充）`);
     await page.locator('[data-selection-note-save]').click();
     await delay(450);
@@ -683,20 +683,11 @@ try {
     await delay(550);
     const db4 = await readDB(page);
     const edited = db4.selections.find((s) => s.note && s.note.includes('（已补充）'));
-    check('再编辑笔记保存并在刷新后持久', Boolean(edited) && db4.selections.length === 2, { count: db4.selections.length, note: edited?.note?.slice(0, 20) });
+    check('再编辑笔记保存并在刷新后持久', Boolean(edited) && db4.selections.length === 1, { count: db4.selections.length, note: edited?.note?.slice(0, 20) });
     const persistedMarks = (await pageInfo(page)).marks;
-    const blue = persistedMarks.find((m) => m.color === 'blue' && !m.note);
-    check('刷新后蓝色高亮（改色结果）与带笔记标记同时存在', persistedMarks.length >= 2 && Boolean(blue) && persistedMarks.some((m) => m.note), persistedMarks.map((m) => ({ t: m.text, c: m.color, n: m.note })));
-
-    // 删除蓝色高亮
-    await page.locator('mark.selection-mark[data-color="blue"]').first().scrollIntoViewIfNeeded().catch(() => {});
-    await delay(200);
-    await page.locator('mark.selection-mark[data-color="blue"]').first().click();
-    await waitSelectionPopover(page, 'edit');
-    await page.locator('[data-selection-delete]').click();
-    await delay(450);
+    check('刷新后蓝色带笔记标记仍存在', persistedMarks.length >= 1 && persistedMarks.some((m) => m.note && m.color === 'blue'), persistedMarks.map((m) => ({ t: m.text, c: m.color, n: m.note })));
     const db5 = await readDB(page);
-    check('删除标注：DB 仅剩带笔记的选区记录，蓝色标记消失', db5.selections.length === 1 && db5.selections[0].note && (await page.locator('mark.selection-mark[data-color="blue"]').count()) === 0, { remaining: db5.selections.length });
+    check('明确删除尚未执行时带笔记记录仍保留', db5.selections.length === 1 && db5.selections[0].note, { remaining: db5.selections.length });
     await dismissToasts(page);
     globalThis.__noteText = noteText;
   });
@@ -707,7 +698,7 @@ try {
     await setLayout(page, 'page');
     await delay(500);
     const paged = await pageInfo(page);
-    check('切换到 page 后选区标注仍在 DOM（带笔记高亮跨块 2 个标记，未被重排/innerHTML 重置清除）', paged.marks.length >= 2 && paged.marks.some((m) => m.note) && paged.marks.every((m) => m.color === 'yellow'), paged.marks.map((m) => ({ t: m.text, c: m.color, n: m.note })));
+    check('切换到 page 后选区标注仍在 DOM（带笔记高亮跨块 2 个标记，未被重排/innerHTML 重置清除）', paged.marks.length >= 2 && paged.marks.some((m) => m.note) && paged.marks.every((m) => m.color === 'blue'), paged.marks.map((m) => ({ t: m.text, c: m.color, n: m.note })));
     const visibleProse = await page.evaluate(() => {
       const fr = document.querySelector('[data-page-frame]').getBoundingClientRect();
       const el = Array.from(document.querySelectorAll('[data-source-block] .reader-prose')).find((p) => {

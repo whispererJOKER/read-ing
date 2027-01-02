@@ -7,6 +7,7 @@ import {
   normalizeSelectionRanges,
   patchSelectionAnnotation,
   rangesForBlock,
+  selectionFieldKey,
 } from '../src/lib/selection';
 import {
   applySelectionMarks,
@@ -36,6 +37,12 @@ function makeAnn(id: string, overrides: Partial<SelectionAnnotation> = {}): Sele
 }
 
 describe('selection · 纯函数（偏移裁剪 / quote / context / 补丁）', () => {
+  it('selectionFieldKey 对同一书/章/范围/文本稳定，颜色和笔记不影响去重', () => {
+    const first = selectionFieldKey('book', 2, [{ blockId: 3, start: 4, end: 8 }], '  hello  ');
+    const second = selectionFieldKey('book', 2, [{ blockId: 3, start: 4, end: 8 }], 'hello');
+    expect(first).toBe(second);
+    expect(selectionFieldKey('book', 2, [{ blockId: 3, start: 5, end: 8 }], 'hello')).not.toBe(first);
+  });
   it('normalizeSelectionRanges 排序、合并、裁剪并去掉首尾空白', () => {
     const texts = { 0: '  first block  ', 1: 'second' };
     const ranges = normalizeSelectionRanges(

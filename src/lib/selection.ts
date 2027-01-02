@@ -19,6 +19,33 @@ export interface SelectionDraft {
   contextAfter: string;
 }
 
+/** 稳定的选区字段键：用于导入/旧数据库去重，不包含颜色和笔记。 */
+export function selectionFieldKey(
+  bookId: string,
+  chapterIndex: number,
+  ranges: SelectionTextRange[],
+  quote: string,
+): string {
+  const normalizedRanges = ranges
+    .map((range) => `${range.blockId}:${range.start}-${range.end}`)
+    .join('|');
+  return `${bookId}\u0000${chapterIndex}\u0000${normalizedRanges}\u0000${quote.trim()}`;
+}
+
+export function selectionNoteKey(annotation: SelectionAnnotation): string {
+  return annotation.note?.trim() ?? '';
+}
+
+export function chooseSelectionPrimary(matches: SelectionAnnotation[]): SelectionAnnotation | undefined {
+  return matches
+    .slice()
+    .sort((a, b) => {
+      const aNote = selectionNoteKey(a) ? 0 : 1;
+      const bNote = selectionNoteKey(b) ? 0 : 1;
+      return aNote - bNote || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
+    })[0];
+}
+
 export type SelectionTextLookup = (blockId: number) => string | undefined;
 
 export function isSelectionColor(value: unknown): value is SelectionHighlightColor {

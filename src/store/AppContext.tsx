@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import * as db from '../lib/db';
 import { normalizeVocabularyEntry } from '../lib/vocabulary';
+import { selectionFieldKey } from '../lib/selection';
 import { createDefaultSettings, mergeSettings } from '../lib/defaults';
 import { detectBookFormat, finalizeBook, parseBookFile, parsePastedText, readFileBytes, type PastedTextInput } from '../lib/parsers';
 import { parsePdfFile } from '../lib/pdf';
@@ -89,6 +90,7 @@ export interface AppContextValue {
   removeAnnotation(id: string): Promise<void>;
   /** 新增或覆盖一条选区标注 */
   saveSelectionAnnotation(annotation: SelectionAnnotation): Promise<void>;
+  toggleSelectionAnnotation(annotation: SelectionAnnotation): Promise<SelectionAnnotation | null>;
   removeSelectionAnnotation(id: string): Promise<void>;
   /** 新增或覆盖一条生词本条目 */
   saveVocabulary(entry: VocabularyEntry): Promise<void>;
@@ -419,9 +421,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const toggleSelectionAnnotation = useCallback(async (annotation: SelectionAnnotation): Promise<SelectionAnnotation | null> => {
+    const result = await db.toggleSelectionAnnotation(annotation);
+    setSelectionAnnotations((prev) => {
+      const removed = new Set(result.deletedIds);
+      const rest = prev.filter((item) => !removed.has(item.id));
+      if (!result.annotation) return rest;
+      const index = rest.findIndex((item) => item.id === result.annotation!.id);
+      if (index < 0) return [...rest, result.annotation];
+      const next = rest.slice();
+      next[index] = result.annotation;
+      return next;
+    });
+    return result.annotation;
+  }, []);
+
   const removeSelectionAnnotation = useCallback(async (id: string): Promise<void> => {
-    await db.deleteSelectionAnnotation(id);
-    setSelectionAnnotations((prev) => prev.filter((a) => a.id !== id));
+    const removed = await db.deleteSelectionAnnotationGroup(id);
+    const ids = new Set(removed.map((item) => item.id));
+    setSelectionAnnotations((prev) => prev.filter((item) => !ids.has(item.id)));
   }, []);
 
   const saveVocabulary = useCallback(async (entry: VocabularyEntry): Promise<void> => {
@@ -751,7 +769,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addAnnotation,
       removeAnnotation,
       saveSelectionAnnotation,
-      removeSelectionAnnotation,
+  removeSelectionAnnotation,
+  toggleSelectionAnnotation,
       saveVocabulary,
       removeVocabulary,
       saveDictionaryPackage,
@@ -790,6 +809,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeAnnotation,
       saveSelectionAnnotation,
       removeSelectionAnnotation,
+      toggleSelectionAnnotation,
       saveVocabulary,
       removeVocabulary,
       saveDictionaryPackage,

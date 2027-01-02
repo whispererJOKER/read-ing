@@ -1,0 +1,26 @@
+﻿Read I.N.G · Android APK 校验记录（v1.12.0，本地构建）
+
+APK path      : release\Read-ING-Android-v1.12.0.apk
+APK size      : 42114068 bytes
+APK SHA-256   : 92844c7677fb3575bc343c4d13e0470e0d94bb6367dd0d0905e91dd5a6d1d6ec
+sidecar match : True
+
+Manifest      : package: name='com.readest.reader' versionCode='16' versionName='1.12.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+
+apksigner verify --verbose --print-certs: exit 0
+
+ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+
+Please set the JAVA_HOME variable in your environment to match the
+location of your Java installation.
+
+zipalign -c -P 16 4: exit 0
+
+Web build     : typecheck PASS; production build PASS
+Unit tests    : 32 files / 458 tests PASS (single-worker deterministic run)
+PWA           : 43/43 checks PASS
+Targeted QA   : qa-v130 78/78 checks PASS
+E2E           : started but no summary was produced; run ended after mock-server startup and is recorded in .tools/v1120/e2e.log
+
+Android device : not tested on real device/emulator
+Certificate   : 

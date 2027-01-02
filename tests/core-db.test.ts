@@ -20,6 +20,7 @@ import {
   deletePdfFile,
   deleteProgress,
   deleteSelectionAnnotation,
+  deleteSelectionAnnotationGroup,
   deleteTranslations,
   getAllAnnotations,
   getAllBooks,
@@ -39,6 +40,7 @@ import {
   putPdfFile,
   putProgress,
   putSelectionAnnotation,
+  toggleSelectionAnnotation,
   putSession,
   putSettings,
   putTranslation,
@@ -726,6 +728,28 @@ describe('db · pdfFiles（PDF 原始字节持久化）', () => {
 });
 
 describe('db · selectionAnnotations（任意选区标注，独立于旧 annotations）', () => {
+  it('同组已有笔记时无笔记重复切换只改色并保留笔记，明确组删除才删除全部', async () => {
+    const noted = makeSelection('noted', 'book-a', { note: '保留这条笔记', createdAt: 1 });
+    const duplicate = makeSelection('duplicate', 'book-a', { color: 'blue', createdAt: 2 });
+    await putSelectionAnnotation(noted);
+    await putSelectionAnnotation(duplicate);
+    const toggled = await toggleSelectionAnnotation({ ...duplicate, color: 'pink' });
+    expect(toggled.annotation?.note).toBe('保留这条笔记');
+    expect(toggled.annotation?.color).toBe('pink');
+    expect((await getAllSelectionAnnotations()).map((item) => item.id)).toEqual(['noted']);
+    expect(await deleteSelectionAnnotationGroup('noted')).toHaveLength(1);
+    expect(await getAllSelectionAnnotations()).toEqual([]);
+  });
+
+  it('不同笔记内容不被重复去重静默删除，点纯色别名仍保留笔记主记录', async () => {
+    const first = makeSelection('note-a', 'book-a', { note: '第一条笔记', createdAt: 1 });
+    const second = makeSelection('note-b', 'book-a', { note: '第二条笔记', createdAt: 2 });
+    await putSelectionAnnotation(first);
+    await putSelectionAnnotation(second);
+    const result = await toggleSelectionAnnotation({ ...makeSelection('plain', 'book-a'), color: 'pink' });
+    expect(result.annotation?.note).toBe('第一条笔记');
+    expect((await getAllSelectionAnnotations()).map((item) => item.note).sort()).toEqual(['第一条笔记', '第二条笔记']);
+  });
   it('读写 / 按书查询 / 覆盖 / 删除；非法记录被拒绝', async () => {
     await putSelectionAnnotation(makeSelection('sel-1', 'book-a'));
     await putSelectionAnnotation(

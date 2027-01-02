@@ -10,7 +10,7 @@
  * Bump SW_VERSION whenever the shell strategy/cache layout changes.
  * Native Capacitor builds never register this worker (see index.html).
  */
-const SW_VERSION = 'v1.11.0';
+const SW_VERSION = 'v1.12.0';
 const CACHE_PREFIX = 'read-ing-';
 const CACHE_NAME = `${CACHE_PREFIX}shell-${SW_VERSION}`;
 // Prefixes from previous shell caches (including the legacy pre-rename prefix) cleaned up on activate.

@@ -30,7 +30,7 @@ import { usePagedReader } from '../hooks/usePagedReader';
 import { clampNumber, displayPercent } from '../hooks/trackerHelpers';
 import { parseVolumeKeyDirection, planPageTurn } from '../hooks/pagingHelpers';
 import { resolvePageTurn } from '../lib/paged';
-import { patchSelectionAnnotation, type SelectionDraft } from '../lib/selection';
+import { chooseSelectionPrimary, patchSelectionAnnotation, selectionFieldKey, type SelectionDraft } from '../lib/selection';
 import { definitionFromCandidates, detectWordLanguage, lookupLexiconCandidatesAsync } from '../lib/lexicon';
 import { isDuplicateVocabulary, normalizeVocabularyWord } from '../lib/vocabulary';
 import ReaderToolbar from '../components/reader/ReaderToolbar';
@@ -201,6 +201,7 @@ function ReaderView({ book }: { book: Book }) {
     removeAnnotation,
     selectionAnnotations,
     saveSelectionAnnotation,
+    toggleSelectionAnnotation,
     removeSelectionAnnotation,
     vocabulary,
     saveVocabulary,
@@ -1048,15 +1049,15 @@ function ReaderView({ book }: { book: Book }) {
       };
       if (trimmed) annotation.note = trimmed;
       try {
-        await saveSelectionAnnotation(annotation);
-        toastRef.current.success(trimmed ? '笔记已保存' : '已添加高亮');
+        const result = await toggleSelectionAnnotation(annotation);
+        toastRef.current.info(result ? (trimmed ? '笔记已保存' : '已添加高亮') : '已删除已有高亮');
       } catch (err) {
         console.warn('[readest] 保存选区标注失败', err);
         toastRef.current.error(trimmed ? '保存笔记失败，请重试' : '添加高亮失败，请重试');
         throw err;
       }
     },
-    [saveSelectionAnnotation],
+    [toggleSelectionAnnotation],
   );
 
   const handleUpdateSelection = useCallback(
@@ -1081,6 +1082,11 @@ function ReaderView({ book }: { book: Book }) {
     async (id: string): Promise<void> => {
       const existing = latestRef.current.chapterSelections.find((a) => a.id === id);
       if (!existing) return;
+      const groupKey = selectionFieldKey(existing.bookId, existing.chapterIndex, existing.ranges, existing.quote);
+      const groupHasNote = latestRef.current.chapterSelections.some(
+        (item) => selectionFieldKey(item.bookId, item.chapterIndex, item.ranges, item.quote) === groupKey && item.note?.trim(),
+      );
+      if (groupHasNote && !window.confirm('此范围含有笔记，确认删除该范围的全部标注与笔记吗？')) return;
       try {
         await removeSelectionAnnotation(id);
         toastRef.current.info(existing.note ? '已删除笔记与高亮' : '已删除高亮');
@@ -1097,9 +1103,17 @@ function ReaderView({ book }: { book: Book }) {
     (annotationId: string, rect: SelectionAnchorRect) => {
       const existing = latestRef.current.chapterSelections.find((a) => a.id === annotationId);
       if (!existing) return;
-      openSelectionEdit(annotationId, rect);
+      // 纯高光点击切换删除；带笔记的标注点击保留编辑入口。
+      const key = selectionFieldKey(existing.bookId, existing.chapterIndex, existing.ranges, existing.quote);
+      const primary = chooseSelectionPrimary(
+        latestRef.current.chapterSelections.filter(
+          (item) => selectionFieldKey(item.bookId, item.chapterIndex, item.ranges, item.quote) === key,
+        ),
+      );
+      if (primary?.note?.trim()) openSelectionEdit(primary.id, rect);
+      else void handleDeleteSelection(annotationId);
     },
-    [openSelectionEdit],
+    [handleDeleteSelection, openSelectionEdit],
   );
 
   const handleCopySelectionText = useCallback(async (text: string): Promise<boolean> => {

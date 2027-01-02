@@ -698,6 +698,9 @@ export default function LibraryPage() {
               ? `导入中 ${Math.min(importState.done + 1, importState.total)}/${importState.total}`
               : '导入书籍'}
           </button>
+          <span className="lib-format-note" title="MOBI 仅支持无 DRM 的 MOBI 6；KF8/AZW3 暂不支持">
+            支持 MOBI 6 · 无 DRM
+          </span>
         </div>
       </header>
 
@@ -712,9 +715,14 @@ export default function LibraryPage() {
       {importing && importState ? (
         <div className="lib-importing" role="status" aria-live="polite">
           <Loader2 className="spin" aria-hidden="true" />
-          <span>
-            正在解析并导入 <strong>{importState.current}</strong>（{Math.min(importState.done + 1, importState.total)} / {importState.total}）…
-          </span>
+          <div className="lib-importing-body">
+            <span>
+              正在解析并导入 <strong>{importState.current}</strong>（{Math.min(importState.done + 1, importState.total)} / {importState.total}）…
+            </span>
+            <span className="lib-import-progress" aria-hidden="true">
+              <span style={{ width: `${Math.round((importState.done / Math.max(importState.total, 1)) * 100)}%` }} />
+            </span>
+          </div>
         </div>
       ) : null}
 

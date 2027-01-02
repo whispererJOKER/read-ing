@@ -15,6 +15,7 @@ import {
 import type { AIConfig, SelectionAnnotation, SelectionHighlightColor } from '../../types';
 import { TARGET_LANGUAGES, isAIConfigured, isAbortError, translateText } from '../../lib/ai';
 import { SELECTION_COLOR_OPTIONS, type SelectionDraft } from '../../lib/selection';
+import { lookupBundledDictionary, type BundledDictionaryHit } from '../../lib/bundledDictionary';
 import type { SelectionUiState } from './useReaderSelection';
 
 export interface SelectionPopoverProps {
@@ -79,7 +80,10 @@ export default function SelectionPopover({
   const [translating, setTranslating] = useState(false);
   const [translateResults, setTranslateResults] = useState<Record<string, string>>({});
   const [translateErrors, setTranslateErrors] = useState<Record<string, string>>({});
+  const [offlineHit, setOfflineHit] = useState<BundledDictionaryHit | null>(null);
+  const [offlineLookupDone, setOfflineLookupDone] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
+  const quote = state.mode === 'new' ? state.draft?.quote ?? '' : annotation?.quote ?? '';
 
   useEffect(
     () => () => {
@@ -88,6 +92,30 @@ export default function SelectionPopover({
     },
     [],
   );
+
+  // 长按选区优先查同源内置词典；这里只查单个英文词，中文或短语不会被误当成英文候选。
+  useEffect(() => {
+    let active = true;
+    setOfflineHit(null);
+    setOfflineLookupDone(false);
+    const term = quote.trim().replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '');
+    if (!term || /\s/.test(term) || !/^[A-Za-z]+(?:['-][A-Za-z]+)*$/.test(term)) {
+      setOfflineLookupDone(true);
+      return () => {
+        active = false;
+      };
+    }
+    void lookupBundledDictionary(term)
+      .catch(() => null)
+      .then((hit) => {
+        if (!active) return;
+        setOfflineHit(hit);
+        setOfflineLookupDone(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [quote]);
 
   const layout = useMemo(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -103,7 +131,6 @@ export default function SelectionPopover({
     return { left, top, width, above, maxHeight };
   }, [state.anchor, state.seq]);
 
-  const quote = state.mode === 'new' ? state.draft?.quote ?? '' : annotation?.quote ?? '';
   const quotePreview = quote.length > 84 ? `${quote.slice(0, 84)}…` : quote;
   const draftBefore = state.mode === 'new' ? state.draft?.contextBefore ?? '' : annotation?.contextBefore ?? '';
   const draftAfter = state.mode === 'new' ? state.draft?.contextAfter ?? '' : annotation?.contextAfter ?? '';
@@ -286,6 +313,20 @@ export default function SelectionPopover({
       {quotePreview ? (
         <p className="selection-popover-quote" data-selection-quote>
           “{quotePreview}”
+        </p>
+      ) : null}
+      {offlineHit ? (
+        <section className="selection-offline-dictionary" data-selection-offline-dictionary aria-label="离线英汉词典">
+          <div className="selection-offline-dictionary-title">离线英汉词典 · {offlineHit.word}</div>
+          {offlineHit.senses.slice(0, 4).map((sense, index) => (
+            <div key={`${sense.pos}-${index}`} className="selection-offline-dictionary-sense">
+              {sense.pos ? <span>{sense.pos}</span> : null} {sense.translations.join('、')}
+            </div>
+          ))}
+        </section>
+      ) : offlineLookupDone ? (
+        <p className="selection-offline-dictionary-empty" data-selection-offline-miss role="status">
+          未命中内置离线词典；可使用下方“翻译选区”或“AI”入口（均需你主动点击）。
         </p>
       ) : null}
       <div className="selection-colors" role="group" aria-label="高亮颜色">

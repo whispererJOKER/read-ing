@@ -458,6 +458,14 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  min-width: 0;
+  max-width: min(58vw, 620px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.reader-toolbar-right::-webkit-scrollbar {
+  display: none;
 }
 
 .reader-tool-btn {
@@ -1933,7 +1941,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom, 0px));
   scrollbar-width: thin;
   scrollbar-color: var(--r-line-strong) transparent;
 }
@@ -4885,23 +4893,31 @@
 
   .reader-toolbar-right {
     gap: 0;
+    /* At phone widths keep every action in the viewport. The progress pill is
+       redundant with the 2px track here, so it yields space before actions do. */
+    flex: 0 0 auto;
+    max-width: none;
+    overflow: visible;
   }
 
   .reader-tool-btn {
-    height: 40px;
-    min-width: 34px;
-    padding: 0 5px;
+    flex: 0 0 42px;
+    height: 42px;
+    min-width: 42px;
+    padding: 0 6px;
     border-radius: 11px;
   }
 
   .reader-tool-btn--back {
-    min-width: 32px;
-    padding: 0 5px;
+    flex-basis: 42px;
+    min-width: 42px;
+    padding: 0 6px;
   }
 
   .reader-tool-btn--ai {
-    min-width: 36px;
-    padding: 0 5px;
+    flex-basis: 42px;
+    min-width: 42px;
+    padding: 0 6px;
   }
 
   .reader-ai-btn-text {
@@ -5128,12 +5144,23 @@
   }
 
   .reader-tool-btn {
-    min-width: 36px;
-    padding: 0 5px;
+    flex-basis: 40px;
+    min-width: 40px;
+    padding: 0 4px;
   }
 
   .reader-toolbar-progress {
     display: none;
+  }
+}
+
+@media (min-width: 361px) and (max-width: 420px) {
+  .reader-toolbar-progress {
+    display: none;
+  }
+
+  .reader-toolbar-left {
+    flex: 1 1 auto;
   }
 }
 

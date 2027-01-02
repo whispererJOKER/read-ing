@@ -97,6 +97,15 @@ describe('notebook · 标注中心数据与可读导出', () => {
     expect(orphan.chapterTitle).toBe('第 1 章');
   });
 
+  it('标注中心按稳定字段键折叠旧重复数据，并保留最早主记录', () => {
+    const older = selection({ id: 'sel-old', createdAt: 100, updatedAt: 100 });
+    const newer = selection({ id: 'sel-new', createdAt: 200, updatedAt: 200, color: 'pink', note: undefined });
+    const items = buildNotebookItems(books, [], [newer, older]);
+    expect(items).toHaveLength(1);
+    expect(items[0].id).toBe('sel-old');
+    expect(items[0].blockId).toBe(0);
+  });
+
   it('按类型、书籍、关键词、颜色筛选，并支持排序', () => {
     const items = buildNotebookItems(books, annotations, selections);
     expect(countNotebookItems(items)).toEqual({ all: 6, selection: 2, 'legacy-highlight': 1, 'legacy-note': 1, bookmark: 2 });

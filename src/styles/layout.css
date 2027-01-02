@@ -450,7 +450,9 @@
     font-weight: 650;
     line-height: 1.2;
     letter-spacing: 0;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
     color: var(--muted);
     transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
   }
@@ -505,5 +507,21 @@
   .mobile-topbar {
     padding-left: 14px;
     padding-right: 14px;
+  }
+
+  .mobile-tabbar {
+    gap: 0;
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+
+  .tab-item {
+    min-height: 54px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .mobile-topbar-tag {
+    min-height: 36px;
   }
 }
